@@ -11,7 +11,7 @@ A staging copy only, never production: the deep scans really change and delete w
 
 - `campaign.sh [--baseline <stamp>] [--code-only]`: the whole campaign (run book below).
 - `run-scan.sh <role> <mode>`: one run. Modes `quick`/`full` (`plan-full.yaml`), `deep` (`plan-deep.yaml`), `deep-quick` (minutes of `deep`, to test changes); role `public` uses `plan-public.yaml` (signed out). Headless; `ZAP_WINDOW=1` opens a window, which froze in a long scan. `ZAP_SKIP_RULES="<ids>"` turns rules off (finishing a stopped run).
-- `campaign-rest.sh <baseline> <done run dirs>... -- <roles>...`: the rest of a campaign unattended.
+- `campaign-rest.sh <baseline> <done run dirs>... -- <roles>...`: the rest of a campaign unattended; `SCAN_ROLES_ONLY=1` stops after the roles (rerunning one role, restored after).
 - `crossrole.py`: replays every page each role crawled as every other role and signed out; `--writes` replays their changes too (changes staging: last, restore after).
 - `check-logins.py`, `setup-accounts.sh [--commit]` (`rails/scan_accounts.rb`), `rails/role_ids.rb`, `summarize-campaign.py`, `known-findings.tsv`, `known-error-locations.txt`, `watch-zap.sh [--brief]`, `queue-scans.sh <role>...`.
 - ZAP scripts:

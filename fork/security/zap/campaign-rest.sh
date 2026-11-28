@@ -9,6 +9,7 @@
 #
 # Order: the listed deep roles, then crossrole.py over every run's HAR, then
 # crossrole.py --writes, then the public deep scan (last and alone).
+# SCAN_ROLES_ONLY=1 stops after the listed roles (rerunning one role).
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 scan_need SCAN_RESTORE_CMD SCAN_APP_LOGS_CMD
@@ -41,6 +42,7 @@ scan() { # <role>
 
 while scan_zap_running; do say "waiting for the running ZAP"; sleep 60; done
 for r in "${ROLES[@]}"; do scan "$r"; done
+[[ "${SCAN_ROLES_ONLY:-}" == 1 ]] && { say "roles done (SCAN_ROLES_ONLY)"; exit 0; }
 
 CR="$D/$(date +%Y%m%d-%H%M%S)-crossrole"; mkdir -m 700 -p "$CR/read" "$CR/writes"
 args=(); for h in "${HARS[@]}"; do args+=(--har-dir "$h"); done

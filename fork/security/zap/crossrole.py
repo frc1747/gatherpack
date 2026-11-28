@@ -104,7 +104,8 @@ def classify(sess, status, headers, body):
         return "served", html.unescape(m.group(1).strip())[:80] if m else "", body
     if status in (301, 302, 303):
         path = urllib.parse.urlparse(loc).path
-        if path.startswith("/users/sign_in"):
+        # Signed out, the app sends a request to the sign-in page, which is "/".
+        if path.startswith("/users/sign_in") or (sess.role == "anonymous" and path in ("", "/")):
             return "sign-in", "", ""
         # Pundit refusals redirect back with a flash: read it on the next page.
         _, _, next_body = sess._open(sess.follow, urllib.request.Request(loc if loc.startswith("http") else BASE + loc))
