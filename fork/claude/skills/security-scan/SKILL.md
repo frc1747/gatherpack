@@ -37,7 +37,7 @@ cd fork/security/zap        # in the hbr/platform checkout
 
 First-time setup (once per machine, or after staging is reloaded and loses the scan logins):
 
-1. Full (not headless) OpenJDK, ZAP 2.17 (`ZAP_SH`), its add-ons in `ZAP_HOME_DEEP` (accessControl, ascanrulesBeta, pscanrulesBeta, fileupload, wappalyzer, authstats: `zap.sh -dir <home> -cmd -addoninstall <id>`), Firefox (the browser crawl runs it headless).
+1. Full (not headless) OpenJDK, ZAP 2.17 (`ZAP_SH`), its add-ons in `ZAP_HOME_DEEP` (accessControl, ascanrulesBeta, pscanrulesBeta, fileupload, wappalyzer, authstats: `zap.sh -dir <home> -cmd -addoninstall <id>`), Firefox (the browser crawl runs it headless). Raise ZAP's session database cap: in `<ZAP install>/db/zapdb.script` change `SET FILES SCALE 64` to `256` (128 GB to 512 GB). A mentor crawl hit 128 GB and ZAP stopped (`Data File size limit is reached` in `zap.log`); actual disk use is about a fifth of the file size.
 2. The config file, from `config.example.env`; its four commands (baseline, restore, app logs, Rails runner) are small local scripts for your server.
 3. `$SCAN_DATA/passwords.txt` (mode 600): `<role> <password>` per line. Never print it.
 4. `./setup-accounts.sh` (dry run), then `--commit`: the five people, teams, guardianship and flags. Only new logins get a password: resetting one ends its sessions.
