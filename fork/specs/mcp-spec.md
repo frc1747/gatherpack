@@ -81,6 +81,7 @@ Gem: `mcp` (the official Ruby SDK, `modelcontextprotocol/ruby-sdk`), added to th
 - Checks `Origin` when present against the app's host (MCP transport security guidance); requests without `Origin` (native clients) are allowed.
 - CSRF: not applicable (token auth, no cookies); make sure the controller doesn't fall back to a session user.
 - Rate limit with Rails `rate_limit`: 120 requests per minute per token. Confirm the cache store supports it in production (SolidCache or memory); if not, skip and note it.
+- Refused sign-ins are limited per address: after 20 refused tokens (missing, unknown, expired, revoked, or a user who can't sign in) from one IP in a minute, every `/mcp` request from that IP gets 429 until the minute ends, valid tokens included. This relies on `request.remote_ip` being the real client address behind the proxy.
 
 Environment: AI clients need to know whether they're working on the live system, and staging and demo copies can't tell from `RAILS_ENV` or their copied settings. `GP_ENVIRONMENT` (`production` or `non-production`) sets it.
 
