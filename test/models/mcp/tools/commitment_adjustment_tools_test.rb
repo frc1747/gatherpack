@@ -142,10 +142,23 @@ class Mcp::Tools::CommitmentAdjustmentToolsTest < ActionDispatch::IntegrationTes
     end
   end
 
+  test "removing a teammate's adjustment from outside their group answers as an unknown ID does" do
+    # Both can see ward's profile, but the commitment page shows neither ward's group.
+    [ :alpha_member, :lapsed ].each do |viewer|
+      assert mcp_context(user(viewer)).policy_scope(Person).exists?(person(:ward).id), "#{viewer} can't see ward"
+      assert_hidden_like_unknown("Not found",
+        hidden: -> { remove(viewer) },
+        unknown: -> { call_tool("remove_commitment_adjustment", user: user(viewer), adjustment_id: unknown_id(CommitmentAdjustment)) })
+    end
+  end
+
   test "someone who sees an adjustment through the commitment is still told it isn't allowed" do
     # The guardian is in no team, so sees ward only as part of the group.
     assert_cannot_see(:guardian, :ward)
     assert_unchanged("Not allowed") { remove(:guardian) }
+    # Their own, and one of someone in their group.
+    assert_unchanged("Not allowed") { remove(:ward) }
+    assert_unchanged("Not allowed") { remove(:sibling) }
   end
 
   test "an organizer still removes the adjustment of someone who left" do
@@ -232,8 +245,8 @@ class Mcp::Tools::CommitmentAdjustmentToolsTest < ActionDispatch::IntegrationTes
     beta_adjustment = CommitmentAdjustment.create!(commitment: @beta_shifts, person: person(:beta_member), credits: 1, reason: "B")
     assert_unchanged("Not allowed") { remove(:ward) }
     assert_unchanged("Not allowed") { remove(:guardian) }
-    assert_unchanged("Not allowed") { remove(:alpha_member) }
-    assert_unchanged("Not allowed") { remove(:lapsed) }
+    assert_unchanged("Not found") { remove(:alpha_member) }
+    assert_unchanged("Not found") { remove(:lapsed) }
     assert_unchanged("Not found") { remove(:beta_member) }
     assert_unchanged("Not found") { remove(:alpha_manager, beta_adjustment) }
     assert_unchanged("Not found") { call_tool("remove_commitment_adjustment", user: user(:admin), adjustment_id: @shifts.neat_id) }

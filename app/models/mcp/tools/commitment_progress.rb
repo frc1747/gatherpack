@@ -18,8 +18,8 @@
 # they're related to, as their own commitments tab shows), or be related
 # through the group relationship type to someone in that person's group
 # (Commitment#group_relative_of?, the PersonCommitmentsPolicy rule);
-# otherwise "Not found", the same as an unknown person. Person lookup is by ID
-# alone, as PersonCommitmentsController does, since the commitment decides.
+# otherwise "Not found", the same as an unknown person. The ID is only looked up
+# among the viewer and the people who owe, the ones the page can show.
 # A source's confirmed credit is its records after the ratio and cap
 # (per, credits, max_credits, partial, capped), so records may outnumber it.
 # Each adjustment carries adjustment_id when the viewer may remove it
@@ -103,7 +103,8 @@ class Mcp::Tools::CommitmentProgress < Mcp::Tool
     organizer = ctx.allowed?(commitment, :progress?)
     rows =
       if person_id
-        [ detailed(person_progress(commitment, Mcp.find_by_neat_id(Person, person_id) || not_found!, organizer)) ]
+        people = Person.where(id: ctx.person.id).or(commitment.owing_people)
+        [ detailed(person_progress(commitment, ctx.find(people, person_id), organizer)) ]
       elsif organizer
         commitment.progress(commitment.owing_people.order(:last_name, :first_name, :id)).values.uniq.select { |progress| matches?(progress, filter) }.map { |progress| summary(progress) }
       else

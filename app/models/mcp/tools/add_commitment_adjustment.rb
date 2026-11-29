@@ -52,8 +52,7 @@ class Mcp::Tools::AddCommitmentAdjustment < Mcp::Tool
     adjustment = commitment.commitment_adjustments.build(credits: credits, reason: reason, created_by: ctx.person)
     ctx.authorize!(adjustment, :create?)
 
-    person = Mcp.find_by_neat_id(Person, person_id)
-    not_found! unless person && commitment.owing_people.exists?(id: person.id)
+    person = ctx.find(commitment.owing_people, person_id)
     adjustment.person = person
     refuse_self_approval!(commitment, adjustment) unless ctx.allowed?(adjustment, :create?)
 
