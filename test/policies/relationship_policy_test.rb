@@ -79,6 +79,24 @@ class RelationshipPolicyTest < ActiveSupport::TestCase
     [ @guardian_manager, @child_manager ].each { |person| assert_not_removable person, link }
   end
 
+  test "a relationship with no child is refused" do
+    type = RelationshipType.create!(parent_label: "Parent", child_label: "Child", permission: :added_by_admin, guardianship: :minor)
+    link = Relationship.new(parent: @guardian, relationship_type: type)
+
+    [ @guardian_manager, @child_manager ].each { |person| assert_not_removable person, link }
+  end
+
+  test "a user without a person can't remove or reverse a relationship" do
+    user = User.create!(email: "nobody@example.com", password: "Password1!")
+
+    [ :minor, :consented ].each do |guardianship|
+      policy = RelationshipPolicy.new(user, relationship(guardianship))
+
+      assert_not policy.destroy?
+      assert_not policy.reverse?
+    end
+  end
+
   test "either side of a consented guardianship, or a manager of either, can remove and reverse it" do
     link = relationship(:consented)
 

@@ -35,8 +35,8 @@ class RelationshipPolicy < ApplicationPolicy
 
     participant = record.parent == person || record.child == person
     case record.relationship_type.guardianship
-    when "minor" then record.child != person && manages_person?(record.child)
-    when "consented" then participant || manages_person?(record.child) || manages_person?(record.parent)
+    when "minor" then record.child != person && manages?(record.child)
+    when "consented" then participant || manages?(record.child) || manages?(record.parent)
     else participant
     end
   end

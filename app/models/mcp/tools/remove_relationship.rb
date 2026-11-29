@@ -2,8 +2,8 @@
 # destroy?, destroy. RelationshipPolicy#destroy? is admins and, by the type's guardianship: for a
 # minor one, managers of the child other than the child; for a consented one, the two people in it
 # and managers of either; otherwise only the two people in it. "Managers" is the policies'
-# manages_person?, which leaves out admins, architects and leaders higher up. The profile in the
-# URL decides nothing.
+# manages?, under which nobody manages an admin, an architect or a leader higher up. The profile
+# in the URL decides nothing.
 #
 # Someone destroy? refuses gets "Not allowed" if the relationship is in
 # policy_scope(Relationship) and "Not found" otherwise. destroy? is asked first because it may
