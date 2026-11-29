@@ -224,6 +224,21 @@ class BadgeAssignmentPolicyTest < ActiveSupport::TestCase
     end
   end
 
+  test "with the setting on, a badge's manager has someone to add only if the team has anyone else" do
+    team = Team.create!(name: "Den C", team_type: team_types(:one))
+    solo = create_person("solo", team: team, manager: true)
+    badge = build_badge("added_by_manager", team: team)
+
+    with_settings(badges_managers_only: "false") { assert policy(solo, badge, nil).new? }
+    with_settings(badges_managers_only: "true") do
+      assert_not policy(solo, badge, nil).new?
+      assert policy(@admin, badge, nil).new?
+
+      Membership.create!(person: @outsider, team: team)
+      assert policy(solo, badge, nil).new?
+    end
+  end
+
   test "with the setting on, a team's managers and admins give badges to others as before" do
     with_settings(badges_managers_only: "true") do
       Badge.permissions.each_key do |permission|

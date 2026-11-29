@@ -26,7 +26,7 @@ class BadgeAssignmentPolicy < ApplicationPolicy
   def new?
     return false if badge.nil?
 
-    gives_badge_to?(person) || manages_badge? || gives_to_managed_people?
+    gives_badge_to?(person) || manages_others? || gives_to_managed_people?
   end
 
   def create?
@@ -34,8 +34,10 @@ class BadgeAssignmentPolicy < ApplicationPolicy
   end
 
   # Checked with the current holder and again with the new one assigned.
+  # Moving an assignment first takes it from its holder, so that check is
+  # destroy?'s; the new holder must be one the user may give the badge to.
   def update?
-    gives_badge_to?(record.person)
+    record.will_save_change_to_person_id? ? gives_badge_to?(record.person) : destroy?
   end
 
   def edit?
@@ -46,6 +48,12 @@ class BadgeAssignmentPolicy < ApplicationPolicy
   # still take it.
   def destroy?
     gives_badge_to?(record.person, removing: true)
+  end
+
+  # Whether the badges_managers_only setting keeps the user from giving
+  # themselves a badge.
+  def self_giving_off?
+    Settings[:badges_managers_only] && !user.admin?
   end
 
   private
@@ -86,8 +94,9 @@ class BadgeAssignmentPolicy < ApplicationPolicy
     BadgePolicy.new(user, badge).update?
   end
 
-  def self_giving_off?
-    Settings[:badges_managers_only] && !user.admin?
+  # Whether the user manages the badge and its team has someone besides them.
+  def manages_others?
+    manages_badge? && (user.admin? || badge.team.all_people.where.not(id: person.id).exists?)
   end
 
   # A manager who can't take a team-less "added by manager or self" badge may

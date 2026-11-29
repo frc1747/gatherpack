@@ -157,6 +157,31 @@ class BadgesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  %w[ false true ].each do |setting|
+    test "with managers-only #{setting}, an unusable id among the holders saves nothing" do
+      badge = create_managed_badge
+      BadgeAssignment.create!(badge: badge, person: @member)
+
+      with_settings(badges_managers_only: setting) do
+        [ [ "per_abc123" ], [ "nonsense" ], [ @manager.id, "nonsense" ], [ SecureRandom.uuid ] ].each do |ids|
+          # A request that ends in 404 keeps no session, so sign in for each.
+          sign_in @manager.user
+          patch badge_path(badge), params: { badge: { name: "Renamed", person_ids: ids } }
+          assert_response :not_found, ids.inspect
+
+          sign_in @manager.user
+          assert_no_difference -> { Badge.count }, ids.inspect do
+            post badges_path, params: { badge: new_badge_params(person_ids: ids) }
+          end
+          assert_response :not_found, ids.inspect
+        end
+      end
+
+      assert_equal "Patrol Leader", badge.reload.name
+      assert_equal [ @member ], badge.people.to_a
+    end
+  end
+
   test "with managers-only on, writing an id differently doesn't add oneself" do
     badge = create_managed_badge
     sign_in @manager.user

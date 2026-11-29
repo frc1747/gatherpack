@@ -80,6 +80,10 @@ class BadgesController < InternalController
 
       # Cast as the association will, so an id written differently still matches.
       ids = holders[:person_ids].compact_blank.map { |id| Person.type_for_attribute(:id).cast(id) }
+      # An id that isn't one casts to nil, which the association would skip,
+      # dropping holders; refuse it as the association does the id as sent.
+      raise ActiveRecord::RecordNotFound, "Couldn't find every person in person_ids" if ids.include?(nil)
+
       # A stand-in, so checking doesn't build assignments onto @badge.
       badge = Badge.new(team_id: @badge.team_id, permission: @badge.permission)
       refused = Person.where(id: ids - @badge.person_ids).reject do |person|
