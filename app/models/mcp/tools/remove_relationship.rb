@@ -1,11 +1,11 @@
-# Removes a relationship, as RelationshipsController#destroy does (lines 37-38):
-# Relationship.find, authorize destroy?, destroy. RelationshipPolicy#destroy? is admins and the two
-# people in it, so a team's manager can't, on the page or here. The controller inherits
-# ApplicationController, so no verify_* runs, and the profile in the URL decides nothing.
+# Removes a relationship, as RelationshipsController#destroy does: Relationship.find, authorize
+# destroy?, destroy. RelationshipPolicy#destroy? is admins and, by the type's guardianship: for a
+# minor one, managers of the child; for a consented one, the two people in it and managers of
+# either; otherwise only the two people in it. The profile in the URL decides nothing.
 #
 # Someone destroy? refuses gets "Not allowed" if the relationship is in
-# policy_scope(Relationship) and "Not found" otherwise. destroy? is asked first because a build's
-# may allow someone that scope leaves out.
+# policy_scope(Relationship) and "Not found" otherwise. destroy? is asked first because it may
+# allow someone that scope leaves out.
 class Mcp::Tools::RemoveRelationship < Mcp::Tool
   include Mcp::RelationshipRecords
 
