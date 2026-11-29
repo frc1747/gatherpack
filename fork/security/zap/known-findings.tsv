@@ -14,3 +14,4 @@ alert	^PII Disclosure .*manifest\.json	false alarm: a number
 error	^(ActionController::RoutingError|Pundit::NotAuthorizedError|ActionController::InvalidAuthenticityToken) 	expected refusals
 error	shortcuts_controller\.rb	BL-092
 error	^(ArgumentError|NoMethodError|KeyError|Date::Error|NeatIds::Error|RuntimeError|ActionView::Template::Error|ActiveRecord::|PG::|Rack::QueryParser|ActiveSupport::MessageVerifier) 	BL-087 (bad input) unless the location is new
+alert	^SQL Injection .*/orders/(requests|funding_sources)	false alarm: bound values; each post makes a new request, dates ignore junk
