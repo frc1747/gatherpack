@@ -80,6 +80,7 @@ class Intake::GuardianTypeRulesTest < ActionDispatch::IntegrationTest
     young = create_intake_person("Sky", "Park", birthday: 12.years.ago.to_date)
     MembershipApplication.create!(person: young, team: @juniors, registration: @registration, source: :kiosk)
     outsider = create_intake_person("Robin", "Stranger", email: "robin.stranger@example.com")
+    @registration.update!(guardian_relationship_type: @guardian_of)
     sign_in @leader.user
 
     alerts = [ outsider.neat_id, outsider.id, "per_madeup", SecureRandom.uuid ].map do |ref|
@@ -146,6 +147,7 @@ class Intake::GuardianTypeRulesTest < ActionDispatch::IntegrationTest
     entry = @registration.entries.create!(first_name: "Sky", last_name: "Park", person: young, verified_at: Time.current, facts: { "team_ids" => [ @juniors.id ] })
     row = entry.household_members.create!(role: :guardian, facts: { "ward_id" => young.id, "person_id" => named.id, "manager_confirms" => true,
       "first_name" => "Robin", "last_name" => "Park" })
+    @registration.update!(guardian_relationship_type: @guardian_of)
     sign_in @leader.user
 
     with_intake { post intake_registration_guardians_path(@registration), params: { ward_id: young.id, row_id: row.id, guardian: outsider.id } }
@@ -153,5 +155,33 @@ class Intake::GuardianTypeRulesTest < ActionDispatch::IntegrationTest
 
     with_intake { post intake_registration_guardians_path(@registration), params: { ward_id: young.id, row_id: row.id, guardian: named.id } }
     assert_equal [ named ], young.guardians.to_a
+  end
+
+  test "a manager can't link a guardian by hand with a type only admins add, or a consented one; an admin can" do
+    young = create_intake_person("Sky", "Park", birthday: 12.years.ago.to_date)
+    MembershipApplication.create!(person: young, team: @juniors, registration: @registration, source: :kiosk)
+    robin = create_intake_person("Robin", "Park", email: "robin.park@example.com")
+    sign_in @leader.user
+
+    [ @parent_of, @carer_of ].each do |type|
+      @registration.update!(guardian_relationship_type: type)
+      assert_no_difference [ "Relationship.count", "Intake::HouseholdMember.count" ] do
+        with_intake { post intake_registration_guardians_path(@registration), params: { ward_id: young.id, guardian: "robin.park@example.com" } }
+      end
+      assert_equal "Only an admin can link guardians with #{type.identifier_name}.", flash[:alert]
+    end
+
+    sign_in @admin.user
+    with_intake { post intake_registration_guardians_path(@registration), params: { ward_id: young.id, guardian: "robin.park@example.com" } }
+    assert_equal [ robin ], young.guardians.to_a
+  end
+
+  test "copying a registration whose type stopped making guardians says so" do
+    @parent_of.update_column(:guardianship, RelationshipType.guardianships[:none])
+    sign_in @admin.user
+    with_intake { get copy_intake_registration_path(@registration) }
+
+    assert_empty selected_type
+    assert_select ".alert", text: "The guardian type was cleared: it no longer makes guardians. Pick another."
   end
 end

@@ -183,4 +183,34 @@ class Intake::EnrollmentTest < ActiveSupport::TestCase
       end
     end
   end
+
+  test "a guardian already tied by a type that stopped being a guardianship isn't confirmed" do
+    young = create_intake_person("Sky", "Park")
+    entry = verified_entry(young)
+    row = Intake::Enrollment.new(entry).name_guardian(ward: young, first_name: "Robin", last_name: "Park", email: "robin@example.com")
+    robin = create_intake_person("Robin", "Park", email: "robin@example.com")
+    Relationship.new(relationship_type: @parent_of, parent: robin, child: young).save!(validate: false)
+    @parent_of.update_column(:guardianship, RelationshipType.guardianships[:none])
+
+    assert_raises(Intake::Enrollment::Refused) { Intake::Enrollment.new(entry).confirm_guardian(row, robin) }
+    assert_nil row.reload.guardian_confirmed_at
+  end
+
+  test "a guardian link another relationship rule refuses says why and saves nothing" do
+    entry = verified_entry(@adult)
+    # Every Relationship built here fails one more rule, standing in for
+    # any other rule on Relationship refusing the tie.
+    Relationship.define_singleton_method(:new) do |*args, **kwargs, &block|
+      super(*args, **kwargs, &block).tap { |relationship| relationship.define_singleton_method(:no_self_relationships) { errors.add(:base, "Refused for the test") } }
+    end
+
+    assert_no_difference [ "Person.count", "Relationship.count" ] do
+      error = assert_raises(Intake::Enrollment::Refused) do
+        Intake::Enrollment.new(entry).add_ward(adder: @adult, first_name: "Sam", last_name: "Lee", birthday: 10.years.ago.to_date)
+      end
+      assert_equal "Morgan couldn't be linked as Sam's guardian: refused for the test. A manager or admin can check the registration's guardian type.", error.message
+    end
+  ensure
+    Relationship.singleton_class.remove_method(:new) if Relationship.singleton_methods(false).include?(:new)
+  end
 end

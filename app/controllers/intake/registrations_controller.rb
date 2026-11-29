@@ -36,7 +36,10 @@ class Intake::RegistrationsController < InternalController
   def copy
     @registration = @registration.copy
     type = @registration.guardian_relationship_type
-    if type && !@registration.guardian_type_addable_by?(type, current_user.person)
+    if type && !type.guardianship?
+      @registration.guardian_relationship_type = nil
+      flash.now[:notice] = "The guardian type was cleared: it no longer makes guardians. Pick another."
+    elsif type && !@registration.guardian_type_addable_by?(type, current_user.person)
       @registration.guardian_relationship_type = nil
       flash.now[:notice] = "The guardian type was cleared: only an admin can choose it. Pick another or ask an admin."
     end

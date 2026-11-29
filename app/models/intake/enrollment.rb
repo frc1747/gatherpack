@@ -102,9 +102,15 @@ class Intake::Enrollment
   end
 
   # A manager links a person already on file as a young person's guardian,
-  # on the young person's waiting request or a new one.
+  # on the young person's waiting request or a new one. Only with a type the
+  # manager may add (Intake::Registration#guardian_type_addable_by?), so an
+  # admin-only or consented type set by an admin still needs an admin here.
   def link_existing_guardian(ward:, guardian:, by:, row: nil)
-    raise Refused, "This registration doesn't take guardians." unless registration.guardian_relationship_type
+    type = registration.guardian_relationship_type
+    raise Refused, "This registration doesn't take guardians." unless type
+    if type.guardianship? && !registration.guardian_type_addable_by?(type, by)
+      raise Refused, "Only an admin can link guardians with #{type.identifier_name}."
+    end
     # One transaction, so a refused link leaves no new request behind.
     Person.transaction do
       row ||= pending_guardian_request(ward) || entry.household_members.create!(role: :guardian,
@@ -152,11 +158,11 @@ class Intake::Enrollment
   def link_guardian(guardian:, ward:, created_by: nil)
     type = registration.guardian_relationship_type
     return if type.nil? || guardian.nil? || ward.nil? || guardian == ward
-    return if Relationship.exists?(relationship_type: type, parent: guardian, child: ward)
     unless type.guardianship?
       raise Refused, "#{guardian.first_name} couldn't be linked as #{ward.first_name}'s guardian: " \
         "the registration's guardian type no longer makes guardians. A manager or admin can check it."
     end
+    return if Relationship.exists?(relationship_type: type, parent: guardian, child: ward)
     relationship = Relationship.new(relationship_type: type, parent: guardian, child: ward)
     relationship.created_by = created_by || registration.created_by
     relationship.intake_registration = registration

@@ -19,6 +19,13 @@ class Intake::MatchesAndGuardiansTest < ActionDispatch::IntegrationTest
     sign_in @leader.user
   end
 
+  # The world's "Parent of" is added by admins only, so a manager linking a
+  # guardian by hand needs a type managers add.
+  def use_a_type_managers_add
+    @registration.update!(guardian_relationship_type: RelationshipType.create!(parent_label: "Guardian of", child_label: "Ward of",
+      permission: :added_by_manager, guardianship: :minor))
+  end
+
   test "managers see the possible match with Link and Keep separate, and what Link moves" do
     with_intake { get applications_team_path(@juniors) }
 
@@ -44,6 +51,7 @@ class Intake::MatchesAndGuardiansTest < ActionDispatch::IntegrationTest
   end
 
   test "Link never carries guardian ties: the adder becomes a request a manager confirms" do
+    use_a_type_managers_add
     kid_on_file = Person.create!(first_name: "Sam", last_name: "Rivera", birthday: 9.years.ago.to_date)
     Membership.create!(person: kid_on_file, team: @everyone)
     ward = Intake::Enrollment.new(@entry).add_ward(adder: @riley, first_name: "Sam", last_name: "Rivera", teams: [ @juniors.id ])
@@ -197,6 +205,7 @@ class Intake::MatchesAndGuardiansTest < ActionDispatch::IntegrationTest
   end
 
   test "a manager links a guardian already on file, by login email or id" do
+    use_a_type_managers_add
     young, row = young_with_request
     robin = create_intake_person("Robin", "Park", email: "robin.park@example.com", team: @everyone)
 
@@ -214,6 +223,7 @@ class Intake::MatchesAndGuardiansTest < ActionDispatch::IntegrationTest
   end
 
   test "the guardian screen offers the person search, and picking someone links them" do
+    use_a_type_managers_add
     young, row = young_with_request
     robin = create_intake_person("Robin", "Park", team: @juniors)
 
@@ -232,6 +242,7 @@ class Intake::MatchesAndGuardiansTest < ActionDispatch::IntegrationTest
   end
 
   test "an email typed into the guardian field still links someone with no team" do
+    use_a_type_managers_add
     young, row = young_with_request
     robin = create_intake_person("Robin", "Park", email: "robin.park@example.com")
 
