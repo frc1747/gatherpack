@@ -407,9 +407,12 @@ else's data, so creation is tighter than for ordinary types:
 - Either side, or a manager or admin, can **delete** a `consented`
   relationship, so an adult can revoke access they granted. A `minor`
   relationship can be deleted (or reversed) only by a manager of the child or
-  an admin, so a child can't cut off their guardian; managing only the
+  an admin, so a child can't cut off their guardian (a child who manages a
+  team doesn't count as their own manager); managing only the
   guardian isn't enough, so a guardian's team manager can't cut them off
-  from a child on a team that manager doesn't run.
+  from a child on a team that manager doesn't run. "Manager" here follows the
+  usual manager rules: never over an admin, an architect, or someone who
+  leads a team outside the manager's reach.
 
 #### Age settings (off by default)
 
