@@ -36,6 +36,25 @@ class Mcp::Tools::CommitmentAdjustmentToolsTest < ActionDispatch::IntegrationTes
     assert_equal versions, AuditLog.count
   end
 
+  # Asserts the refusal for a person the viewer can't see is exactly the one for
+  # an ID that belongs to nobody, and that neither changes anything.
+  def assert_hidden_like_unknown(error, hidden:, unknown:)
+    results = [ hidden, unknown ].map do |attempt|
+      result = nil
+      assert_unchanged(error) { result = attempt.call }
+      result.to_response.to_h
+    end
+    assert_equal results.last, results.first
+  end
+
+  def assert_cannot_see(viewer, target)
+    assert_not mcp_context(user(viewer)).policy_scope(Person).exists?(person(target).id), "#{viewer} can see #{target}"
+  end
+
+  def unknown_id(model)
+    model.new(id: SecureRandom.uuid).neat_id
+  end
+
   # Make the organizer a relative of sibling, who is in ward's group.
   def relate_organizer_to_sibling
     Relationship.create!(parent: person(:organizer), child: person(:sibling), relationship_type: @friend, created_by: person(:admin))
@@ -100,6 +119,41 @@ class Mcp::Tools::CommitmentAdjustmentToolsTest < ActionDispatch::IntegrationTes
     assert_unchanged("Not found") { call_tool("add_commitment_adjustment", user: user(:admin), commitment_id: @shifts.neat_id, person_id: @shifts.neat_id, credits: 1, reason: "x") }
     assert_unchanged("Not found") { call_tool("add_commitment_adjustment", user: user(:admin), commitment_id: person(:ward).neat_id, person_id: person(:ward).neat_id, credits: 1, reason: "x") }
     assert_unchanged("Not allowed") { add(:alpha_member, :beta_member) }
+  end
+
+  test "adding for a stranger answers as for an unknown ID, whoever asks" do
+    { guardian: [ "Not allowed", :alpha_member ], alpha_member: [ "Not allowed", :beta_member ],
+      beta_member: [ "Not found", :ward ], organizer: [ "Not found", :beta_member ] }.each do |viewer, (error, target)|
+      assert_cannot_see(viewer, target)
+      assert_hidden_like_unknown(error,
+        hidden: -> { add(viewer, target) },
+        unknown: -> { call_tool("add_commitment_adjustment", user: user(viewer), commitment_id: @shifts.neat_id, person_id: unknown_id(Person), credits: 1, reason: "Ran the raffle") })
+    end
+  end
+
+  test "removing a stranger's adjustment answers as an unknown ID does" do
+    adjustment = CommitmentAdjustment.create!(commitment: @shifts, person: person(:alpha_member), credits: 1, reason: "Other", created_by: person(:admin))
+
+    [ :guardian, :beta_member ].each do |viewer|
+      assert_cannot_see(viewer, :alpha_member)
+      assert_hidden_like_unknown("Not found",
+        hidden: -> { remove(viewer, adjustment) },
+        unknown: -> { call_tool("remove_commitment_adjustment", user: user(viewer), adjustment_id: unknown_id(CommitmentAdjustment)) })
+    end
+  end
+
+  test "someone who sees an adjustment through the commitment is still told it isn't allowed" do
+    # The guardian is in no team, so sees ward only as part of the group.
+    assert_cannot_see(:guardian, :ward)
+    assert_unchanged("Not allowed") { remove(:guardian) }
+  end
+
+  test "an organizer still removes the adjustment of someone who left" do
+    adjustment = CommitmentAdjustment.create!(commitment: @shifts, person: person(:alpha_member), credits: 1, reason: "Other", created_by: person(:admin))
+    Membership.where(person: person(:alpha_member)).destroy_all
+    assert_cannot_see(:organizer, :alpha_member)
+
+    assert_difference("CommitmentAdjustment.count", -1) { assert_nil remove(:organizer, adjustment).error }
   end
 
   test "credits must be a whole JSON number other than zero that fits, and a reason is needed" do

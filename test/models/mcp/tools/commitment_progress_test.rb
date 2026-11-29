@@ -21,6 +21,17 @@ class Mcp::Tools::CommitmentProgressTest < ActiveSupport::TestCase
     row["people"].map { |p| p["name"] }
   end
 
+  # Asking about a person the viewer can't see answers exactly as an ID that
+  # belongs to nobody does.
+  def assert_hidden_like_unknown(viewer, target, commitment = @shifts)
+    assert_not mcp_context(user(viewer)).policy_scope(Person).exists?(person(target).id), "#{viewer} can see #{target}"
+    hidden = progress(viewer, commitment, person_id: person(target).neat_id)
+    unknown = progress(viewer, commitment, person_id: Person.new(id: SecureRandom.uuid).neat_id)
+
+    assert_equal "Not found", hidden.error, "#{viewer} asking about #{target}"
+    assert_equal unknown.to_response.to_h, hidden.to_response.to_h, "#{viewer} asking about #{target}"
+  end
+
   test "an admin, a team manager and a listed organizer get a row for each group" do
     [ :admin, :alpha_manager, :organizer ].each do |viewer|
       table = rows(viewer)
@@ -201,6 +212,23 @@ class Mcp::Tools::CommitmentProgressTest < ActiveSupport::TestCase
 
   test "a commitment that isn't there is not found" do
     assert_equal "Not found", call_tool("commitment_progress", user: user(:admin), commitment_id: "cmt_nope").error
+  end
+
+  test "a stranger's ID answers as an unknown one does" do
+    # A member who owes it, asking about someone who doesn't owe and can't be seen.
+    assert_hidden_like_unknown(:alpha_member, :beta_member)
+    # A relative with no team, asking about people outside the group: one who owes, one who doesn't.
+    assert_hidden_like_unknown(:guardian, :alpha_member)
+    assert_hidden_like_unknown(:guardian, :beta_member)
+    # Someone who can't see the commitment at all.
+    assert_hidden_like_unknown(:beta_member, :alpha_member)
+  end
+
+  test "an organizer gets each person the commitment page shows them" do
+    @shifts.owing_people.each do |owing|
+      assert_includes names(rows(:organizer, person_id: owing.neat_id).sole), owing.display_name, owing.display_name
+    end
+    assert_hidden_like_unknown(:organizer, :beta_member)
   end
 
   test "limit truncates the rows" do

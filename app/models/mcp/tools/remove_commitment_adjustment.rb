@@ -5,7 +5,10 @@
 # adjustment within the commitment, authorize destroy?, destroy!). The policy,
 # CommitmentAdjustmentPolicy#destroy? (line 10), is create?: the commitment's
 # organizers, but not for their own family's credit (self-approval), named in the
-# refusal as the page names it.
+# refusal as the page names it. That refusal is only for someone who runs the
+# commitment or sees the adjustment's person (PersonPolicy's scope, or in a group they're
+# related to, whose progress the page shows them); anyone else gets "Not found", as
+# for an unknown ID.
 #
 # Returns the person's progress as commitment_progress shows it (no rows if they no
 # longer owe the commitment), with the removed adjustment's ID. Needs the commitments
@@ -32,7 +35,10 @@ class Mcp::Tools::RemoveCommitmentAdjustment < Mcp::Tool
     adjustment = Mcp.find_by_neat_id(CommitmentAdjustment, adjustment_id) || not_found!
     commitment = adjustment.commitment
     not_found! unless ctx.allowed?(commitment, :show?)
-    refuse_self_approval!(commitment, adjustment) unless ctx.allowed?(adjustment, :destroy?)
+    unless ctx.allowed?(adjustment, :destroy?)
+      not_found! unless ctx.allowed?(commitment, :manage?) || sees?(commitment, adjustment.person)
+      refuse_self_approval!(commitment, adjustment)
+    end
 
     adjustment.destroy!
 
@@ -42,6 +48,10 @@ class Mcp::Tools::RemoveCommitmentAdjustment < Mcp::Tool
   end
 
   private
+
+  def sees?(commitment, person)
+    ctx.policy_scope(Person).exists?(person.id) || commitment.group_relative_of?(ctx.person, person)
+  end
 
   def refuse_self_approval!(commitment, adjustment)
     reason = commitment.self_approval_reason(ctx.person, adjustment.person) if ctx.allowed?(commitment, :manage?)
