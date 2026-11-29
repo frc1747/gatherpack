@@ -105,9 +105,20 @@ class WidgetsHelperTest < ActionView::TestCase
     end
   end
 
+  test "a syntax error shown to admins names the widget's ERB, not a server file" do
+    @current_user = User.new(admin: true)
+
+    [ true, false, nil ].each do |escape|
+      html = render_widget("<% if %>", escape: escape)
+
+      assert_includes html, "(erb):1"
+      assert_not_includes html, Rails.root.to_s
+    end
+  end
+
   private
 
-  def current_user = nil
+  attr_reader :current_user
 
   # escape is the Pages setting's value; nil renders without it registered.
   def render_widget(content, escape: true)

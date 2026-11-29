@@ -28,9 +28,10 @@ module WidgetsHelper
       # nil, and so off, where the Pages setting isn't registered.
       if Settings[:pages_escape_output]
         # The ERB that Rails views use, so <%= %> escapes anything that isn't
-        # html_safe. escape: false is what ActionView passes for HTML.
+        # html_safe. escape: false is what ActionView passes for HTML. Errors name
+        # "(erb)", as plain ERB does, not this file's path.
         erb = ActionView::Template::Handlers::ERB::Erubi.new(widget.content.to_s, escape: false, trim: true)
-        with_output_buffer { eval(erb.src, binding) }.to_s
+        with_output_buffer { eval(erb.src, binding, "(erb)") }.to_s
       else
         ERB.new(widget.content.to_s).result(binding).html_safe
       end
