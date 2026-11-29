@@ -55,6 +55,19 @@ class AttachmentValidatorTest < ActiveSupport::TestCase
     assert_includes person.errors[:avatar], "must be a PNG, JPEG or WEBP file"
   end
 
+  test "a direct upload of bytes of no known type declared as a PNG is refused as an avatar" do
+    [ "not an image at all", %(   <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>) ].each do |bytes|
+      blob = ActiveStorage::Blob.create_before_direct_upload!(filename: "avatar.png", byte_size: bytes.bytesize, checksum: Digest::MD5.base64digest(bytes), content_type: "image/png")
+      blob.upload_without_unfurling(StringIO.new(bytes))
+      person = people(:one).reload
+      person.avatar.attach(blob.signed_id)
+
+      assert_equal "image/png", person.avatar.blob.content_type, "Active Storage keeps the declared type for bytes it doesn't know"
+      assert_not person.valid?, "#{bytes.inspect} was accepted as a PNG avatar"
+      assert_includes person.errors[:avatar], "must be a PNG, JPEG or WEBP file"
+    end
+  end
+
   test "an avatar over 5 MB is refused" do
     person = people(:one)
     person.avatar.attach(io: StringIO.new(PNG + ("\0" * 5.megabytes)), filename: "avatar.png")
@@ -120,6 +133,22 @@ class AttachmentValidatorTest < ActiveSupport::TestCase
 
     assert entry.valid?, entry.errors.full_messages.to_sentence
     assert_equal 2, entry.reload.receipts.count
+  end
+
+  test "receipts attached in two calls before saving are both checked from their files" do
+    entry = ledger_entries(:one)
+    entry.remark = "Hardware store"
+    entry.receipts.attach(io: StringIO.new(PNG), filename: "receipt.png")
+    entry.receipts.attach(io: StringIO.new(PDF), filename: "receipt.pdf")
+
+    assert entry.save, entry.errors.full_messages.to_sentence
+    assert_equal %w[receipt.pdf receipt.png], entry.reload.receipts.map { |r| r.filename.to_s }.sort
+
+    entry.remark = "Hardware store, again"
+    entry.receipts.attach(io: StringIO.new(PNG), filename: "second.png")
+    entry.receipts.attach(io: StringIO.new(%(<svg xmlns="http://www.w3.org/2000/svg"/>)), filename: "drawing.png", content_type: "image/png")
+
+    assert_not entry.valid?, "an SVG attached in a second call before saving was accepted"
   end
 
   test "receipts stored before the checks can be kept while adding another" do

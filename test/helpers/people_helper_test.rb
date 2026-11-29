@@ -46,6 +46,17 @@ class PeopleHelperTest < ActionView::TestCase
     assert_equal asset_path("default_profile.png"), get_avatar_url_512(people(:one).avatar)
   end
 
+  test "an avatar whose upload was just refused shows the default picture on the form shown again" do
+    svg = %(   <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>)
+    blob = ActiveStorage::Blob.create_before_direct_upload!(filename: "avatar.png", byte_size: svg.bytesize, checksum: Digest::MD5.base64digest(svg), content_type: "image/png")
+    blob.upload_without_unfurling(StringIO.new(svg))
+    person = people(:one)
+
+    assert_not person.update(avatar: blob.signed_id)
+    assert_not avatar_shown?(person.avatar)
+    assert_equal asset_path("default_profile.png"), get_avatar_url_512(person.avatar)
+  end
+
   private
 
   # Stores the file as an avatar the way one saved before uploads were

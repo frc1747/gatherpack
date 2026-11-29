@@ -37,11 +37,16 @@ class AttachmentValidator < ActiveModel::EachValidator
 
   # Each new attachment's blob with what it was attached from (a file, an
   # upload, a blob or its signed id), in the order Active Storage built them.
+  # A has-many attachment attached in several calls before saving carries the
+  # earlier calls' files as unsaved blobs; their files are in pending_uploads.
   def new_uploads(record, attribute)
     change = record.attachment_changes[attribute.to_s]
     # Clearing an attachment (DeleteOne, DeleteMany) attaches nothing to check.
     pairs = if change.respond_to?(:attachments)
-      change.attachments.zip(change.attachables)
+      pending = Array(change.try(:pending_uploads)).index_by(&:blob)
+      change.attachments.zip(change.attachables).map do |attachment, attachable|
+        [ attachment, pending[attachable]&.attachable || attachable ]
+      end
     elsif change.respond_to?(:attachable)
       [ [ change.attachment, change.attachable ] ]
     else

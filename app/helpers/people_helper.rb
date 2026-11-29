@@ -31,7 +31,7 @@ module PeopleHelper
   end
 
   def avatar_shown?(avatar)
-    avatar.present? && avatar.attached? && avatar.blob.persisted? && avatar.blob.identified? &&
+    avatar.present? && avatar.attached? && avatar.attachment.persisted? && avatar.blob.identified? &&
       avatar.variable? && AttachmentValidator::IMAGE_TYPES.include?(avatar.content_type)
   end
 
