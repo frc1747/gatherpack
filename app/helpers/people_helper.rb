@@ -10,9 +10,10 @@ module PeopleHelper
     end
   end
 
-  # An avatar that isn't an image Active Storage can resize (one stored before
-  # uploads were checked), or isn't saved yet (a form shown again after its
-  # upload was refused), shows the default picture instead of breaking the page.
+  # An avatar that isn't an image Active Storage can resize and avatars allow,
+  # identified from its bytes (one stored before uploads were checked), or isn't
+  # saved yet (a form shown again after its upload was refused), shows the
+  # default picture instead of breaking the page or being processed.
   def get_avatar_url(avatar)
     avatar_shown?(avatar) ? url_for(avatar) : asset_path("default_profile.png")
   end
@@ -30,7 +31,8 @@ module PeopleHelper
   end
 
   def avatar_shown?(avatar)
-    avatar.present? && avatar.attached? && avatar.variable? && avatar.blob.persisted?
+    avatar.present? && avatar.attached? && avatar.blob.persisted? && avatar.blob.identified? &&
+      avatar.variable? && AttachmentValidator::IMAGE_TYPES.include?(avatar.content_type)
   end
 
   def get_joinable_teams(person, current_user)

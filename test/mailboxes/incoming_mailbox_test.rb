@@ -1,11 +1,51 @@
 require "test_helper"
 
 class IncomingMailboxTest < ActionMailbox::TestCase
-  # test "receive mail" do
-  #   receive_inbound_email_from_mail \
-  #     to: '"someone" <someone@example.com>',
-  #     from: '"else" <else@example.com>',
-  #     subject: "Hello world!",
-  #     body: "Hello?"
-  # end
+  PNG = Rails.root.join("app/assets/images/default_profile.png").binread.freeze
+  PDF = "%PDF-1.4 a receipt\n".freeze
+
+  setup { mailboxes(:one).update!(address: "receipts") }
+
+  test "a message is stored with its allowed attachments" do
+    receive_with_attachments("photo.png" => PNG, "receipt.pdf" => PDF)
+
+    message = MailboxMessage.find_by!(subject: "Order receipt")
+    assert_equal mailboxes(:one), message.mailbox
+    assert_equal "Order receipt", message.subject
+    assert_equal %w[photo.png receipt.pdf], message.attachments.map { |a| a.filename.to_s }.sort
+    assert_equal %w[application/pdf image/png], message.attachments.map(&:content_type).sort
+    assert_not_includes message.body, "not kept"
+  end
+
+  test "attachments of a type outside the allowed list are dropped and the message notes it" do
+    receive_with_attachments(
+      "photo.png" => PNG,
+      "drawing.png" => %(<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>),
+      "page.html" => "<html><script>alert(1)</script></html>"
+    )
+
+    message = MailboxMessage.find_by!(subject: "Order receipt")
+    assert_equal %w[photo.png], message.attachments.map { |a| a.filename.to_s }
+    assert_includes message.body, "Please find the receipt attached."
+    assert_includes message.body, "drawing.png was not kept: its file type is not allowed"
+    assert_includes message.body, "page.html was not kept: its file type is not allowed"
+  end
+
+  test "attachments over 10 MB are dropped and the message notes it" do
+    receive_with_attachments("receipt.pdf" => PDF, "scan.pdf" => PDF + ("\0" * 10.megabytes))
+
+    message = MailboxMessage.find_by!(subject: "Order receipt")
+    assert_equal %w[receipt.pdf], message.attachments.map { |a| a.filename.to_s }
+    assert_includes message.body, "scan.pdf was not kept: it is larger than 10 MB"
+  end
+
+  private
+
+  def receive_with_attachments(files)
+    receive_inbound_email_from_mail(to: "receipts@example.com", from: "vendor@example.com", subject: "Order receipt") do |mail|
+      mail.header["X-Original-To"] = "receipts+orders@example.com"
+      mail.text_part = Mail::Part.new(body: "Please find the receipt attached.")
+      files.each { |name, bytes| mail.attachments[name] = { content: bytes } }
+    end
+  end
 end

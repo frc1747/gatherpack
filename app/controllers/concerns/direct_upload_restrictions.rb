@@ -36,6 +36,8 @@ module DirectUploadRestrictions
     render json: { error: "You must be signed in to upload files" }, status: :unauthorized unless user_signed_in?
   end
 
+  # The file isn't uploaded yet, so its type here is only the one declared: a
+  # first filter. AttachmentValidator checks the bytes when the blob is attached.
   def check_blob_limits
     blob = params.expect(blob: [ :byte_size, :content_type ])
 
