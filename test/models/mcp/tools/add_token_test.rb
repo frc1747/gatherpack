@@ -70,16 +70,23 @@ class Mcp::Tools::AddTokenTest < ActionDispatch::IntegrationTest
     assert_not_includes result.to_response.to_h.to_json, "BadgeHolder"
   end
 
-  test "a manager is told a value is in use only when its holder is someone they can see" do
+  # TokensController#create tells any token creator a value exists, whoever holds it,
+  # and names no one. The tool says the same.
+  test "a manager is told a value is in use whoever holds it, as the page tells them" do
     Token.create!(tokenable: person(:alpha_member), value: VALUE)
     Token.create!(tokenable: person(:beta_member), value: "990000000011")
     Token.create!(value: "990000000022")
 
-    assert_refused("That value is already in use", Token) { add(:alpha_manager, :ward) }
-    hidden = assert_refused("That value can't be used", Token) { add(:alpha_manager, :ward, "990000000011") }
-    assert_not_includes hidden.to_response.to_h.to_json, "BetaMember"
-    assert_refused("That value can't be used", Token) { add(:alpha_manager, :ward, "5700#{990000000011.to_s(16)}") }
-    assert_refused("That value can't be used", Token) { add(:alpha_manager, :ward, "990000000022") }
+    [ VALUE, "990000000011", "990000000022" ].each do |value|
+      sign_in user(:alpha_manager)
+      assert_no_difference(-> { Token.count }) do
+        post tokens_path, params: { token: { tokenable_nid: person(:ward).neat_id, value: value } }
+      end
+      assert_equal "Token with the same value already exists.", flash[:notice]
+
+      result = assert_refused("That value is already in use", Token) { add(:alpha_manager, :ward, value) }
+      assert_not_includes result.to_response.to_h.to_json, "BetaMember"
+    end
   end
 
   test "an admin is told a value is in use whoever or whatever holds it" do
