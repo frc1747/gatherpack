@@ -1012,6 +1012,19 @@ feature/order-inventory:
       key: feature_orders, feature_inventory
       default: "off"
 
+feature/attachment-limits:
+  title: Photos and receipts are checked when they're added
+  emoji: "📎"
+  description: >-
+    Order photos, receipts, funding documents and inventory photos must be
+    an image or PDF of a sensible size, checked from the file itself, and a
+    file that doesn't fit is turned away with a message.
+  audience: People who buy, receive and keep stock
+  settings:
+    - name: Orders or Inventory on
+      key: feature_orders, feature_inventory
+      default: "off"
+
 feature/my-gatherpack-orders:
   title: Your requests on your home page
   emoji: "🛒"
