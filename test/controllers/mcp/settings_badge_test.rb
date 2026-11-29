@@ -206,6 +206,21 @@ class Mcp::SettingsBadgeTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "with managers-only on, badges members could otherwise take are listed without the note" do
+    free = create_world_badge("Free", team: @alpha)
+    free.update_columns(permission: Badge.permissions.fetch(:added_by_manager_or_self))
+    other = create_world_badge("Open")
+    other.update_columns(permission: Badge.permissions.fetch(:has_account))
+
+    with_settings(badges_managers_only: "true", mcp_allowed_badge: free.neat_id) do
+      sign_in user(:admin)
+      get settings_path
+
+      assert_select "#{SELECT} option[selected][value='#{free.neat_id}']", "Free (Alpha)"
+      assert_select "#{SELECT} option[value='#{other.neat_id}']", "Open (no team)"
+    end
+  end
+
   test "a limit saved through another worker applies here" do
     write_behind_cache(:mcp_allowed_badge, @access_badge.neat_id)
 

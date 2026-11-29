@@ -174,8 +174,10 @@ class BadgeAssignmentPolicyTest < ActiveSupport::TestCase
       assert policy(@manager, badge, nil).new?
       assert policy(@manager, badge, @member).create?
       assert policy(@manager, badge, @member).destroy?
-      # A manager is one of the people they manage.
-      assert policy(@manager, badge, @manager).create?
+      # A manager is one of the people they manage, but not to give it to.
+      assert_not policy(@manager, badge, @manager).create?
+      assert_not policy(@manager, badge, @manager).update?
+      assert policy(@manager, badge, @manager).destroy?
       assert_not policy(@manager, badge, @outsider).create?
     end
   end
@@ -208,14 +210,25 @@ class BadgeAssignmentPolicyTest < ActiveSupport::TestCase
     end
   end
 
-  test "with the setting on, a team's managers and admins give badges as before" do
+  test "with the setting on, a manager with nobody else to give a badge to has no one to add" do
+    loner = create_person("loner", team: Team.create!(name: "Den C", team_type: team_types(:one)), manager: true)
+
+    with_settings(badges_managers_only: "true") do
+      assert_not policy(loner, build_badge("added_by_manager_or_self"), nil).new?
+    end
+  end
+
+  test "with the setting on, a team's managers and admins give badges to others as before" do
     with_settings(badges_managers_only: "true") do
       Badge.permissions.each_key do |permission|
         badge = build_badge(permission, team: @team)
         managed = BadgePolicy::MANAGED_PERMISSIONS.include?(permission)
 
         assert_equal managed, policy(@manager, badge, @member).create?, permission
-        assert_equal managed, policy(@manager, badge, @manager).create?, permission
+        assert_equal managed, policy(@manager, badge, nil).new?, permission
+        assert_not policy(@manager, badge, @manager).create?, permission
+        assert_not policy(@manager, badge, @manager).update?, permission
+        assert_equal managed || SELF_KINDS.key?(permission), policy(@manager, badge, @manager).destroy?, permission
         assert_equal managed, policy(@manager, badge, @member).destroy?, permission
         assert policy(@admin, badge, @admin).create?, permission
         assert policy(@admin, badge, @outsider).create?, permission

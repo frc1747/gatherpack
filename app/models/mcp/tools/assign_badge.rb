@@ -27,7 +27,8 @@ class Mcp::Tools::AssignBadge < Mcp::Tool
   description "Give a person a badge. Team badges need the person on the badge's team. " \
     "Admins can give any badge. A team's managers can give most of its badges, though a self-service one only to themselves or people they manage. " \
     "Anyone else can give only themselves a self-service badge, or a member badge of a team they're on. " \
-    "Managers can also give people they manage a team-less badge marked as added by a manager or self. Returns the new assignment."
+    "Managers can also give people they manage a team-less badge marked as added by a manager or self. " \
+    "A site can let only admins and managers give out badges; then nobody but an admin can give a badge to themselves. Returns the new assignment."
   scope :write
   feature :badges
   input_schema(

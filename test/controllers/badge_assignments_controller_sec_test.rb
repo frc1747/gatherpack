@@ -254,8 +254,41 @@ class BadgeAssignmentsControllerSecTest < ActionDispatch::IntegrationTest
         assert_select "a.btn-danger", text: "Delete"
         assert BadgeAssignment.exists?(assignment.id)
 
+        get badge_path(badge)
+        assert_select "a[href=?]", badge_badge_assignments_path(badge), text: "Manage Assignments"
+
         assert_difference -> { BadgeAssignment.count }, -1 do
           delete badge_badge_assignment_path(badge, assignment)
+        end
+      end
+    end
+  end
+
+  test "holding a badge one can't remove doesn't offer its assignments" do
+    BadgeAssignment.create!(badge: @recognition, person: @member)
+    sign_in @member.user
+
+    with_settings(badges_managers_only: "true") do
+      get badge_path(@recognition)
+    end
+
+    assert_response :success
+    assert_select "a", text: "Manage Assignments", count: 0
+  end
+
+  test "with managers-only on, a manager can't give themselves a badge they manage" do
+    manager = create_person("manager", team: @team, manager: true)
+    badges = [
+      create_badge("First Aid", :added_by_manager_or_self),
+      create_badge("Cook", :added_by_manager_or_self, team: @team),
+      create_badge("Patrol Leader", :added_by_manager, team: @team)
+    ]
+    sign_in manager.user
+
+    with_settings(badges_managers_only: "true") do
+      badges.each do |badge|
+        assert_no_difference -> { BadgeAssignment.count }, badge.name do
+          post badge_badge_assignments_path(badge), params: { badge_assignment: { person_id: manager.id } }
         end
       end
     end

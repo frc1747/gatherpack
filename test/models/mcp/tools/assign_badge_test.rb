@@ -155,7 +155,25 @@ class Mcp::Tools::AssignBadgeTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "with managers-only on, admins and managers give badges as before" do
+  test "with managers-only on, a manager can't give themselves a badge, and neither can the POST" do
+    badges = [
+      create_world_badge_with(:added_by_manager_or_self),
+      create_world_badge_with(:added_by_manager_or_self, team: @alpha),
+      @alpha_badge
+    ]
+
+    with_settings(badges_managers_only: "true") do
+      badges.each do |badge|
+        assert_refused("Not allowed", BadgeAssignment) { assign(:alpha_manager, :alpha_manager, badge) }
+        page = page_changes_rows?(BadgeAssignment, as: user(:alpha_manager)) do
+          post badge_badge_assignments_path(badge), params: { badge_assignment: { person_id: person(:alpha_manager).id } }
+        end
+        assert_not page, badge.name
+      end
+    end
+  end
+
+  test "with managers-only on, admins and managers give badges to others as before" do
     team_badge = create_world_badge_with(:added_by_current_member, team: @alpha)
     open_badge = create_world_badge_with(:added_by_manager_or_self)
 
@@ -163,6 +181,7 @@ class Mcp::Tools::AssignBadgeTest < ActionDispatch::IntegrationTest
       assert_nil assign(:alpha_manager, :alpha_member, team_badge).error
       assert_nil assign(:alpha_manager, :alpha_member, open_badge).error
       assert_nil assign(:admin, :beta_member, create_world_badge_with(:has_account)).error
+      assert_nil assign(:admin, :admin, create_world_badge_with(:added_by_admin_or_self)).error
     end
   end
 
