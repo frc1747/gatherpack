@@ -406,8 +406,10 @@ else's data, so creation is tighter than for ordinary types:
   type's `permission`. The parent side can never self-declare consent.
 - Either side, or a manager or admin, can **delete** a `consented`
   relationship, so an adult can revoke access they granted. A `minor`
-  relationship can be deleted (or reversed) only by a manager of either side
-  or an admin, so a child can't cut off their guardian.
+  relationship can be deleted (or reversed) only by a manager of the child or
+  an admin, so a child can't cut off their guardian; managing only the
+  guardian isn't enough, so a guardian's team manager can't cut them off
+  from a child on a team that manager doesn't run.
 
 #### Age settings (off by default)
 
@@ -1278,8 +1280,8 @@ left open:
 
 Open questions:
 
-1. ~~Who can delete a `minor` guardianship.~~ Resolved: managers and admins
-   only (§3.4).
+1. ~~Who can delete a `minor` guardianship.~~ Resolved: the child's managers
+   and admins only (§3.4).
 2. ~~`verify_authorized` on `InternalController`~~ Resolved: its own fix
    branch, `feature/enforce-authorization`.
 
