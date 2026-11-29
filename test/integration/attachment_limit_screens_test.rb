@@ -131,6 +131,84 @@ class AttachmentLimitScreensTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "someone who can't set up funding sources gets the usual refusal before any document is read" do
+    world = build_orders_world
+    with_orders(world) do
+      sign_in world.requester.user
+
+      assert_no_difference -> { FundingSource.count } do
+        post orders_funding_sources_url, params: { funding_source: {
+          team_id: world.robotics.id, name: "Gift", kind: "general", documents: [ "not-a-signed-id" ]
+        } }
+      end
+      assert_response :redirect
+      assert_equal "You are not allowed to do that", flash[:notice]
+    end
+  end
+
+  test "someone who can't edit a funding source gets the usual refusal before any document is read" do
+    world = build_orders_world
+    with_orders(world) do
+      source = FundingSource.create!(team: world.robotics, name: "Build Budget")
+      sign_in world.requester.user
+
+      patch orders_funding_source_url(source), params: { funding_source: { name: "Renamed", documents: [ "not-a-signed-id" ] } }
+      assert_response :redirect
+      assert_equal "You are not allowed to do that", flash[:notice]
+      assert_equal "Build Budget", source.reload.name
+    end
+  end
+
+  test "a funding source's own errors show with a refused document, new or edited" do
+    world = build_orders_world
+    with_orders(world) do
+      source = FundingSource.create!(team: world.robotics, name: "Build Budget")
+      sign_in world.funding_manager.user
+
+      post orders_funding_sources_url, params: { funding_source: {
+        team_id: world.robotics.id, name: "", kind: "general", documents: [ html_upload("letter.pdf", "application/pdf") ]
+      } }
+      assert_response :unprocessable_entity
+      assert_match "can&#39;t be blank", response.body
+      assert_match "must be a PNG, JPEG, WEBP or PDF file", response.body
+
+      patch orders_funding_source_url(source), params: { funding_source: { name: "", team_id: world.art.id, documents: [ html_upload ] } }
+      assert_response :unprocessable_entity
+      assert_match "can&#39;t be blank", response.body
+      assert_match "must be a PNG, JPEG, WEBP or PDF file", response.body
+      # The form shows a team error only in its summary, so check the record it shows.
+      assert_includes controller.instance_variable_get(:@funding_source).errors[:team], "isn't one you manage funding for"
+      assert_equal "Build Budget", source.reload.name
+    end
+  end
+
+  test "a purchase's own errors show with a refused receipt on the edit form" do
+    world = build_orders_world
+    with_orders(world) do
+      purchase = buy(world, approved_request(world).order_lines.to_a)
+      sign_in world.buyer.user
+
+      patch orders_purchase_url(purchase), params: { purchase: { shipping: "-5", receipts: [ html_upload ] } }
+      assert_response :unprocessable_entity
+      assert_match "must be a PNG, JPEG, WEBP or PDF file", response.body
+      # The form shows a shipping error only in its summary, so check the record it shows.
+      assert_includes controller.instance_variable_get(:@purchase).errors[:shipping_cents], "must be greater than or equal to 0"
+      assert_equal 0, purchase.reload.shipping_cents
+    end
+  end
+
+  test "recording a purchase with nothing ticked says so before looking at a refused receipt" do
+    world = build_orders_world
+    with_orders(world) do
+      sign_in world.buyer.user
+
+      post orders_purchases_url, params: { line_ids: [],
+        purchase: { ordered_on: Date.current.iso8601, receipts: [ html_upload("receipt.pdf", "application/pdf") ] } }
+      assert_response :redirect
+      assert_equal "Tick at least one item.", flash[:alert]
+    end
+  end
+
   # -- Inventory ----------------------------------------------------------
 
   test "an item with a refused photo is shown again, new or edited" do
