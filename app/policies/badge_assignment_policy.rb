@@ -24,6 +24,8 @@ class BadgeAssignmentPolicy < ApplicationPolicy
   # Whether there is anyone the user may give this badge to, themselves
   # included.
   def new?
+    return false if badge.nil?
+
     gives_badge_to?(person) || manages_badge? || gives_to_managed_people?
   end
 
@@ -41,8 +43,7 @@ class BadgeAssignmentPolicy < ApplicationPolicy
   end
 
   # Holders drop their own badge as its kind allows, whether or not they may
-  # still take it. The person form's badge_ids go by create? both ways, so it
-  # leaves such a badge as it is.
+  # still take it.
   def destroy?
     gives_badge_to?(record.person, removing: true)
   end

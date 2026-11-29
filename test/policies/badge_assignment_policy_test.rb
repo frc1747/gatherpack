@@ -96,6 +96,12 @@ class BadgeAssignmentPolicyTest < ActiveSupport::TestCase
     assert policy(@admin, badge, @teammate).update?
   end
 
+  test "without a badge there is no one to add" do
+    [ @admin, @manager, @member ].each do |actor|
+      assert_not BadgeAssignmentPolicy.new(actor.user, BadgeAssignment.new).new?, actor.first_name
+    end
+  end
+
   test "holders are listed to anyone who may see the badge, limited to the people they may see" do
     badge = build_badge("added_by_admin").tap(&:save!)
     mine = BadgeAssignment.create!(badge: badge, person: @member)

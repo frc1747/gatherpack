@@ -4,7 +4,7 @@
 class McpBadgeInput < SimpleForm::Inputs::Base
   BLANK_LABEL = "Every member".freeze
   MISSING_LABEL = "Missing badge (no one can connect)".freeze
-  # Badges members can give themselves, unless badges_managers_only is on;
+  # Badges members can give themselves (while badges_managers_only is off);
   # picking one makes the limit self-service.
   SELF_SERVICE = %w[added_by_current_member added_by_manager_or_self added_by_admin_or_self has_account].freeze
   SELF_SERVICE_NOTE = "members can give this to themselves".freeze
@@ -30,7 +30,7 @@ class McpBadgeInput < SimpleForm::Inputs::Base
 
   # Self-service badges are left out, unless one is already the stored value.
   def offered?(badge, stored)
-    !self_service?(badge) || badge.neat_id == stored
+    SELF_SERVICE.exclude?(badge.permission) || badge.neat_id == stored
   end
 
   # Names are shown as written, so every label carries its team: none can

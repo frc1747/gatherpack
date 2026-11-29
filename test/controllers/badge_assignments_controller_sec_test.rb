@@ -320,6 +320,26 @@ class BadgeAssignmentsControllerSecTest < ActionDispatch::IntegrationTest
     assert_not BadgeAssignment.exists?(badge: @volunteer, person: manager)
   end
 
+  %w[ false true ].each do |setting|
+    test "with managers-only #{setting}, the person form still removes one's own badge, and keeps those asked for" do
+      manager = create_person("manager", team: @team, manager: true)
+      dropped = create_badge("First Aid", :added_by_manager_or_self)
+      kept = create_badge("Cook", :added_by_manager_or_self)
+      # Manageable as before with the setting off, but not asked for.
+      unasked = create_badge("Driver", :added_by_manager_or_self)
+      [ dropped, kept, @recognition ].each { |badge| BadgeAssignment.create!(badge: badge, person: manager) }
+      sign_in manager.user
+
+      with_settings(badges_managers_only: setting) do
+        patch person_path(manager), params: { person: { badge_ids: [ kept.id ] } }
+      end
+
+      # The admin-only badge isn't theirs to remove.
+      assert_equal [ kept, @recognition ].sort_by(&:id), manager.reload.badges.sort_by(&:id)
+      assert_not BadgeAssignment.exists?(badge: unasked, person: manager)
+    end
+  end
+
   test "with managers-only on, an admin and a team's manager give badges as before" do
     manager = create_person("manager", team: @team, manager: true)
     badge = create_badge("Crew", :added_by_current_member, team: @team)

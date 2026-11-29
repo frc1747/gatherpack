@@ -206,7 +206,7 @@ class Mcp::SettingsBadgeTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "with managers-only on, badges members could otherwise take are listed without the note" do
+  test "with managers-only on, badges members could otherwise take are still left out" do
     free = create_world_badge("Free", team: @alpha)
     free.update_columns(permission: Badge.permissions.fetch(:added_by_manager_or_self))
     other = create_world_badge("Open")
@@ -216,8 +216,9 @@ class Mcp::SettingsBadgeTest < ActionDispatch::IntegrationTest
       sign_in user(:admin)
       get settings_path
 
+      # The stored one stays, without a note that wouldn't be true now.
       assert_select "#{SELECT} option[selected][value='#{free.neat_id}']", "Free (Alpha)"
-      assert_select "#{SELECT} option[value='#{other.neat_id}']", "Open (no team)"
+      assert_select "#{SELECT} option[value='#{other.neat_id}']", 0
     end
   end
 
