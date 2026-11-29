@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork bug (security, `feature/mcp`) |
 | Priority | high |
-| Status | not started (lead: confirm on Ditto first) |
+| Status | closed 2026-11-28: by design (see Result) |
 | Added | 2026-11-28 |
 | Code checked | `4d53cddfc` (hbr.56) |
 | Planned branch | fix on `feature/mcp` |
@@ -33,3 +33,11 @@ Found by reading the code after the 2026-11-27/28 ZAP campaign of Ditto, in the 
 ## Fork strategy notes
 
 Fork-only (`feature/mcp`).
+
+## Result (2026-11-28)
+
+Closed as by design; no hole. Tests on `feature/mcp`: `McpControllerTest` "a token whose user may no longer sign in gets 401, and works again once they may".
+
+- **Locks.** On the integrated build a lock only refuses passwords (`User#active_for_authentication?` is `super || access_locked?` on `feature/security-series`), so whoever locks an account by guessing can't sign its owner out. Revoking tokens on lock would hand that guesser a way to cut off the owner's assistant, so a lock leaves tokens alone, as it leaves sessions.
+- **Sign-out.** Every sign-out already ends all of the login's sessions. Connected apps are separate grants: the owner removes one on the Connected apps page (`AuthorizedApplicationsController`), and a password change revokes them all (`revoke_api_access`).
+- **Hardening kept.** `McpController#authenticate_token` now refuses (401) a token whose user isn't `active_for_authentication?`, so any future deactivation stops MCP at once.
