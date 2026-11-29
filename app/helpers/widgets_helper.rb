@@ -20,12 +20,20 @@ module WidgetsHelper
     end
   end
 
-  # The widget's content as HTML: Markdown, or ERB for dynamic widgets. An
-  # error shows a short notice (with the message, for admins) instead of
-  # breaking the dashboard.
+  # The widget's content as HTML: Markdown, or ERB for dynamic widgets, which
+  # escapes printed text when Pages do. An error shows a short notice (with the
+  # message, for admins) instead of breaking the dashboard.
   def render_widget_content(widget)
     if widget.dynamic
-      ERB.new(widget.content.to_s).result(binding).html_safe
+      # nil, and so off, where the Pages setting isn't registered.
+      if Settings[:pages_escape_output]
+        # The ERB that Rails views use, so <%= %> escapes anything that isn't
+        # html_safe. escape: false is what ActionView passes for HTML.
+        erb = ActionView::Template::Handlers::ERB::Erubi.new(widget.content.to_s, escape: false, trim: true)
+        with_output_buffer { eval(erb.src, binding) }.to_s
+      else
+        ERB.new(widget.content.to_s).result(binding).html_safe
+      end
     else
       widget_markdown(widget.content)
     end
