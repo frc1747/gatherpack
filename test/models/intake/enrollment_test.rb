@@ -129,4 +129,31 @@ class Intake::EnrollmentTest < ActiveSupport::TestCase
     assert row.reload.guardian_confirmed_at
     assert_nil Intake::HouseholdMember.find_guardian_by_token(token)
   end
+
+  test "a guardian link through the registration is saved with validations on, skipping only the added-by rule" do
+    entry = verified_entry(@adult)
+    ward = Intake::Enrollment.new(entry).add_ward(adder: @adult, first_name: "Sam", last_name: "Lee", birthday: 10.years.ago.to_date)
+    relationship = Relationship.find_by!(parent: @adult, child: ward)
+
+    relationship.created_by = @leader
+    assert_not relationship.valid?, "outside a registration, the type's added-by rule still applies"
+    relationship.intake_registration = @registration
+    assert relationship.valid?
+    relationship.child = @adult
+    assert_not relationship.valid?, "the other validations still run"
+  end
+
+  test "a guardian link the relationship rules refuse fails visibly and saves nothing" do
+    entry = verified_entry(@adult)
+    # No longer a guardianship, so the registration's check of the type no
+    # longer covers it and its added-by rule (admins only) applies.
+    @parent_of.update_column(:guardianship, RelationshipType.guardianships[:none])
+
+    assert_no_difference [ "Person.count", "Relationship.count" ] do
+      error = assert_raises(Intake::Enrollment::Refused) do
+        Intake::Enrollment.new(entry).add_ward(adder: @adult, first_name: "Sam", last_name: "Lee", birthday: 10.years.ago.to_date)
+      end
+      assert_match "couldn't be linked", error.message
+    end
+  end
 end

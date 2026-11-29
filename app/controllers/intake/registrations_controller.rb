@@ -39,7 +39,7 @@ class Intake::RegistrationsController < InternalController
 
   # POST /registrations
   def create
-    @registration = Intake::Registration.new(registration_params.merge(created_by: current_user.person))
+    @registration = Intake::Registration.new(registration_params.merge(created_by: current_user.person, chosen_by: current_user.person))
     authorize @registration
     apply_taking
     if @registration.save
@@ -55,7 +55,7 @@ class Intake::RegistrationsController < InternalController
 
   # PATCH /registrations/:id
   def update
-    @registration.assign_attributes(registration_params)
+    @registration.assign_attributes(registration_params.merge(chosen_by: current_user.person))
     authorize @registration
     apply_taking
     if @registration.save

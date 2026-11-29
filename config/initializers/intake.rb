@@ -74,6 +74,10 @@ Rails.application.config.to_prepare do
   MembershipApplication.include(Intake::MembershipApplicationExtension)
   MembershipApplicationsController.include(Intake::ApplicationDecisions)
 
+  # Guardian ties a registration makes skip only the type's "added by" rule.
+  # Prepending a module twice does nothing, so this is safe on every reload.
+  Relationship.prepend(Intake::RegistrationTie)
+
   # The teams a person really manages, for notices that can leave admins out.
   Person.include(NoticeTeams)
 end

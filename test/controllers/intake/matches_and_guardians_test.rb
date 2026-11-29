@@ -65,7 +65,7 @@ class Intake::MatchesAndGuardiansTest < ActionDispatch::IntegrationTest
       assert_match "Waiting for a manager to confirm Riley Rivera", response.body
       post resend_intake_registration_guardian_path(@registration, request)
       assert_match "no email to send", flash[:alert]
-      post intake_registration_guardians_path(@registration), params: { ward_id: kid_on_file.id, row_id: request.id, guardian: @riley.id }
+      post intake_registration_guardians_path(@registration), params: { ward_id: kid_on_file.id, row_id: request.id, guardian: "riley@example.com" }
     end
     assert_equal [ @riley ], kid_on_file.guardians.to_a
   end
@@ -198,7 +198,7 @@ class Intake::MatchesAndGuardiansTest < ActionDispatch::IntegrationTest
 
   test "a manager links a guardian already on file, by login email or id" do
     young, row = young_with_request
-    robin = create_intake_person("Robin", "Park", email: "robin.park@example.com")
+    robin = create_intake_person("Robin", "Park", email: "robin.park@example.com", team: @everyone)
 
     with_intake { post intake_registration_guardians_path(@registration), params: { ward_id: young.id, row_id: row.id, guardian: "ROBIN.PARK@example.com" } }
 

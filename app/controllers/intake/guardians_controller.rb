@@ -72,9 +72,13 @@ class Intake::GuardiansController < InternalController
     Person.where(id: @registration.membership_applications.select(:person_id))
   end
 
+  # By exact login email, anyone on file (the page tells managers to type
+  # one); by id, only people the manager can see, as the person search
+  # offers. Someone they can't see reads the same as an unknown id.
   def find_guardian(ref)
     return Intake.user_for_email(ref)&.person if ref.include?("@")
-    Person.find_by_neat_id(ref) || (ref.match?(/\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/) && Person.find_by(id: ref)) || nil
+    people = policy_scope(Person)
+    people.find_by_neat_id(ref) || (ref.match?(/\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/) && people.find_by(id: ref)) || nil
   end
 
   def entry_for(ward)

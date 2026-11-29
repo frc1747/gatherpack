@@ -140,16 +140,22 @@ class Intake::Enrollment
 
   # The guardianship tie. Intake makes it from the household's shape or a
   # guardian's own confirmation (or a registration manager's link), never
-  # from a member typing it, so the type's "added by" rule (about members
-  # adding ties by hand) is not run; the tie is recorded as made by the
-  # registration's creator, or the linking manager.
+  # from a member typing it. It is saved with validations on, except the
+  # type's "added by" rule, which can't hold before approval puts the two
+  # people on a team (Intake::RegistrationTie explains the one exception).
+  # The tie is recorded as made by the registration's creator, or the
+  # linking manager. A tie the other rules refuse is refused here.
   def link_guardian(guardian:, ward:, created_by: nil)
     type = registration.guardian_relationship_type
     return if type.nil? || guardian.nil? || ward.nil? || guardian == ward
     return if Relationship.exists?(relationship_type: type, parent: guardian, child: ward)
     relationship = Relationship.new(relationship_type: type, parent: guardian, child: ward)
     relationship.created_by = created_by || registration.created_by
-    relationship.save!(validate: false)
+    relationship.intake_registration = registration
+    return if relationship.save
+
+    raise Refused, "#{guardian.first_name} couldn't be linked as #{ward.first_name}'s guardian: " \
+      "#{relationship.errors.full_messages.uniq.to_sentence.downcase_first}. A manager or admin can check the registration's guardian type."
   end
 
   private

@@ -26,10 +26,15 @@ class Intake::Registration < ApplicationRecord
   validate :opens_later, if: -> { @taking == "not_yet" }
   validate :has_teams_to_apply_to
   validate :guardian_type_is_a_guardianship
+  validate :guardian_type_chosen_by_may_add, if: -> { chosen_by && guardian_relationship_type_id_changed? }
   validate :kiosk_fields_are_custom
 
   before_validation :assign_slug, on: :create
   after_save :save_team_lists
+
+  # Whoever is choosing the settings (the signed-in manager); when set, a
+  # changed guardian type must be one they may add.
+  attr_accessor :chosen_by
 
   scope :open_now, ->(at = Time.current) { where("opens_at <= :at AND (closes_at IS NULL OR closes_at > :at)", at: at) }
 
@@ -119,6 +124,29 @@ class Intake::Registration < ApplicationRecord
     entries.unverified.where(created_at: Intake::Entry.retention_cutoff..)
   end
 
+  # Guardianship types this person may choose for the registration: the
+  # saved one stays offered, whoever chose it.
+  def guardian_types_for(person)
+    types = RelationshipType.where.not(guardianship: :none).order(:parent_label).to_a
+    saved = guardian_relationship_type_id_was
+    types.select { |type| type.id == saved || guardian_type_addable_by?(type, person) }
+  end
+
+  # Whether this person may have the registration make guardian ties of this
+  # type. The type's "added by" rule (Relationship#permission_check) is about
+  # two people already on teams; here they are the registration's applicants
+  # and their guardians, so managing its team counts as managing both sides
+  # (before a team is chosen, managing any team).
+  # Admin-only types stay admin-only, and so does a consented type, which
+  # only its child side or an admin may add.
+  def guardian_type_addable_by?(type, person)
+    return false unless type&.guardianship? && person
+    return true if person.user&.admin?
+    return false if type.added_by_admin? || type.guardianship_consented?
+    teams = person.all_managed_teams
+    team_id.present? ? teams.exists?(id: team_id) : teams.exists?
+  end
+
   def at_entry_cap?
     unverified_entries.count >= Intake.setting(:intake_entry_cap, 500)
   end
@@ -169,6 +197,12 @@ class Intake::Registration < ApplicationRecord
   def guardian_type_is_a_guardianship
     return if guardian_relationship_type.nil? || guardian_relationship_type.guardianship?
     errors.add(:guardian_relationship_type, "must be a guardianship type")
+  end
+
+  def guardian_type_chosen_by_may_add
+    return if guardian_relationship_type.nil? || !guardian_relationship_type.guardianship?
+    return if guardian_type_addable_by?(guardian_relationship_type, chosen_by)
+    errors.add(:guardian_relationship_type_id, "isn't one you may add")
   end
 
   def kiosk_fields_are_custom

@@ -319,7 +319,7 @@ class Intake::ReviewFixesTest < ActionDispatch::IntegrationTest
   test "a guardian can't be linked to an applicant who doesn't need one" do
     adult = create_intake_person("Ada", "Grown", birthday: 40.years.ago.to_date)
     MembershipApplication.create!(person: adult, team: @juniors, registration: @registration, source: :link)
-    robin = create_intake_person("Robin", "Park")
+    robin = create_intake_person("Robin", "Park", team: @everyone)
     sign_in @leader.user
 
     with_intake { post intake_registration_guardians_path(@registration), params: { ward_id: adult.id, guardian: robin.neat_id } }
