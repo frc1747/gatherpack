@@ -1,0 +1,15 @@
+# Limits on the OAuth endpoints, per client IP (see OauthRateLimits).
+Rails.application.config.to_prepare do
+  # Declared once per class, or a second run without a class reload would count
+  # each request twice.
+  next if Doorkeeper::TokensController < OauthRateLimits
+
+  Doorkeeper::TokensController.include(OauthRateLimits)
+  %i[create revoke introspect].each do |action|
+    Doorkeeper::TokensController.rate_limit_oauth action, to: 20, name: action.to_s, with: :oauth_request_rate_limited
+  end
+
+  Doorkeeper::AuthorizationsController.include(OauthRateLimits)
+  Doorkeeper::AuthorizationsController.rate_limit_oauth :new, :create, :destroy,
+    to: 30, name: "authorize", with: :oauth_authorization_rate_limited
+end
