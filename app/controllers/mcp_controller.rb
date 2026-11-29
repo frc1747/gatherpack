@@ -6,8 +6,12 @@
 # each tool does its own permission checks as the token's user. It inherits
 # ActionController::API, so there is no session or cookie to fall back on.
 class McpController < ActionController::API
+  # Failed sign-ins allowed from one IP in a minute.
+  FAILED_SIGN_IN_LIMIT = 20
+
   before_action :require_mcp_feature
   before_action :check_origin, only: :create
+  before_action :check_failed_sign_ins, only: :create
   before_action :authenticate_token, only: :create
   rate_limit to: 120, within: 1.minute, by: -> { @token.id }, with: -> { render_rate_limited }, only: :create
   before_action :check_access, only: :create
@@ -43,12 +47,32 @@ class McpController < ActionController::API
     render_jsonrpc_error(:forbidden, "Origin not allowed")
   end
 
+  # Slows token guessing: an IP at the limit is refused before its token is
+  # looked up, a good one included. Only refused tokens are counted, so this
+  # isn't a rate_limit, which counts every request.
+  def check_failed_sign_ins
+    render_rate_limited if cache_store.read_counter(failed_sign_ins_key).to_i >= FAILED_SIGN_IN_LIMIT
+  end
+
+  def count_failed_sign_in
+    cache_store.increment(failed_sign_ins_key, 1, expires_in: 1.minute)
+  end
+
+  def failed_sign_ins_key
+    "rate-limit:mcp:failed-sign-in:#{request.remote_ip}"
+  end
+
   # Bearer header only (no access_token parameter), as the protected
-  # resource metadata advertises.
+  # resource metadata advertises. A user Devise would no longer sign in
+  # (active_for_authentication? false) is refused as a bad token is; tokens
+  # aren't revoked, so they work again if the account is reactivated.
   def authenticate_token
     @token = Doorkeeper::OAuth::Token.authenticate(request, :from_bearer_authorization)
     @user = User.find_by(id: @token.resource_owner_id) if @token&.accessible?
-    return render_unauthorized if @user.nil?
+    unless @user&.active_for_authentication?
+      count_failed_sign_in
+      return render_unauthorized
+    end
 
     # Only scopes the application still lists count, so narrowing an application
     # takes effect at once, on tokens and refreshes it has already issued.

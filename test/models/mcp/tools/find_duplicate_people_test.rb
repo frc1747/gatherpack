@@ -1,8 +1,10 @@
 require "test_helper"
 require_relative "../../../support/mcp_world"
+require_relative "../../../support/mcp_scope_assertions"
 
 class Mcp::Tools::FindDuplicatePeopleTest < ActiveSupport::TestCase
   include McpWorld
+  include McpScopeAssertions
 
   setup { build_mcp_world }
 
@@ -52,6 +54,14 @@ class Mcp::Tools::FindDuplicatePeopleTest < ActiveSupport::TestCase
     assert_empty ids(find(:guardian, first_name: "Nobody", last_name: "Else", email: "ward@example.com"))
     assert_equal find(:beta_member, first_name: "Nobody", last_name: "Else", email: "nobody@example.com").value,
       find(:beta_member, first_name: "Nobody", last_name: "Else", email: "ward@example.com").value
+  end
+
+  test "a plain member gets the same answer for a stranger's name or email as for no one's" do
+    answer = assert_same_tool_answer("find_duplicate_people", user: user(:alpha_member),
+      hidden: { first_name: "BetaMember", last_name: "World", email: "betamember@example.com" },
+      unknown: { first_name: "Nobody", last_name: "Else", email: "nobody@example.com" })
+    assert_nil answer[:error]
+    assert_empty ids(find(:alpha_member, first_name: "BetaMember", last_name: "World", email: "betamember@example.com"))
   end
 
   test "a team manager and a teammate find people on their team" do
