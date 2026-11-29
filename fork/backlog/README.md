@@ -97,7 +97,6 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-090](BL-090-trix-dompurify.md) | The rich-text editor bundles a DOMPurify with known advisories | upstream dependency (security) | medium | not started | 2026-11-25 |
 | [BL-091](BL-091-refusal-redirect-loop.md) | A refused page can redirect to itself forever ("too many redirects") | upstream bug | low | not started | 2026-11-27 |
 | [BL-092](BL-092-shortcuts-sort-error.md) | Sorting or searching the Shortcuts list shows an error page | upstream bug | medium | not started | 2026-11-28 |
-| [BL-094](BL-094-upload-type-trust.md) | Uploads trust the browser's file type, and most attachments have no type or size check | fork bug (security, `feature/security-series`) + upstream gap | medium | not started | 2026-11-28 |
 
 ## Fields
 
