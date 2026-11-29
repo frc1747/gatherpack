@@ -119,7 +119,7 @@ class BadgeAssignmentPolicyTest < ActiveSupport::TestCase
     assert_equal "false", setting.default_value
     assert_equal "Badges", setting.group
     assert_equal "Only admins and managers give out badges", setting.name
-    assert_equal "Members can no longer take badges for themselves, whatever the badge's own setting says. Badges they already hold stay.", setting.description
+    assert_equal "Only admins can give a badge to themselves, whatever the badge's own setting says. Badges people already hold stay.", setting.description
   end
 
   SELF_KINDS.each_key do |permission|
