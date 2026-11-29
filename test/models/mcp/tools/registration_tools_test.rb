@@ -271,6 +271,53 @@ class Mcp::Tools::RegistrationToolsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "copy_registration clears a guardian type the copier may not add, with the page's message" do
+    carer_of = RelationshipType.create!(parent_label: "Carer of", child_label: "Cared for by", permission: :added_by_manager, guardianship: :consented)
+    notice = "The guardian type was cleared: only an admin can choose it. Pick another or ask an admin."
+
+    [ @parent_of, carer_of ].each do |type|
+      @registration.update!(guardian_relationship_type: type)
+
+      sign_in @leader.user
+      with_intake { get copy_intake_registration_path(@registration) }
+      assert_select ".alert", text: notice
+      sign_out @leader.user
+
+      result = tool("copy_registration", :leader, registration_id: @registration.neat_id, opens_at: 5.days.from_now.iso8601)
+      assert_nil result.error, type.parent_label
+      assert_nil registration_from(result.value["id"]).guardian_relationship_type, type.parent_label
+      assert_equal notice, result.value["notice"], type.parent_label
+      assert_equal type, @registration.reload.guardian_relationship_type
+    end
+  end
+
+  test "copy_registration keeps an admin-only guardian type for an admin" do
+    result = tool("copy_registration", :admin, registration_id: @registration.neat_id, opens_at: 5.days.from_now.iso8601)
+
+    assert_equal @parent_of, registration_from(result.value["id"]).guardian_relationship_type
+    assert_not result.value.key?("notice")
+  end
+
+  test "copy_registration keeps a guardian type the copier may add" do
+    guardian_of = RelationshipType.create!(parent_label: "Guardian of", child_label: "Ward of", permission: :added_by_manager, guardianship: :minor)
+    @registration.update!(guardian_relationship_type: guardian_of)
+
+    result = tool("copy_registration", :leader, registration_id: @registration.neat_id, opens_at: 5.days.from_now.iso8601)
+
+    assert_equal guardian_of, registration_from(result.value["id"]).guardian_relationship_type
+    assert_not result.value.key?("notice")
+  end
+
+  test "copy_registration clears a type that stopped making guardians, with the page's message" do
+    @parent_of.update_column(:guardianship, RelationshipType.guardianships[:none])
+
+    result = tool("copy_registration", :admin, registration_id: @registration.neat_id, opens_at: 5.days.from_now.iso8601)
+
+    assert_nil result.error
+    assert_nil registration_from(result.value["id"]).guardian_relationship_type
+    assert_equal "The guardian type was cleared: it no longer makes guardians. Pick another.", result.value["notice"]
+  end
+
   private
 
   def registration_from(neat_id)
