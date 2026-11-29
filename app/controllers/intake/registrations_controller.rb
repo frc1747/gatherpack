@@ -32,8 +32,14 @@ class Intake::RegistrationsController < InternalController
   end
 
   # GET /registrations/:id/copy
+  # The copy keeps the guardian type only if the copier may choose it.
   def copy
     @registration = @registration.copy
+    type = @registration.guardian_relationship_type
+    if type && !@registration.guardian_type_addable_by?(type, current_user.person)
+      @registration.guardian_relationship_type = nil
+      flash.now[:notice] = "The guardian type was cleared: only an admin can choose it. Pick another or ask an admin."
+    end
     render :new
   end
 

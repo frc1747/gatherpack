@@ -93,4 +93,48 @@ class Intake::GuardianTypeRulesTest < ActionDispatch::IntegrationTest
     with_intake { post intake_registration_guardians_path(@registration), params: { ward_id: young.id, guardian: "robin.stranger@example.com" } }
     assert_equal [ outsider ], young.guardians.to_a
   end
+
+  def selected_type
+    css_select("select[name='intake_registration[guardian_relationship_type_id]'] option[selected]").map { |option| option["value"] }.compact_blank
+  end
+
+  test "copying keeps the guardian type only for someone who may add it, and says when it was cleared" do
+    sign_in @leader.user
+    with_intake { get copy_intake_registration_path(@registration) }
+
+    assert_response :success
+    assert_empty selected_type
+    assert_select ".alert", text: "The guardian type was cleared: only an admin can choose it. Pick another or ask an admin."
+
+    @registration.update!(guardian_relationship_type: @guardian_of)
+    with_intake { get copy_intake_registration_path(@registration) }
+
+    assert_equal [ @guardian_of.id ], selected_type
+    assert_select ".alert", text: /guardian type was cleared/, count: 0
+  end
+
+  test "an admin's copy keeps an admin-only guardian type" do
+    sign_in @admin.user
+    with_intake { get copy_intake_registration_path(@registration) }
+
+    assert_equal [ @parent_of.id ], selected_type
+    assert_select ".alert", text: /guardian type was cleared/, count: 0
+  end
+
+  test "a guardian confirmation the relationship rules refuse makes no login and says why" do
+    young = create_intake_person("Sky", "Park", birthday: 12.years.ago.to_date)
+    entry = @registration.entries.create!(first_name: "Sky", last_name: "Park", person: young, verified_at: Time.current, facts: { "team_ids" => [ @juniors.id ] })
+    row = Intake::Enrollment.new(entry).name_guardian(ward: young, first_name: "Robin", last_name: "Park", email: "robin@example.com")
+    token = row.issue_token!
+    # An admin turned the type's guardianship off while the request waited.
+    @parent_of.update_column(:guardianship, RelationshipType.guardianships[:none])
+
+    assert_no_difference [ "User.count", "Person.count", "Relationship.count" ] do
+      with_intake { post intake_guardian_confirmation_path, params: { token: token, password: "Password1!", password_confirmation: "Password1!" } }
+    end
+
+    assert_response :unprocessable_content
+    assert_select ".alert", text: /Robin couldn't be linked as Sky's guardian/
+    assert_nil row.reload.guardian_confirmed_at
+  end
 end

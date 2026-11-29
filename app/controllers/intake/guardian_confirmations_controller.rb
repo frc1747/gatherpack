@@ -19,20 +19,23 @@ class Intake::GuardianConfirmationsController < InternalController
   def create
     skip_authorization
     if (user = existing_login)
-      return render_refused if as_entry(@row.entry) { confirm(user.person) } == :refused
+      return render_refused(@refusal) if as_entry(@row.entry) { confirm(user.person) } == :refused
       session[:user_return_to] = intake_me_path(@row.entry.registration.slug)
       return render :sign_in
     end
 
     @user = new_login
     @user.assign_attributes(password: params[:password], password_confirmation: params[:password_confirmation], intake_login_verified_at: Time.current)
+    # A refused link leaves no login behind.
     saved = as_entry(@row.entry) do
       User.transaction do
-        @user.save && (@user.person.save || raise(ActiveRecord::Rollback)) && confirm(@user.person)
+        result = @user.save && (@user.person.save || raise(ActiveRecord::Rollback)) && confirm(@user.person)
+        raise ActiveRecord::Rollback if result == :refused
+        result
       end
     end
+    return render_refused(@refusal) if @refusal
     return render(:show, status: :unprocessable_content) unless saved
-    return render_refused if saved == :refused
 
     sign_in(@user)
     redirect_to intake_me_path(@row.entry.registration.slug), notice: "Thanks. You're linked as #{@row.ward.first_name}'s guardian."
@@ -62,19 +65,22 @@ class Intake::GuardianConfirmationsController < InternalController
     User.new(email: @row.facts["email"], person: Person.new(first_name: @row.facts["first_name"], last_name: @row.facts["last_name"]))
   end
 
-  # Returns true, or :refused when the link's young person is the one
-  # opening it (a young person can't be their own guardian).
+  # Returns true, or :refused (the reason in @refusal) when the link's young
+  # person is the one opening it (a young person can't be their own
+  # guardian) or the tie itself is refused.
   def confirm(guardian)
     Intake::Enrollment.new(@row.entry).confirm_guardian(@row, guardian)
     # A young person's own invitation waits for their guardian (kiosk).
     entry = @row.entry
     Intake::EntryEmailJob.perform_later(entry.id) if entry.source_kiosk? && entry.verified_at.nil? && entry.person == @row.ward
     true
-  rescue Intake::Enrollment::Refused
+  rescue Intake::Enrollment::Refused => e
+    @refusal = e.message
     :refused
   end
 
-  def render_refused
+  def render_refused(reason = nil)
+    flash.now[:alert] = reason if reason
     render "intake/verifications/expired", status: :unprocessable_content
   end
 end
