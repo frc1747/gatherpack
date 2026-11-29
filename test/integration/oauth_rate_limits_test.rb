@@ -47,6 +47,16 @@ class OauthRateLimitsTest < ActionDispatch::IntegrationTest
     assert_oauth_error
   end
 
+  test "token info requests are throttled after 20 a minute" do
+    statuses = 21.times.map do
+      get oauth_token_info_path, headers: { "Authorization" => "Bearer guess" }
+      response.status
+    end
+
+    assert_equal [ 401 ] * 20 + [ 429 ], statuses
+    assert_oauth_error
+  end
+
   test "signed-out authorization requests are throttled after 30 a minute" do
     statuses = 31.times.map do
       get oauth_authorization_path, params: authorization_params
@@ -83,6 +93,8 @@ class OauthRateLimitsTest < ActionDispatch::IntegrationTest
     post oauth_revoke_path, params: { token: "guess", client_id: @app.uid, client_secret: "wrong" }
     assert_response :forbidden
     post oauth_introspect_path, params: { token: "guess", client_id: @app.uid, client_secret: "wrong" }
+    assert_response :unauthorized
+    get oauth_token_info_path
     assert_response :unauthorized
     get oauth_authorization_path, params: authorization_params
     assert_response :redirect

@@ -9,6 +9,9 @@ Rails.application.config.to_prepare do
     Doorkeeper::TokensController.rate_limit_oauth action, to: 20, name: action.to_s, with: :oauth_request_rate_limited
   end
 
+  Doorkeeper::TokenInfoController.include(OauthRateLimits)
+  Doorkeeper::TokenInfoController.rate_limit_oauth :show, to: 20, name: "token_info", with: :oauth_request_rate_limited
+
   Doorkeeper::AuthorizationsController.include(OauthRateLimits)
   Doorkeeper::AuthorizationsController.rate_limit_oauth :new, :create, :destroy,
     to: 30, name: "authorize", with: :oauth_authorization_rate_limited
