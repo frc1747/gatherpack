@@ -102,13 +102,22 @@ class Intake::Enrollment
   end
 
   # A manager links a person already on file as a young person's guardian,
-  # on the young person's waiting request or a new one.
+  # on the young person's waiting request or a new one. Only with a type the
+  # manager may add (Intake::Registration#guardian_type_addable_by?), so an
+  # admin-only or consented type set by an admin still needs an admin here.
   def link_existing_guardian(ward:, guardian:, by:, row: nil)
-    raise Refused, "This registration doesn't take guardians." unless registration.guardian_relationship_type
-    row ||= pending_guardian_request(ward) || entry.household_members.create!(role: :guardian,
-      facts: { "ward_id" => ward.id, "first_name" => guardian.first_name, "last_name" => guardian.last_name })
-    confirm_guardian(row, guardian, linked_by: by)
-    row
+    type = registration.guardian_relationship_type
+    raise Refused, "This registration doesn't take guardians." unless type
+    if type.guardianship? && !registration.guardian_type_addable_by?(type, by)
+      raise Refused, "Only an admin can link guardians with #{type.identifier_name}."
+    end
+    # One transaction, so a refused link leaves no new request behind.
+    Person.transaction do
+      row ||= pending_guardian_request(ward) || entry.household_members.create!(role: :guardian,
+        facts: { "ward_id" => ward.id, "first_name" => guardian.first_name, "last_name" => guardian.last_name })
+      confirm_guardian(row, guardian, linked_by: by)
+      row
+    end
   end
 
   # An unconfirmed guardian request for this young person on any of the
@@ -140,16 +149,27 @@ class Intake::Enrollment
 
   # The guardianship tie. Intake makes it from the household's shape or a
   # guardian's own confirmation (or a registration manager's link), never
-  # from a member typing it, so the type's "added by" rule (about members
-  # adding ties by hand) is not run; the tie is recorded as made by the
-  # registration's creator, or the linking manager.
+  # from a member typing it. It is saved with validations on, except the
+  # type's "added by" rule, which can't hold before approval puts the two
+  # people on a team (Intake::RegistrationTie explains the one exception).
+  # The tie is recorded as made by the registration's creator, or the
+  # linking manager. A type that stopped being a guardianship links no one,
+  # and a tie the other rules refuse is refused here.
   def link_guardian(guardian:, ward:, created_by: nil)
     type = registration.guardian_relationship_type
     return if type.nil? || guardian.nil? || ward.nil? || guardian == ward
+    unless type.guardianship?
+      raise Refused, "#{guardian.first_name} couldn't be linked as #{ward.first_name}'s guardian: " \
+        "the registration's guardian type no longer makes guardians. A manager or admin can check it."
+    end
     return if Relationship.exists?(relationship_type: type, parent: guardian, child: ward)
     relationship = Relationship.new(relationship_type: type, parent: guardian, child: ward)
     relationship.created_by = created_by || registration.created_by
-    relationship.save!(validate: false)
+    relationship.intake_registration = registration
+    return if relationship.save
+
+    raise Refused, "#{guardian.first_name} couldn't be linked as #{ward.first_name}'s guardian: " \
+      "#{relationship.errors.full_messages.uniq.to_sentence.downcase_first}. A manager or admin can check the registration's guardian type."
   end
 
   private

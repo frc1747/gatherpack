@@ -19,6 +19,13 @@ class Intake::MatchesAndGuardiansTest < ActionDispatch::IntegrationTest
     sign_in @leader.user
   end
 
+  # The world's "Parent of" is added by admins only, so a manager linking a
+  # guardian by hand needs a type managers add.
+  def use_a_type_managers_add
+    @registration.update!(guardian_relationship_type: RelationshipType.create!(parent_label: "Guardian of", child_label: "Ward of",
+      permission: :added_by_manager, guardianship: :minor))
+  end
+
   test "managers see the possible match with Link and Keep separate, and what Link moves" do
     with_intake { get applications_team_path(@juniors) }
 
@@ -44,6 +51,7 @@ class Intake::MatchesAndGuardiansTest < ActionDispatch::IntegrationTest
   end
 
   test "Link never carries guardian ties: the adder becomes a request a manager confirms" do
+    use_a_type_managers_add
     kid_on_file = Person.create!(first_name: "Sam", last_name: "Rivera", birthday: 9.years.ago.to_date)
     Membership.create!(person: kid_on_file, team: @everyone)
     ward = Intake::Enrollment.new(@entry).add_ward(adder: @riley, first_name: "Sam", last_name: "Rivera", teams: [ @juniors.id ])
@@ -186,9 +194,20 @@ class Intake::MatchesAndGuardiansTest < ActionDispatch::IntegrationTest
     assert_match "too often", flash[:alert]
   end
 
+  test "a waiting guardian row has one job button and Change email under More" do
+    young_with_request
+    sign_in @leader.user
+    with_intake { get applications_team_path(@juniors) }
+
+    assert_select "[id^=intake_guardians] > div button.btn-outline-secondary", text: "Send again to guardian"
+    assert_select "[id^=intake_guardians] .dropdown-menu input[value='Change email']"
+    assert_select "[id^=intake_guardians] .btn-outline-primary", 0
+  end
+
   test "a manager links a guardian already on file, by login email or id" do
+    use_a_type_managers_add
     young, row = young_with_request
-    robin = create_intake_person("Robin", "Park", email: "robin.park@example.com")
+    robin = create_intake_person("Robin", "Park", email: "robin.park@example.com", team: @everyone)
 
     with_intake { post intake_registration_guardians_path(@registration), params: { ward_id: young.id, row_id: row.id, guardian: "ROBIN.PARK@example.com" } }
 
@@ -201,6 +220,49 @@ class Intake::MatchesAndGuardiansTest < ActionDispatch::IntegrationTest
     MembershipApplication.create!(person: other, team: @juniors, registration: @registration, source: :kiosk)
     with_intake { post intake_registration_guardians_path(@registration), params: { ward_id: other.id, guardian: robin.neat_id } }
     assert_includes robin.wards, other
+  end
+
+  test "the guardian screen offers the person search, and picking someone links them" do
+    use_a_type_managers_add
+    young, row = young_with_request
+    robin = create_intake_person("Robin", "Park", team: @juniors)
+
+    with_intake { get applications_team_path(@juniors) }
+
+    assert_select "form[action='#{intake_registration_guardians_path(@registration)}'] [data-controller~='hw-combobox']"
+    assert_select "input[name='guardian'][type=text]", false
+    assert_select "[data-hw-combobox-async-src-value*=?]", "scope=people"
+
+    get combo_search_path(scope: "people", attribute: "guardian", q: "Robin", format: :turbo_stream)
+    assert_includes response.body, robin.id
+
+    with_intake { post intake_registration_guardians_path(@registration), params: { ward_id: young.id, row_id: row.id, guardian: robin.id } }
+
+    assert_equal [ robin ], young.guardians.to_a
+  end
+
+  test "an email typed into the guardian field still links someone with no team" do
+    use_a_type_managers_add
+    young, row = young_with_request
+    robin = create_intake_person("Robin", "Park", email: "robin.park@example.com")
+
+    with_intake { get applications_team_path(@juniors) }
+    assert_select "[data-hw-combobox-name-when-new-value=guardian]"
+
+    with_intake { post intake_registration_guardians_path(@registration), params: { ward_id: young.id, row_id: row.id, guardian: "robin.park@example.com" } }
+
+    assert_equal [ robin ], young.guardians.to_a
+  end
+
+  test "the guardian search offers no one outside the manager's people" do
+    outsider = create_intake_person("Robin", "Stranger")
+    teammate = create_intake_person("Robin", "Teammate", team: @juniors)
+
+    sign_in @juniors_leader.user
+    get combo_search_path(scope: "people", attribute: "guardian", q: "Robin", format: :turbo_stream)
+
+    assert_includes response.body, teammate.id
+    assert_not_includes response.body, outsider.id
   end
 
   test "guardians can only be linked to the registration's applicants" do

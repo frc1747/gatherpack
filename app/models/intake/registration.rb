@@ -23,12 +23,18 @@ class Intake::Registration < ApplicationRecord
   validates :opens_at, presence: true
   validates :slug, presence: true, uniqueness: true, format: { with: SLUG_FORMAT, message: "must be 4 to 64 lowercase letters, digits or dashes" }
   validate :closes_after_opening
+  validate :opens_later, if: -> { @taking == "not_yet" }
   validate :has_teams_to_apply_to
   validate :guardian_type_is_a_guardianship
+  validate :guardian_type_chosen_by_may_add, if: -> { chosen_by && guardian_relationship_type_id_changed? }
   validate :kiosk_fields_are_custom
 
   before_validation :assign_slug, on: :create
   after_save :save_team_lists
+
+  # Whoever is choosing the settings (the signed-in manager); when set, a
+  # changed guardian type must be one they may add.
+  attr_accessor :chosen_by
 
   scope :open_now, ->(at = Time.current) { where("opens_at <= :at AND (closes_at IS NULL OR closes_at > :at)", at: at) }
 
@@ -81,6 +87,29 @@ class Intake::Registration < ApplicationRecord
     closes_at.present? && closes_at <= at
   end
 
+  # What the dates say: "not_yet", "open" or "closed".
+  def taking_state(at = Time.current)
+    closed?(at) ? "closed" : (not_yet_open?(at) ? "not_yet" : "open")
+  end
+
+  # Applies the "Taking registrations" choice to the dates, since the dates
+  # are the state: "open" opens it now when it hasn't opened yet and drops a
+  # past closing time; "closed" closes it now (and pulls a later opening back,
+  # so it can still close); "not_yet" asks for an opening time to come.
+  def take(choice, at: Time.current)
+    @taking = choice.to_s
+    @taken_at = at
+    case @taking
+    when "open"
+      self.opens_at = at if opens_at.nil? || opens_at > at
+      self.closes_at = nil if closes_at && closes_at <= at
+    when "closed"
+      return if closed?(at)
+      self.opens_at = at - 1.minute if opens_at.nil? || opens_at >= at
+      self.closes_at = at
+    end
+  end
+
   def self_service_open?
     self_service? && open?
   end
@@ -95,6 +124,29 @@ class Intake::Registration < ApplicationRecord
     entries.unverified.where(created_at: Intake::Entry.retention_cutoff..)
   end
 
+  # Guardianship types this person may choose for the registration: the
+  # saved one stays offered, whoever chose it.
+  def guardian_types_for(person)
+    types = RelationshipType.where.not(guardianship: :none).order(:parent_label).to_a
+    saved = guardian_relationship_type_id_was
+    types.select { |type| type.id == saved || guardian_type_addable_by?(type, person) }
+  end
+
+  # Whether this person may have the registration make guardian ties of this
+  # type. The type's "added by" rule (Relationship#permission_check) is about
+  # two people already on teams; here they are the registration's applicants
+  # and their guardians, so managing its team counts as managing both sides
+  # (before a team is chosen, managing any team).
+  # Admin-only types stay admin-only, and so does a consented type, which
+  # only its child side or an admin may add.
+  def guardian_type_addable_by?(type, person)
+    return false unless type&.guardianship? && person
+    return true if person.user&.admin?
+    return false if type.added_by_admin? || type.guardianship_consented?
+    teams = person.all_managed_teams
+    team_id.present? ? teams.exists?(id: team_id) : teams.exists?
+  end
+
   def at_entry_cap?
     unverified_entries.count >= Intake.setting(:intake_entry_cap, 500)
   end
@@ -104,6 +156,7 @@ class Intake::Registration < ApplicationRecord
   def copy
     copy = self.class.new(attributes.slice("team_id", "title", "description", "self_service", "kiosk", "checklist_id",
       "gate_approval", "pick_one_required", "guardian_relationship_type_id", "kiosk_field_ids"))
+    copy.title = "#{title} (copy)"
     if closes_at
       gap = closes_at - opens_at
       copy.opens_at = opens_at + gap
@@ -133,6 +186,10 @@ class Intake::Registration < ApplicationRecord
     errors.add(:closes_at, "must be after it opens") if closes_at <= opens_at
   end
 
+  def opens_later
+    errors.add(:opens_at, "must be a later time to wait for it") unless opens_at && opens_at > @taken_at
+  end
+
   def has_teams_to_apply_to
     errors.add(:apply_team_ids, "choose at least one team people can join") if apply_team_ids.empty?
   end
@@ -140,6 +197,12 @@ class Intake::Registration < ApplicationRecord
   def guardian_type_is_a_guardianship
     return if guardian_relationship_type.nil? || guardian_relationship_type.guardianship?
     errors.add(:guardian_relationship_type, "must be a guardianship type")
+  end
+
+  def guardian_type_chosen_by_may_add
+    return if guardian_relationship_type.nil? || !guardian_relationship_type.guardianship?
+    return if guardian_type_addable_by?(guardian_relationship_type, chosen_by)
+    errors.add(:guardian_relationship_type_id, "isn't one you may add")
   end
 
   def kiosk_fields_are_custom
