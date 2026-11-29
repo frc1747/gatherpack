@@ -165,4 +165,19 @@ class Inventory::MovementsControllerTest < ActionDispatch::IntegrationTest
       assert_equal %w[Counted Used Added], rows.map { |row| row["Kind"] }
     end
   end
+
+  test "the Changes CSV quotes text a spreadsheet would run as a formula" do
+    with_inventory(@world) do
+      @world.screws.update!(name: '=HYPERLINK("http://x.example","x")')
+      stock!(@world, 10)
+      record(@world, :removed, 2, reason: "+1", note: "@SUM(A1)")
+
+      sign_in @world.keeper.user
+      get inventory_movements_path(format: :csv)
+      removed, added = CSV.parse(response.body, headers: true).map(&:to_h)
+      assert_equal [ %('=HYPERLINK("http://x.example","x")), "'+1", "'@SUM(A1)", "-2" ],
+        removed.values_at("Item", "Reason", "Note", "Quantity")
+      assert_equal [ "Starting count", "10", "Admin Example" ], added.values_at("Reason", "Quantity", "Who")
+    end
+  end
 end

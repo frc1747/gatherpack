@@ -74,6 +74,18 @@ class Inventory::ReorderControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "Download CSV quotes text a spreadsheet would run as a formula" do
+    with_inventory(@world) do
+      @world.screws.update!(name: '=HYPERLINK("http://x.example","x")', manufacturer: "@SUM(A1)")
+      @world.screws.item_sources.sole.update!(vendor_name: "+Parts", vendor_part_number: "-2")
+
+      sign_in @world.keeper.user
+      get inventory_reorder_path(format: :csv, items: { @world.screws.id => 20 })
+      assert_equal [ %('=HYPERLINK("http://x.example","x")), "'@SUM(A1)", "M4-12", "'+Parts", "'-2", "https://example.com/pd-4", "20" ],
+        CSV.parse(response.body, headers: true).sole.fields
+    end
+  end
+
   test "Print shows the chosen items" do
     with_inventory(@world) do
       sign_in @world.keeper.user

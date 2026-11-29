@@ -97,8 +97,8 @@ module Inventory
         csv << [ "Item", "Manufacturer", "Manufacturer part number", "Vendor", "Vendor part number", "Link", "Quantity" ]
         rows.each do |item, quantity|
           source = item.preferred_source
-          csv << [ item.name, item.manufacturer, item.manufacturer_part_number, source&.vendor_name, source&.vendor_part_number,
-            source&.url.presence || item.url, quantity ]
+          csv << CsvCellGuard.row([ item.name, item.manufacturer, item.manufacturer_part_number, source&.vendor_name,
+            source&.vendor_part_number, source&.url.presence || item.url, quantity ])
         end
       end
     end

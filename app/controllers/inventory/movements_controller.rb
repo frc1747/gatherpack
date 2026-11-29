@@ -106,9 +106,9 @@ module Inventory
       CSV.generate do |csv|
         csv << [ "When", "Kind", "Item", "Place", "Quantity", "Counted", "Who", "Entered by", "Reason", "Note", "Undo of" ]
         movements.each do |movement|
-          csv << [ movement.created_at.iso8601, helpers.inventory_kind_label(movement.kind), movement.item.name,
+          csv << CsvCellGuard.row([ movement.created_at.iso8601, helpers.inventory_kind_label(movement.kind), movement.item.name,
             movement.location.full_name, movement.quantity, movement.counted_quantity, movement.person&.identifier_name,
-            movement.recorded_by&.identifier_name, movement.reason, movement.note, movement.reverses&.neat_id ]
+            movement.recorded_by&.identifier_name, movement.reason, movement.note, movement.reverses&.neat_id ])
         end
       end
     end
