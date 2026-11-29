@@ -52,6 +52,11 @@ class Mcp::Tools::ChecklistPersonScopeTest < ActiveSupport::TestCase
     assert_same_for_stranger_and_fake("Not found", "add_credit_adjustment", :beta_member, :alpha_member, **arguments)
   end
 
+  test "add_credit_adjustment past the permission check, as an organizer" do
+    assert_same_for_stranger_and_fake("Not found", "add_credit_adjustment", :organizer, :beta_member,
+      checklist_id: @checklist.neat_id, item_id: @shifts.neat_id, credits: 1, reason: "Ran the raffle")
+  end
+
   test "add_credit_adjustment still works for a manager adjusting someone they manage" do
     result = call_tool("add_credit_adjustment", user: user(:alpha_manager), checklist_id: @checklist.neat_id, item_id: @shifts.neat_id,
       person_id: person(:alpha_member).neat_id, credits: 1, reason: "Ran the raffle")
@@ -75,5 +80,10 @@ class Mcp::Tools::ChecklistPersonScopeTest < ActiveSupport::TestCase
     assert_same_for_stranger_and_fake("Not allowed", "excuse_item", :alpha_member, :beta_member, **arguments)
     assert_same_for_stranger_and_fake("Not allowed", "excuse_item", :kid_parent, :alpha_member, **arguments)
     assert_same_for_stranger_and_fake("Not found", "excuse_item", :beta_member, :alpha_member, **arguments)
+  end
+
+  test "excuse_item past the permission check, as the checklist's manager" do
+    assert_same_for_stranger_and_fake("Not found", "excuse_item", :alpha_manager, :beta_member,
+      checklist_id: @checklist.neat_id, item_id: @login.neat_id, reason: "Ill")
   end
 end
