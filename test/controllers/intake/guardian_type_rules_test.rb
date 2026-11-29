@@ -184,4 +184,25 @@ class Intake::GuardianTypeRulesTest < ActionDispatch::IntegrationTest
     assert_empty selected_type
     assert_select ".alert", text: "The guardian type was cleared: it no longer makes guardians. Pick another."
   end
+
+  test "a manager who can't add the type sees who links guardians instead of buttons that would fail" do
+    young = create_intake_person("Sky", "Park", birthday: 12.years.ago.to_date)
+    MembershipApplication.create!(person: young, team: @juniors, registration: @registration, source: :kiosk)
+    entry = @registration.entries.create!(first_name: "Sky", last_name: "Park", person: young, verified_at: Time.current, facts: { "team_ids" => [ @juniors.id ] })
+    entry.household_members.create!(role: :guardian, facts: { "ward_id" => young.id, "person_id" => @admin.id, "manager_confirms" => true,
+      "first_name" => "Robin", "last_name" => "Park" })
+    sign_in @leader.user
+
+    with_intake { get applications_team_path(@juniors) }
+    assert_select "input[type=submit][value='Confirm as guardian']", 0
+    assert_select "input[type=submit][value='Link a guardian on file']", 0
+    assert_select ".badge", text: "Waiting for an admin to confirm Robin Park"
+    assert_match "An admin links guardians with #{@parent_of.identifier_name}.", response.body
+
+    @registration.update!(guardian_relationship_type: @guardian_of)
+    with_intake { get applications_team_path(@juniors) }
+    assert_select "input[type=submit][value='Confirm as guardian']", 1
+    assert_select "input[type=submit][value='Link a guardian on file']", 1
+    assert_select ".badge", text: "Waiting for a manager to confirm Robin Park"
+  end
 end
