@@ -31,6 +31,22 @@ class IncomingMailboxTest < ActionMailbox::TestCase
     assert_includes message.body, "page.html was not kept: its file type is not allowed"
   end
 
+  test "attachments named as an image or PDF whose bytes are of no known type are dropped" do
+    receive_with_attachments("receipt.pdf" => PDF, "scan.png" => "not an image at all", "scan.pdf" => "not a pdf")
+
+    message = MailboxMessage.find_by!(subject: "Order receipt")
+    assert_equal %w[receipt.pdf], message.attachments.map { |a| a.filename.to_s }
+    assert_includes message.body, "scan.png was not kept: its file type is not allowed"
+    assert_includes message.body, "scan.pdf was not kept: its file type is not allowed"
+  end
+
+  test "a plain text attachment is kept by its name" do
+    receive_with_attachments("notes.txt" => "Bring the receipts on Monday.")
+
+    message = MailboxMessage.find_by!(subject: "Order receipt")
+    assert_equal %w[text/plain], message.attachments.map(&:content_type)
+  end
+
   test "attachments over 10 MB are dropped and the message notes it" do
     receive_with_attachments("receipt.pdf" => PDF, "scan.pdf" => PDF + ("\0" * 10.megabytes))
 

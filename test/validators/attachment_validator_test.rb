@@ -84,6 +84,25 @@ class AttachmentValidatorTest < ActiveSupport::TestCase
     assert_equal "image/jpeg", person.reload.avatar.blob.content_type
   end
 
+  test "an avatar, logo or receipts can be cleared" do
+    [ nil, "" ].each do |empty|
+      person = people(:one)
+      assert person.avatar.attach(io: StringIO.new(PNG), filename: "avatar.png")
+
+      assert person.update(avatar: empty), person.errors.full_messages.to_sentence
+      assert_not person.reload.avatar.attached?
+    end
+
+    theme = Theme.instance
+    theme.logo.attach(io: StringIO.new(PNG), filename: "logo.png")
+    theme.logo = nil
+    assert theme.save, theme.errors.full_messages.to_sentence
+
+    entry = ledger_entries(:one)
+    entry.receipts.attach(io: StringIO.new(PNG), filename: "receipt.png")
+    assert entry.update(receipts: []), entry.errors.full_messages.to_sentence
+  end
+
   test "a record holding a file from before the checks can still be saved" do
     person = people(:one)
     blob = ActiveStorage::Blob.create_and_upload!(io: StringIO.new(PDF), filename: "avatar.pdf")

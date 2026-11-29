@@ -39,9 +39,10 @@ class AttachmentValidator < ActiveModel::EachValidator
   # upload, a blob or its signed id), in the order Active Storage built them.
   def new_uploads(record, attribute)
     change = record.attachment_changes[attribute.to_s]
+    # Clearing an attachment (DeleteOne, DeleteMany) attaches nothing to check.
     pairs = if change.respond_to?(:attachments)
       change.attachments.zip(change.attachables)
-    elsif change.respond_to?(:attachment)
+    elsif change.respond_to?(:attachable)
       [ [ change.attachment, change.attachable ] ]
     else
       []

@@ -1,10 +1,13 @@
 class IncomingMailbox < ApplicationMailbox
   MAX_ATTACHMENT_SIZE = 10.megabytes
 
+  # Types recognizable by their bytes: kept only when the bytes alone say so,
+  # since the filename is as much the sender's choice as the declared type.
+  BYTE_TYPES = (AttachmentValidator::IMAGE_TYPES + %w[application/pdf]).freeze
+
   # Types kept from inbound mail, identified from each attachment's bytes and
   # filename rather than the type the sender declared.
-  ATTACHMENT_TYPES = (AttachmentValidator::IMAGE_TYPES + %w[
-    application/pdf
+  ATTACHMENT_TYPES = (BYTE_TYPES + %w[
     text/plain
     text/csv
     application/vnd.openxmlformats-officedocument.wordprocessingml.document
@@ -42,6 +45,7 @@ class IncomingMailbox < ApplicationMailbox
     mail.attachments.map do |attachment|
       bytes = attachment.decoded
       content_type = Marcel::MimeType.for(StringIO.new(bytes), name: attachment.filename.to_s)
+      content_type = Marcel::MimeType.for(StringIO.new(bytes)) if BYTE_TYPES.include?(content_type)
       reason = if bytes.bytesize > MAX_ATTACHMENT_SIZE
         "it is larger than #{MAX_ATTACHMENT_SIZE / 1.megabyte} MB"
       elsif ATTACHMENT_TYPES.exclude?(content_type)
