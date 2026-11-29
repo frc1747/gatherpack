@@ -29,6 +29,8 @@ esac
 [[ -x "$ZAP_SH" ]] || scan_die "ZAP_SH is not executable: $ZAP_SH"
 umask 077
 export ZAP_OUT="$DATA/$(date +%Y%m%d-%H%M%S)-$ROLE-$MODE"
+# ZAP_RULE_MIN=<minutes>: per-rule attack limit (default 60), for a rule that hit it.
+export ZAP_RULE_MIN="${ZAP_RULE_MIN:-60}"
 mkdir -m 700 -p "$DATA" "$ZAP_OUT" "$HOMEDIR"
 # ZAP keeps a scan policy once created and the activeScan-policy job won't
 # replace it ("already exists"): remove it so the plan's policy applies.
@@ -39,7 +41,7 @@ echo "out: $ZAP_OUT"
 case "$ROLE" in student) PORT=8099 ;; parent) PORT=8100 ;; mentor) PORT=8101 ;; student2) PORT=8103 ;; architect) PORT=8104 ;; public) PORT=8105 ;; *) PORT=8102 ;; esac
 openssl rand -hex 16 > api.key; echo "$PORT" > api.port
 # ZAP only substitutes env vars after validating numbers, so fill the plan in here.
-envsubst '$SCAN_BASE_URL $SCAN_URL_RE $SCAN_KIT_DIR $ZAP_ROLE $ZAP_EMAIL $ZAP_PW $ZAP_OUT $ZAP_SPIDER_MIN $ZAP_AJAX_MIN $ZAP_ASCAN_MIN' \
+envsubst '$SCAN_BASE_URL $SCAN_URL_RE $SCAN_KIT_DIR $ZAP_ROLE $ZAP_EMAIL $ZAP_PW $ZAP_OUT $ZAP_SPIDER_MIN $ZAP_AJAX_MIN $ZAP_ASCAN_MIN $ZAP_RULE_MIN' \
   < "$SCAN_KIT_DIR/$PLAN" > plan.yaml
 trap 'rm -f "$ZAP_OUT/plan.yaml"' EXIT
 # ZAP_SKIP_RULES="6 20019 ...": switch those attack rules off, to finish a run

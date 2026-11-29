@@ -10,7 +10,7 @@ A staging copy only, never production: the deep scans really change and delete w
 ## The kit
 
 - `campaign.sh [--baseline <stamp>] [--code-only]`: the whole campaign (run book below).
-- `run-scan.sh <role> <mode>`: one run. Modes `quick`/`full` (`plan-full.yaml`), `deep` (`plan-deep.yaml`), `deep-quick` (minutes of `deep`, to test changes); role `public` uses `plan-public.yaml` (signed out). Headless; `ZAP_WINDOW=1` opens a window, which froze in a long scan. `ZAP_SKIP_RULES="<ids>"` turns rules off (finishing a stopped run).
+- `run-scan.sh <role> <mode>`: one run. Modes `quick`/`full` (`plan-full.yaml`), `deep` (`plan-deep.yaml`), `deep-quick` (minutes of `deep`, to test changes); role `public` uses `plan-public.yaml` (signed out). Headless; `ZAP_WINDOW=1` opens a window, which froze in a long scan. `ZAP_SKIP_RULES="<ids>"` turns rules off (finishing a stopped run). `ZAP_RULE_MIN=<minutes>` raises the per-rule limit (default 60) for a rule that hit it.
 - `campaign-rest.sh <baseline> <done run dirs>... -- <roles>...`: the rest of a campaign unattended; `SCAN_ROLES_ONLY=1` stops after the roles (rerunning one role, restored after).
 - `crossrole.py`: replays every page each role crawled as every other role and signed out; `--writes` replays their changes too (changes staging: last, restore after).
 - `check-logins.py`, `setup-accounts.sh [--commit]` (`rails/scan_accounts.rb`), `rails/role_ids.rb`, `summarize-campaign.py`, `known-findings.tsv`, `known-error-locations.txt`, `watch-zap.sh [--brief]`, `queue-scans.sh <role>...`.
@@ -63,7 +63,7 @@ Checks the campaign can't make (MCP and OAuth, business-logic permissions, admin
 - First minutes: ZAP's `zap.log` (in its home) shows `gp-auth - sign-in ...: 303`; the app log shows pages, not only `/assets`, and no redirects to `/users/sign_in`.
 - Attack phase: the app log's `Can't verify CSRF` stays near 0 while `NotAuthorizedError` refusals appear; `gp-csrf -` counts show `set` rising and `notoken` 0. `zap-run.log` shows `gp-prune - nodes A -> B` before it.
 - Attack times per role should be similar: one far shorter than the rest (a mentor run took 49 minutes against 4.5 hours) needs explaining before it counts.
-- Rules stuck at "Skipped, exceeded max rule time" mean the tree is too big. DOM XSS hits its 60-minute cap; that's accepted.
+- Rules stuck at "Skipped, exceeded max rule time" mean the tree is too big. DOM XSS hits its 60-minute cap; that's accepted. Any other rule that hits it (mentor's SQL injection and template injection did: mentor reaches the most pages): rerun only that rule with `ZAP_SKIP_RULES` (all the others) and `ZAP_RULE_MIN=240`. A role whose attack hits the 10-hour cap: finish the rules it never reached the same way.
 - `run-scan.sh` deletes the saved `gatherpack.policy` first: ZAP keeps it and the plan's policy job won't replace it.
 - `alertFilter`: `urlRegex: true` / `evidenceRegex: true` are switches, the pattern goes in `url` / `evidence`; a bad value fails the whole plan before it starts.
 - `Unrecognised ... rule ID` lines name retired rules: drop them from the plan.

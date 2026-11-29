@@ -242,7 +242,7 @@ jobs:
       user: ${ZAP_ROLE}
       policy: gatherpack
       maxScanDurationInMins: ${ZAP_ASCAN_MIN}
-      maxRuleDurationInMins: 60
+      maxRuleDurationInMins: ${ZAP_RULE_MIN}
       threadPerHost: 6
       handleAntiCSRFTokens: true
       injectPluginIdInHeader: true
