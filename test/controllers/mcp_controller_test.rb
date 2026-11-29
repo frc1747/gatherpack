@@ -177,17 +177,27 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     assert_match(/isn't enabled for your account/, body.dig("error", "message"))
   end
 
-  # User#active_for_authentication? is false for these users for the duration of the block.
+  # For the duration of the block, User.find_by returns these users as records
+  # whose active_for_authentication? is false (a singleton method on each record,
+  # so User's own method, which some builds define, is left alone). Whatever
+  # find_by User's singleton class had before is put back.
   def with_inactive_users(*users)
     ids = users.map(&:id)
-    User.define_method(:active_for_authentication?) { ids.exclude?(id) && super() }
+    original = User.method(:find_by)
+    own = User.singleton_class.instance_method(:find_by) if User.singleton_class.method_defined?(:find_by, false)
+    User.define_singleton_method(:find_by) do |*args, **kwargs, &block|
+      original.call(*args, **kwargs, &block).tap do |found|
+        found.define_singleton_method(:active_for_authentication?) { false } if found.is_a?(User) && ids.include?(found.id)
+      end
+    end
     yield
   ensure
-    User.remove_method(:active_for_authentication?)
+    own ? User.singleton_class.define_method(:find_by, own) : User.singleton_class.remove_method(:find_by)
   end
 
   test "a token whose user may no longer sign in gets 401, and works again once they may" do
     token = mcp_token(user(:alpha_member))
+    methods_before = [ User.instance_method(:active_for_authentication?), User.method(:find_by).unbind ]
 
     with_inactive_users(user(:alpha_member)) do
       body = mcp_post(token, "tools/list")
@@ -201,6 +211,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
 
     mcp_post(token, "tools/list")
     assert_response :success
+    assert_equal methods_before, [ User.instance_method(:active_for_authentication?), User.method(:find_by).unbind ]
   end
 
   # --- Badge limit
