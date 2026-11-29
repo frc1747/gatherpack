@@ -116,7 +116,9 @@ class Mcp::Tools::AddRelationshipTest < ActionDispatch::IntegrationTest
   private
 
   def with_permission_check(rule)
+    # Relationship's own method, not one a prepended module adds on top.
     original = Relationship.instance_method(:permission_check)
+    original = original.super_method until original.owner == Relationship
     Relationship.define_method(:permission_check, &rule)
     Relationship.send(:private, :permission_check)
     yield
