@@ -1,6 +1,9 @@
 require "test_helper"
+require_relative "../support/settings_test_helper"
 
 class TimeClockPunchPolicyTest < ActiveSupport::TestCase
+  include SettingsTestHelper
+
   setup do
     # Robotics (run by @manager): @member, @classmate
     # Drama (unrelated): @outsider
@@ -89,6 +92,35 @@ class TimeClockPunchPolicyTest < ActiveSupport::TestCase
       assert allowed?(:create?, @manager, punch(target, team_period)), "added_by_team_member: manager for #{target.first_name}"
     end
     assert allowed?(:create?, @member, punch(admin_teammate, team_period))
+  end
+
+  test "with hand punches limited to managers, a member can't create or edit their own punch without a period" do
+    mine = TimeClockPunch.create!(person: @member, start_time: 1.day.ago, end_time: 1.day.ago + 1.hour, created_by: @member)
+
+    with_settings(time_clock_hand_punches_managers_only: "true") do
+      assert_not allowed?(:create?, @member, punch(@member))
+      assert_not allowed?(:update?, @member, mine)
+      assert_not allowed?(:edit?, @member, mine)
+    end
+  end
+
+  test "with hand punches limited to managers, managers and admins still create and edit punches without a period" do
+    with_settings(time_clock_hand_punches_managers_only: "true") do
+      [ punch(@manager), punch(@member) ].each do |record|
+        assert allowed?(:create?, @manager, record), "manager creating for #{record.person.first_name}"
+        assert allowed?(:update?, @manager, record), "manager editing for #{record.person.first_name}"
+      end
+      assert TimeClockPunchPolicy.new(@admin_user, punch(@member)).create?
+      assert TimeClockPunchPolicy.new(@admin_user, punch(@member)).update?
+    end
+  end
+
+  test "without that limit, a member creates and edits their own punch without a period" do
+    with_settings(time_clock_hand_punches_managers_only: "false") do
+      %i[ create? edit? update? ].each do |action|
+        assert allowed?(action, @member, punch(@member)), action
+      end
+    end
   end
 
   private

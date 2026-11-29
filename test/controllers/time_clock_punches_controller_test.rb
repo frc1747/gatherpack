@@ -1,8 +1,10 @@
 require "test_helper"
+require_relative "../support/settings_test_helper"
 
 class TimeClockPunchesControllerTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
 
+  include SettingsTestHelper
   setup do
     host! "localhost"
     # Robotics (run by @manager): @student, @classmate
@@ -207,6 +209,54 @@ class TimeClockPunchesControllerTest < ActionDispatch::IntegrationTest
     get flagged_time_clock_punches_path
 
     assert_match bulk_destroy_time_clock_punches_path(violation: "too_long"), response.body
+  end
+
+  test "with hand punches limited to managers, a member can't create or edit their own punch without a period" do
+    punch = TimeClockPunch.create!(person: @student, start_time: 1.day.ago, end_time: 1.day.ago + 4.hours, created_by: @student)
+    sign_in @student.user
+
+    with_settings(time_clock_hand_punches_managers_only: "true") do
+      assert_no_difference "TimeClockPunch.count" do
+        post time_clock_punches_path, params: { time_clock_punch: punch_params(@student) }
+      end
+      assert_redirected_to root_path
+
+      assert_no_changes -> { punch.reload.attributes } do
+        patch time_clock_punch_path(punch), params: { time_clock_punch: { end_time: 1.day.ago + 11.hours } }
+      end
+      assert_redirected_to root_path
+    end
+  end
+
+  test "with hand punches limited to managers, managers and admins still create and edit punches without a period" do
+    with_settings(time_clock_hand_punches_managers_only: "true") do
+      [ [ @manager, @manager ], [ @manager, @student ], [ @admin, @outsider ] ].each do |actor, target|
+        sign_in actor.user
+
+        assert_difference "TimeClockPunch.where(person: target, time_clock_period: nil).count", 1 do
+          post time_clock_punches_path, params: { time_clock_punch: punch_params(target) }
+        end
+        punch = TimeClockPunch.where(person: target).order(:created_at).last
+        patch time_clock_punch_path(punch), params: { time_clock_punch: { end_time: punch.start_time + 1.hour } }
+
+        assert_redirected_to time_clock_punches_path
+        assert_in_delta 1.0, punch.reload.hours, 0.1
+        sign_out :user
+      end
+    end
+  end
+
+  test "without that limit, a member creates and edits their own punch without a period" do
+    sign_in @student.user
+
+    with_settings(time_clock_hand_punches_managers_only: "false") do
+      post time_clock_punches_path, params: { time_clock_punch: punch_params(@student) }
+      punch = TimeClockPunch.find_by!(person: @student, time_clock_period: nil)
+      patch time_clock_punch_path(punch), params: { time_clock_punch: { end_time: punch.start_time + 11.hours } }
+
+      assert_redirected_to time_clock_punches_path
+      assert_in_delta 11.0, punch.reload.hours, 0.1
+    end
   end
 
   private

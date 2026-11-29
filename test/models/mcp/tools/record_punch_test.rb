@@ -69,6 +69,27 @@ class Mcp::Tools::RecordPunchTest < ActionDispatch::IntegrationTest
     assert_refused("Not allowed", TimeClockPunch, AuditLog) { record(:alpha_member, :ward, period: @member_period) }
   end
 
+  test "a member records no punch of their own without a period, whether or not hand punches are limited to managers" do
+    [ "true", "false" ].each do |limited|
+      with_settings(time_clock_hand_punches_managers_only: limited) do
+        assert_refused("Not allowed", TimeClockPunch, AuditLog) { record(:beta_member, :beta_member, ends_at: ENDS) }
+      end
+    end
+  end
+
+  test "managers and admins record punches without a period, whether or not hand punches are limited to managers" do
+    [ "true", "false" ].each do |limited|
+      with_settings(time_clock_hand_punches_managers_only: limited) do
+        [ [ :alpha_manager, :alpha_manager ], [ :alpha_manager, :ward ], [ :admin, :beta_member ] ].each do |viewer, holder|
+          result = record(viewer, holder, ends_at: ENDS)
+
+          assert_nil result.error, "#{viewer} for #{holder}, limited: #{limited}"
+          assert_nil result.changed.time_clock_period
+        end
+      end
+    end
+  end
+
   test "a manager records for a teammate they don't manage only in an added by team member period" do
     Membership.create!(person: person(:alpha_manager), team: @beta)
     member_period = period_with(:added_by_team_member, @beta, "Beta Members")
