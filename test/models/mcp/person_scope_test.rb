@@ -15,12 +15,13 @@ class Mcp::PersonScopeTest < ActiveSupport::TestCase
     build_mcp_time_world
   end
 
-  # Tool name and the other arguments it needs, all of them ones the callers
-  # below can see.
-  def person_tools
+  # Tool name and the other arguments it needs. The team, event and period are
+  # ones the caller can see; each run also checks that with the caller's own ID
+  # (visible:), so a refusal is about the person and not the other arguments.
+  def person_tools(team: @alpha, event: @alpha_event, period: @alpha_period)
     {
       "add_login" => { email: "newlogin@example.com" },
-      "add_team_member" => { team_id: @alpha.neat_id },
+      "add_team_member" => { team_id: team.neat_id },
       "add_token" => { value: "170000000034" },
       "assign_badge" => { badge_id: @access_badge.neat_id },
       "clock_out" => {},
@@ -29,8 +30,8 @@ class Mcp::PersonScopeTest < ActiveSupport::TestCase
       "list_checkins" => MARCH,
       "list_punches" => MARCH,
       "list_tokens" => {},
-      "record_checkin" => { event_id: @alpha_event.neat_id },
-      "record_punch" => { starts_at: "2026-03-11T08:00:00Z", period_id: @alpha_period.neat_id },
+      "record_checkin" => { event_id: event.neat_id },
+      "record_punch" => { starts_at: "2026-03-11T08:00:00Z", period_id: period.neat_id },
       "time_clock_hours" => MARCH,
       "update_person" => { bio: "Changed" }
     }
@@ -42,20 +43,26 @@ class Mcp::PersonScopeTest < ActiveSupport::TestCase
 
   test "a plain member gets the same answer for a stranger as for a made-up ID" do
     person_tools.each do |tool, arguments|
-      assert_hidden_like_unknown(tool, user: user(:alpha_member), hidden: person(:beta_member),
+      assert_hidden_like_unknown(tool, user: user(:alpha_member), hidden: person(:beta_member), visible: person(:alpha_member),
         error: PLAIN_MEMBER_REFUSALS.fetch(tool, "Not found"), **arguments)
     end
   end
 
   test "a team manager gets the same answer for someone outside their teams as for a made-up ID" do
     person_tools.each do |tool, arguments|
-      assert_hidden_like_unknown(tool, user: user(:alpha_manager), hidden: person(:beta_member), **arguments)
+      assert_hidden_like_unknown(tool, user: user(:alpha_manager), hidden: person(:beta_member), visible: person(:alpha_manager), **arguments)
     end
   end
 
-  test "a guardian in no team gets the same answer for their ward as for a made-up ID" do
-    person_tools.each do |tool, arguments|
-      assert_hidden_like_unknown(tool, user: user(:guardian), hidden: person(:ward),
+  # The guardian joins a team of their own, so there's a team, event and period
+  # they can see that the ward isn't on.
+  test "a guardian on another team gets the same answer for their ward as for a made-up ID" do
+    gamma = create_world_team("Gamma")
+    Membership.create!(person: person(:guardian), team: gamma)
+    tools = person_tools(team: gamma, event: create_world_event("Gamma Meeting", gamma, MCP_TIME_NOW), period: create_world_period("Gamma March", gamma))
+
+    tools.each do |tool, arguments|
+      assert_hidden_like_unknown(tool, user: user(:guardian), hidden: person(:ward), visible: person(:guardian),
         error: PLAIN_MEMBER_REFUSALS.fetch(tool, "Not found"), **arguments)
     end
   end
@@ -64,7 +71,16 @@ class Mcp::PersonScopeTest < ActiveSupport::TestCase
     @alpha_period.update!(permission: "added_by_manager")
     punch = TimeClockPunch.find_by!(person: person(:alpha_member))
 
-    assert_hidden_like_unknown("update_punch", user: user(:alpha_manager), hidden: person(:beta_member), punch_id: punch.neat_id)
+    assert_hidden_like_unknown("update_punch", user: user(:alpha_manager), hidden: person(:beta_member), visible: person(:ward), punch_id: punch.neat_id)
+  end
+
+  # A plain member may not enter punches, so they're refused before the person is
+  # looked up, on their own punch too, whatever the period allows.
+  test "update_punch as a plain member, on their own punch" do
+    @alpha_period.update!(permission: "added_by_user")
+    punch = TimeClockPunch.find_by!(person: person(:alpha_member))
+
+    assert_hidden_like_unknown("update_punch", user: user(:alpha_member), hidden: person(:beta_member), error: "Not allowed", punch_id: punch.neat_id)
   end
 
   test "add_relationship with a stranger on either side" do

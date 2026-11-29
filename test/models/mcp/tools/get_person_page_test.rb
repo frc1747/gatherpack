@@ -76,6 +76,14 @@ class Mcp::Tools::GetPersonPageTest < ActionDispatch::IntegrationTest
     assert_hidden_like_unknown("get_person", user: user(:guardian), hidden: person(:ward))
   end
 
+  test "a guardian on the ward's team gets the ward's bio and the relationships the page shows" do
+    Membership.create!(person: person(:guardian), team: @alpha)
+    profile = assert_matches_page(:guardian, :ward)
+
+    assert_equal BIO, profile[:bio]
+    assert_equal [ "AlphaMember World [Coach of]", "Guardian World [Parent of]" ], profile[:relationships]
+  end
+
   test "a member of another team can't find the ward, as the page can't" do
     assert_nil assert_matches_page(:beta_member, :alpha_member)
     assert_hidden_like_unknown("get_person", user: user(:beta_member), hidden: person(:alpha_member))

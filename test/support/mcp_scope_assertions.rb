@@ -14,12 +14,20 @@ module McpScopeAssertions
   # Runs the tool as user with argument (person_id by default) set to hidden's ID,
   # then to a made-up one, the other arguments the same. Asserts the first gives
   # error and the two answers are identical. Returns the hidden person's answer.
-  def assert_hidden_like_unknown(tool, user:, hidden:, argument: :person_id, error: "Not found", **arguments)
+  #
+  # With visible: (someone user can see), it runs once more with that person and
+  # asserts the answer isn't "Not found", so the other arguments are ones user can
+  # reach and the comparison really is about the person.
+  def assert_hidden_like_unknown(tool, user:, hidden:, argument: :person_id, error: "Not found", visible: nil, **arguments)
     assert Person.exists?(hidden.id), "#{hidden.identifier_name} must exist for the comparison to mean anything"
 
     answer = assert_same_tool_answer(tool, user: user,
       hidden: arguments.merge(argument => hidden.neat_id), unknown: arguments.merge(argument => made_up_person_id))
     assert_equal error, answer[:error], "#{tool} as #{user.person.identifier_name} for #{hidden.identifier_name}"
+    if visible
+      assert_not_equal "Not found", call_tool(tool, user: user, **arguments, argument => visible.neat_id).error,
+        "#{tool} as #{user.person.identifier_name}: the other arguments must be ones they can reach"
+    end
     answer
   end
 
