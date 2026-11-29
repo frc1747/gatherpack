@@ -1,7 +1,9 @@
 require "test_helper"
+require_relative "../support/settings_test_helper"
 
 class PagesControllerTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
+  include SettingsTestHelper
 
   setup do
     host! "localhost"
@@ -113,7 +115,44 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     [ "Notes for all", "Leaders only", "Admin runbook" ].each { |title| assert listed?(title), "an admin doesn't see #{title.inspect}" }
   end
 
+  test "a dynamic page prints text as HTML while escaping is off" do
+    show_printing_page(escape: "false")
+
+    assert_select ".card-body b#printed", text: "typed"
+  end
+
+  test "a dynamic page prints text as text while escaping is on" do
+    show_printing_page(escape: "true")
+
+    assert_select ".card-body b#printed", count: 0
+    assert_includes response.body, "&lt;b id=&quot;printed&quot;&gt;typed&lt;/b&gt;"
+    assert_select ".card-body b#helped", text: "Roster"
+    assert_select ".card-body a[href=?]", page_path(@page), text: "Test"
+    assert_select ".card-body em", text: "marked"
+    assert_includes response.body, "&amp;lt;"
+    assert_not_includes response.body, "&amp;amp;lt;"
+    # The page's output stays where the page is shown, not elsewhere in the layout.
+    assert_select ".card-body i#concatenated", count: 1
+    assert_select "i#concatenated", count: 1
+  end
+
   private
+
+  def show_printing_page(escape:)
+    @page.update!(content: <<~ERB)
+      <%= '<b id="printed">typed</b>' %>
+      <%= content_tag :b, page.title, id: "helped" %>
+      <%= link_to current_user.person.first_name, page_path(page) %>
+      <%= md "*marked*" %>
+      <%= h "&lt;" %>
+      <% concat tag.i("here", id: "concatenated") %>
+    ERB
+    sign_in create_user("admin@example.com", admin: true)
+
+    with_settings(pages_escape_output: escape) { get page_path(@page) }
+
+    assert_response :success
+  end
 
   def listed?(text)
     response.body.include?(text)
