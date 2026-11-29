@@ -1,10 +1,14 @@
 <%# Guardian requests for a young person on a registration, for its managers:
     their state, one job button each (Confirm as guardian, or Send again to
     guardian, with Change email under More), and linking someone on file.
-    A manager who may not add the registration's guardian type (an admin
-    set an admin-only or consented one) is told an admin links instead. %>
+    Someone who doesn't run the registration (a sub-team's manager) is
+    told its team's managers link; one who runs it but may not add its
+    guardian type (an admin set an admin-only or consented one) is told an
+    admin links. %>
 <% type = registration.guardian_relationship_type %>
-<% admin_links = type&.guardianship? && !registration.guardian_type_addable_by?(type, current_user.person) %>
+<% team_links = !policy(registration).update? %>
+<% admin_links = !team_links && type&.guardianship? && !registration.guardian_type_addable_by?(type, current_user.person) %>
+<% linker = team_links ? "#{registration.team.name}'s managers" : "an admin" %>
 <% rows = Intake::HouseholdMember.guardian.joins(:entry).where(intake_entries: { registration_id: registration.id }).select { |row| row.facts["ward_id"] == ward.id } %>
 <% if rows.any? || (Intake.person_needs_guardian?(ward) && !ward.guardians.exists?) %>
   <div class="mt-2" id="<%= dom_id(ward, :intake_guardians) %>">
@@ -14,8 +18,8 @@
           <span class="badge text-bg-success">Guardian <%= row.person&.display_name %> linked by <%= linked_by.display_name %> on <%= l row.guardian_confirmed_at.to_date, format: :long %></span>
         <% elsif row.guardian_confirmed_at %>
           <span class="badge text-bg-success">Guardian confirmed by email on <%= l row.guardian_confirmed_at.to_date, format: :long %></span>
-        <% elsif row.facts["manager_confirms"] && admin_links %>
-          <span class="badge text-bg-secondary">Waiting for an admin to confirm <%= row.facts["first_name"] %> <%= row.facts["last_name"] %></span>
+        <% elsif row.facts["manager_confirms"] && (team_links || admin_links) %>
+          <span class="badge text-bg-secondary">Waiting for <%= linker %> to confirm <%= row.facts["first_name"] %> <%= row.facts["last_name"] %></span>
         <% elsif row.facts["manager_confirms"] %>
           <span class="badge text-bg-secondary">Waiting for a manager to confirm <%= row.facts["first_name"] %> <%= row.facts["last_name"] %></span>
           <%= form_with url: intake_registration_guardians_path(registration) do %>
@@ -39,7 +43,9 @@
         <% end %>
       </div>
     <% end %>
-    <% if admin_links && !ward.guardians.exists? %>
+    <% if team_links && !ward.guardians.exists? %>
+      <p class="small text-body-secondary mb-0"><%= linker.upcase_first %> link guardians.</p>
+    <% elsif admin_links && !ward.guardians.exists? %>
       <p class="small text-body-secondary mb-0">An admin links guardians with <%= type.identifier_name %>.</p>
     <% elsif !ward.guardians.exists? %>
       <%= form_with url: intake_registration_guardians_path(registration), class: "d-flex flex-wrap gap-1 align-items-center" do %>

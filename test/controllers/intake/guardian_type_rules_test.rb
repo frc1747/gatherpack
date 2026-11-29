@@ -205,4 +205,21 @@ class Intake::GuardianTypeRulesTest < ActionDispatch::IntegrationTest
     assert_select "input[type=submit][value='Link a guardian on file']", 1
     assert_select ".badge", text: "Waiting for a manager to confirm Robin Park"
   end
+
+  test "a sub-team's manager who doesn't run the registration is pointed to its team's managers" do
+    young = create_intake_person("Sky", "Park", birthday: 12.years.ago.to_date)
+    MembershipApplication.create!(person: young, team: @juniors, registration: @registration, source: :kiosk)
+    entry = @registration.entries.create!(first_name: "Sky", last_name: "Park", person: young, verified_at: Time.current, facts: { "team_ids" => [ @juniors.id ] })
+    entry.household_members.create!(role: :guardian, facts: { "ward_id" => young.id, "person_id" => @admin.id, "manager_confirms" => true,
+      "first_name" => "Robin", "last_name" => "Park" })
+    @registration.update!(guardian_relationship_type: @guardian_of)
+    sign_in @juniors_leader.user
+
+    with_intake { get applications_team_path(@juniors) }
+    assert_select "input[type=submit][value='Confirm as guardian']", 0
+    assert_select "input[type=submit][value='Link a guardian on file']", 0
+    assert_select ".badge", text: "Waiting for Northwind's managers to confirm Robin Park"
+    assert_match "Northwind&#39;s managers link guardians.", response.body
+    assert_no_match "An admin links guardians", response.body
+  end
 end
