@@ -4,7 +4,7 @@
 |---|---|
 | Kind | upstream bug (by design?) |
 | Priority | medium |
-| Status | not started (lead: check HBR's setting first) |
+| Status | closed 2026-11-29: upstream design, covered by a setting (see Result) |
 | Added | 2026-11-28 |
 | Code checked | `4d53cddfc` (hbr.56) |
 | Planned branch | `feature/own-punch-limits` (from `upstream/main`), or a setting |
@@ -35,3 +35,7 @@ Check HBR's setting (if on, HBR is covered). For the default: when the setting i
 ## Fork strategy notes
 
 Upstream file edit; confirm with Corey before any issue or PR.
+
+## Result (2026-11-29)
+
+Closed as upstream's design; no new limits. The "only admins and managers enter or change punches by hand" setting (`time_clock_hand_punches_managers_only`) turns member hand punches off, and HBR runs with it on. Over MCP, `record_punch` and `update_punch` refuse members whatever the setting says (`Mcp::PunchRecords#may_enter_punches?`). Tests on `feature/security-series` pin both states: `TimeClockPunchPolicyTest` "with hand punches limited to managers, a member can't create or edit their own punch without a period", "... managers and admins still create and edit punches without a period", "without that limit, a member creates and edits their own punch without a period", plus page and MCP tests.

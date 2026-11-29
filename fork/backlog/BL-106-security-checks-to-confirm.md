@@ -4,7 +4,7 @@
 |---|---|
 | Kind | security (checks) |
 | Priority | low |
-| Status | not started (checks, not known bugs) |
+| Status | closed 2026-11-29: all checks pass (see Result) |
 | Added | 2026-11-28 |
 | Code checked | `4d53cddfc` (hbr.56) |
 | Planned branch | none (results go in the skill's run book) |
@@ -40,3 +40,7 @@ None expected. A failed check becomes its own item.
 ## Fork strategy notes
 
 Nothing to branch.
+
+## Result (2026-11-29)
+
+All checks pass; no hole. Tests on `feature/security-series`, each shown red with its protection removed: `test/helpers/markdown_safety_test.rb` (seven Markdown link and image variants), `ProfileBioMarkdownTest` (a mixed-case `javascript:` link in a member's bio), `CodeAuthoringAccessTest` (an admin who isn't an architect can't create hooks or reports), `UsersControllerEscalationTest` (a member can't set `admin`, `architect` or `kiosk` on their own login, through the users page or account registration), `MailboxMessageSandboxTest` (the message body sits in a sandboxed iframe without scripts, breakout included). The image breakout is also stopped by Redcarpet percent-encoding the quote; the test guards against a renderer change.

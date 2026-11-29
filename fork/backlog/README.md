@@ -98,14 +98,10 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-091](BL-091-refusal-redirect-loop.md) | A refused page can redirect to itself forever ("too many redirects") | upstream bug | low | not started | 2026-11-27 |
 | [BL-092](BL-092-shortcuts-sort-error.md) | Sorting or searching the Shortcuts list shows an error page | upstream bug | medium | not started | 2026-11-28 |
 | [BL-094](BL-094-upload-type-trust.md) | Uploads trust the browser's file type, and most attachments have no type or size check | fork bug (security, `feature/security-series`) + upstream gap | medium | not started | 2026-11-28 |
-| [BL-096](BL-096-own-punch-edits.md) | Members can lengthen or back-date their own time clock punches | upstream bug (by design?) | medium | not started | 2026-11-28 |
-| [BL-099](BL-099-oauth-rate-limits.md) | OAuth endpoints have no rate limit | upstream gap + fork (MCP) | medium | not started | 2026-11-28 |
 | [BL-100](BL-100-registration-guardian-links.md) | A registration manager can choose any guardian type and link anyone as a minor's guardian | fork bug (security, `feature/intake`) | medium | not started | 2026-11-28 |
 | [BL-101](BL-101-guardianship-removal-scope.md) | A manager of only the guardian can remove a guardianship for a child on another team | upstream bug | medium | not started | 2026-11-28 |
 | [BL-102](BL-102-self-assign-power-badges.md) | Self-assignable badges can grant powers | upstream gap (configuration) | low | not started | 2026-11-28 |
-| [BL-104](BL-104-inventory-csv-formulas.md) | Two inventory CSV exports don't guard against spreadsheet formulas | fork bug (`feature/inventory`) | low | not started | 2026-11-28 |
 | [BL-105](BL-105-escaped-page-erb.md) | Dynamic Pages and Widgets don't escape `<%= %>` output | upstream gap (hardening) + fork (widgets) | medium | not started | 2026-11-28 |
-| [BL-106](BL-106-security-checks-to-confirm.md) | Security checks to confirm on Ditto (expected fine) | security (checks) | low | not started | 2026-11-28 |
 
 ## Fields
 
