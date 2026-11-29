@@ -177,6 +177,32 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     assert_match(/isn't enabled for your account/, body.dig("error", "message"))
   end
 
+  # User#active_for_authentication? is false for these users for the duration of the block.
+  def with_inactive_users(*users)
+    ids = users.map(&:id)
+    User.define_method(:active_for_authentication?) { ids.exclude?(id) && super() }
+    yield
+  ensure
+    User.remove_method(:active_for_authentication?)
+  end
+
+  test "a token whose user may no longer sign in gets 401, and works again once they may" do
+    token = mcp_token(user(:alpha_member))
+
+    with_inactive_users(user(:alpha_member)) do
+      body = mcp_post(token, "tools/list")
+      assert_response :unauthorized
+      assert_includes response.headers["WWW-Authenticate"], %(error="invalid_token")
+      assert_equal "Sign in required", body.dig("error", "message")
+
+      mcp_post(mcp_token(user(:beta_member)), "tools/list")
+      assert_response :success
+    end
+
+    mcp_post(token, "tools/list")
+    assert_response :success
+  end
+
   # --- Badge limit
 
   test "with a badge limit, only holders connect, admins included" do

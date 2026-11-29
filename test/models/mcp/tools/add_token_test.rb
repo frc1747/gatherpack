@@ -70,6 +70,26 @@ class Mcp::Tools::AddTokenTest < ActionDispatch::IntegrationTest
     assert_not_includes result.to_response.to_h.to_json, "BadgeHolder"
   end
 
+  test "a manager is told a value is in use only when its holder is someone they can see" do
+    Token.create!(tokenable: person(:alpha_member), value: VALUE)
+    Token.create!(tokenable: person(:beta_member), value: "990000000011")
+    Token.create!(value: "990000000022")
+
+    assert_refused("That value is already in use", Token) { add(:alpha_manager, :ward) }
+    hidden = assert_refused("That value can't be used", Token) { add(:alpha_manager, :ward, "990000000011") }
+    assert_not_includes hidden.to_response.to_h.to_json, "BetaMember"
+    assert_refused("That value can't be used", Token) { add(:alpha_manager, :ward, "5700#{990000000011.to_s(16)}") }
+    assert_refused("That value can't be used", Token) { add(:alpha_manager, :ward, "990000000022") }
+  end
+
+  test "an admin is told a value is in use whoever or whatever holds it" do
+    Token.create!(tokenable: person(:beta_member), value: VALUE)
+    Token.create!(value: "990000000022")
+
+    assert_refused("That value is already in use", Token) { add(:admin, :ward) }
+    assert_refused("That value is already in use", Token) { add(:admin, :ward, "990000000022") }
+  end
+
   test "a member can't use it to test a value" do
     Token.create!(tokenable: person(:badge_holder), value: VALUE)
 

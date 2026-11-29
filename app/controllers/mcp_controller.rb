@@ -44,11 +44,13 @@ class McpController < ActionController::API
   end
 
   # Bearer header only (no access_token parameter), as the protected
-  # resource metadata advertises.
+  # resource metadata advertises. A user Devise would no longer sign in
+  # (active_for_authentication? false) is refused as a bad token is; tokens
+  # aren't revoked, so they work again if the account is reactivated.
   def authenticate_token
     @token = Doorkeeper::OAuth::Token.authenticate(request, :from_bearer_authorization)
     @user = User.find_by(id: @token.resource_owner_id) if @token&.accessible?
-    return render_unauthorized if @user.nil?
+    return render_unauthorized unless @user&.active_for_authentication?
 
     # Only scopes the application still lists count, so narrowing an application
     # takes effect at once, on tokens and refreshes it has already issued.
