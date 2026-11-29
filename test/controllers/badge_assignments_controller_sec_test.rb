@@ -430,6 +430,26 @@ class BadgeAssignmentsControllerSecTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "with managers-only on, a manager with nobody else on the team still reaches and removes a departed holder" do
+    solo = create_person("solo", team: Team.create!(name: "Den C", team_type: team_types(:one)), manager: true)
+    badge = create_badge("Quartermaster", :added_by_manager, team: solo.teams.first)
+    assignment = BadgeAssignment.create!(badge: badge, person: solo)
+    assignment.update_columns(person_id: @member.id)
+    sign_in solo.user
+
+    with_settings(badges_managers_only: "true") do
+      get badge_path(badge)
+      assert_select "a[href=?]", badge_badge_assignments_path(badge), text: "Manage Assignments"
+
+      get badge_badge_assignments_path(badge)
+      assert_select "#badge_assignments button[title=?]", "Remove #{@member.identifier_name}"
+
+      assert_difference -> { BadgeAssignment.count }, -1 do
+        delete badge_badge_assignment_path(badge, assignment)
+      end
+    end
+  end
+
   test "with managers-only on, an admin and a team's manager give badges as before" do
     manager = create_person("manager", team: @team, manager: true)
     badge = create_badge("Crew", :added_by_current_member, team: @team)
