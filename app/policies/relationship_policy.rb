@@ -20,8 +20,25 @@ class RelationshipPolicy < ApplicationPolicy
     true
   end
 
+  # Decides whether the relationships page offers to reverse one; reversing it
+  # is reverse?.
+  def update?
+    true
+  end
+
+  # A minor guardianship can only be removed by an admin or a manager of the
+  # child other than the child, so a child can't cut off their guardian, and
+  # managing the guardian alone doesn't reach someone else's child. Either side
+  # can remove a consented one, since the child side granted it.
   def destroy?
-    user.admin? || record.parent == person || record.child == person
+    return true if user.admin?
+
+    participant = record.parent == person || record.child == person
+    case record.relationship_type.guardianship
+    when "minor" then record.child != person && manages?(record.child)
+    when "consented" then participant || manages?(record.child) || manages?(record.parent)
+    else participant
+    end
   end
 
   alias_method :reverse?, :destroy?
