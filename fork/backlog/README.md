@@ -101,7 +101,6 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-100](BL-100-registration-guardian-links.md) | A registration manager can choose any guardian type and link anyone as a minor's guardian | fork bug (security, `feature/intake`) | medium | not started | 2026-11-28 |
 | [BL-101](BL-101-guardianship-removal-scope.md) | A manager of only the guardian can remove a guardianship for a child on another team | upstream bug | medium | not started | 2026-11-28 |
 | [BL-102](BL-102-self-assign-power-badges.md) | Self-assignable badges can grant powers | upstream gap (configuration) | low | not started | 2026-11-28 |
-| [BL-105](BL-105-escaped-page-erb.md) | Dynamic Pages and Widgets don't escape `<%= %>` output | upstream gap (hardening) + fork (widgets) | medium | not started | 2026-11-28 |
 
 ## Fields
 
