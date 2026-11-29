@@ -22,6 +22,8 @@ class Item < ApplicationRecord
   has_one_attached :photo
 
   validates :name, presence: true
+  # Only when it changes, so an old bad link doesn't block other saves.
+  validates :url, web_link: true, if: :will_save_change_to_url?
   validates :reorder_point, :reorder_quantity, numericality: { only_integer: true, greater_than_or_equal_to: 0 }, allow_nil: true
   validate :untracking_without_units
   validate :tracking_through_start_tracking
@@ -31,6 +33,10 @@ class Item < ApplicationRecord
 
   scope :active, -> { where(active: true) }
   scope :tracked, -> { where(tracked: true) }
+
+  def self.human_attribute_name(attribute, options = {})
+    attribute.to_s == "url" ? "Link" : super
+  end
 
   def self.ransackable_attributes(auth_object = nil)
     %w[name category manufacturer manufacturer_part_number team_id active tracked]

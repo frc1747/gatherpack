@@ -106,4 +106,27 @@ class Inventory::ImportTest < ActiveSupport::TestCase
       assert_raises(Inventory::Refused) { import(CSV_TEXT, person: @world.member).apply! }
     end
   end
+
+  test "a link that isn't a web link is a row problem; the other rows import" do
+    csv = <<~CSV
+      Name,Vendor,Link
+      Washer,,javascript:alert(1)
+      Spacer,Parts Depot, JaVaScRiPt:alert(1)
+      Rivet,,data:text/html;x
+      Dowel,,https://example.com/dowel
+    CSV
+    with_inventory(@world) do
+      preview = import(csv)
+      assert_equal %i[skip skip skip create], preview.rows.map(&:action)
+      assert_equal [ "Link must start with http:// or https://" ], preview.rows.first.problems
+      result = nil
+      assert_difference -> { Item.count }, 1 do
+        assert_no_difference -> { ItemSource.count } do
+          result = import(csv).apply!
+        end
+      end
+      assert_equal [ "row 2", "row 3", "row 4" ], result.skipped
+      assert_equal "https://example.com/dowel", Item.find_by!(name: "Dowel").url
+    end
+  end
 end

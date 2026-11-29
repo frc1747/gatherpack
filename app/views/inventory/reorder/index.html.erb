@@ -67,7 +67,9 @@
                 <td>
                   <% if row.source %>
                     <%= row.source.vendor_part_number %>
-                    <% if row.source.url.present? %><%= link_to "Link", row.source.url, target: "_blank", rel: "noopener" %><% end %>
+                    <% if row.source.url.present? %>
+                      <%= WebLinkValidator.web_link?(row.source.url) ? link_to("Link", row.source.url, target: "_blank", rel: "noopener") : row.source.url %>
+                    <% end %>
                   <% end %>
                 </td>
                 <td>

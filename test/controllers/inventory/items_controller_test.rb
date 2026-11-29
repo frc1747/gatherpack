@@ -55,6 +55,32 @@ class Inventory::ItemsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a stored link that isn't a web link shows as text on the item page" do
+    with_inventory(@world) do
+      source = @world.screws.item_sources.create!(vendor_name: "Parts Depot")
+      source.update_column(:url, "javascript:alert(2)")
+      @world.screws.update_column(:url, " JaVaScRiPt:alert(1)")
+      sign_in @world.keeper.user
+      get inventory_item_path(@world.screws)
+      assert_response :success
+      assert_select "dd", text: /JaVaScRiPt:alert\(1\)/
+      assert_select "#item-sources", text: /javascript:alert\(2\)/
+      assert_select "a[href*=?]", "alert(", count: 0
+      assert_no_match(/href="\s*javascript:/i, response.body)
+    end
+  end
+
+  test "web links on the item page are links" do
+    with_inventory(@world) do
+      @world.screws.update!(url: "https://example.com/m4")
+      @world.screws.item_sources.create!(vendor_name: "Parts Depot", url: "http://example.com/pd")
+      sign_in @world.keeper.user
+      get inventory_item_path(@world.screws)
+      assert_select "dd a[href=?]", "https://example.com/m4"
+      assert_select "#item-sources a[href=?]", "http://example.com/pd", text: "Open link"
+    end
+  end
+
   test "an outsider can't open the item" do
     with_inventory(@world) do
       sign_in @world.outsider.user

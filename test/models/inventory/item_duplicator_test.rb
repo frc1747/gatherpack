@@ -45,6 +45,18 @@ class Inventory::ItemDuplicatorTest < ActiveSupport::TestCase
     assert_equal 5, @world.screws.total_stock
   end
 
+  test "copies the item without a link that isn't a web link" do
+    source = @world.screws.item_sources.create!(vendor_name: "Parts Depot", vendor_part_number: "PD-4")
+    source.update_column(:url, "javascript:alert(2)")
+    @world.screws.update_column(:url, "javascript:alert(1)")
+
+    copy = Inventory::ItemDuplicator.call(@world.screws)
+
+    assert_nil copy.url
+    assert_equal [ [ "Parts Depot", "PD-4", nil ] ], copy.item_sources.map { |s| [ s.vendor_name, s.vendor_part_number, s.url ] }
+    assert_equal "javascript:alert(1)", @world.screws.reload.url
+  end
+
   # Fails the next source save while FailingSave.on is set.
   module FailingSave
     mattr_accessor :on, default: false

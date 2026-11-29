@@ -8,10 +8,16 @@ class ItemSource < ApplicationRecord
   belongs_to :item, inverse_of: :item_sources
 
   validates :vendor_name, presence: true
+  # Only when it changes, so an old bad link doesn't block other saves.
+  validates :url, web_link: true, if: :will_save_change_to_url?
 
   after_save :unprefer_others, if: -> { preferred? && saved_change_to_preferred? }
 
   scope :ordered, -> { order(preferred: :desc, position: :asc, created_at: :asc) }
+
+  def self.human_attribute_name(attribute, options = {})
+    attribute.to_s == "url" ? "Link" : super
+  end
 
   def self.ransackable_attributes(auth_object = nil)
     %w[vendor_name vendor_part_number preferred]

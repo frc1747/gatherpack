@@ -174,6 +174,9 @@ module Inventory
       if values[:unit].present? && StockUnit.active.named(values[:unit]).nil?
         row.problems << "Unknown unit #{values[:unit]}: add it to the stock units first"
       end
+      if values[:link].present? && !WebLinkValidator.web_link?(values[:link])
+        row.problems << "Link #{WebLinkValidator::MESSAGE}"
+      end
       row.problems << "#{row.item.name} is tracked: add its units instead" if row.item&.tracked? && row.quantity.to_i.positive?
       row.problems << "You don't manage #{row.item.name}" if row.item && !access.manages?(row.item.team_id)
     end

@@ -145,4 +145,43 @@ class ItemTest < ActiveSupport::TestCase
       assert Item.exists?(@world.screws.id)
     end
   end
+
+  BAD_LINKS = [ "javascript:alert(1)", "JaVaScRiPt:alert(1)", " javascript:alert(1)", "data:text/html,x", "vbscript:x",
+    "mailto:nobody", "//x.example/a", "x.example", "http:", "https://exa mple.com" ].freeze
+  WEB_LINKS = [ "https://x.example/a", "http://x.example", " HTTPS://x.example ", "", nil ].freeze
+
+  test "an item's link must be a web link or blank" do
+    BAD_LINKS.each do |url|
+      item = Item.new(team: @world.club, name: "Part", url: url)
+
+      assert_not item.valid?, "#{url.inspect} should be refused"
+      assert_equal [ "Link must start with http:// or https://" ], item.errors.full_messages
+    end
+    WEB_LINKS.each do |url|
+      assert Item.new(team: @world.club, name: "Part", url: url).valid?, "#{url.inspect} should be allowed"
+    end
+  end
+
+  test "a source's link must be a web link or blank" do
+    BAD_LINKS.each do |url|
+      source = @world.screws.item_sources.new(vendor_name: "Parts Depot", url: url)
+
+      assert_not source.valid?, "#{url.inspect} should be refused"
+      assert_equal [ "Link must start with http:// or https://" ], source.errors.full_messages
+    end
+    WEB_LINKS.each do |url|
+      assert ItemSource.new(item: @world.screws, vendor_name: "Parts Depot", url: url).valid?, "#{url.inspect} should be allowed"
+    end
+  end
+
+  test "a bad link already stored doesn't block saving other changes" do
+    old = @world.screws.item_sources.create!(vendor_name: "Parts Depot", preferred: true)
+    old.update_column(:url, "javascript:alert(1)")
+    @world.screws.update_column(:url, "javascript:alert(1)")
+
+    assert @world.screws.update(note: "Checked")
+    @world.screws.item_sources.create!(vendor_name: "Bolt Barn", preferred: true)
+    assert_not old.reload.preferred?
+    assert_not old.update(url: "data:text/html,x")
+  end
 end

@@ -35,7 +35,7 @@
         <% end %>
         <% if @item.url.present? %>
           <dt class="col-sm-4">Link</dt>
-          <dd class="col-sm-8"><%= link_to @item.url, @item.url, target: "_blank", rel: "noopener" %></dd>
+          <dd class="col-sm-8"><%= WebLinkValidator.web_link?(@item.url) ? link_to(@item.url, @item.url, target: "_blank", rel: "noopener") : @item.url %></dd>
         <% end %>
       </dl>
     </div>
@@ -98,7 +98,9 @@
             <strong><%= source.vendor_name %></strong>
             <% if source.preferred? %><span class="badge text-bg-primary">Preferred</span><% end %>
             <% if source.vendor_part_number.present? %><div class="small">Part number <%= source.vendor_part_number %></div><% end %>
-            <% if source.url.present? %><div class="small text-truncate"><%= link_to "Open link", source.url, target: "_blank", rel: "noopener" %></div><% end %>
+            <% if source.url.present? %>
+              <div class="small text-truncate"><%= WebLinkValidator.web_link?(source.url) ? link_to("Open link", source.url, target: "_blank", rel: "noopener") : source.url %></div>
+            <% end %>
             <% if source.note.present? %><div class="small text-body-secondary"><%= source.note %></div><% end %>
           </div>
           <%= link_to "Edit", edit_inventory_item_source_path(@item, source), class: "btn btn-sm btn-outline-secondary" if policy(source).edit? %>

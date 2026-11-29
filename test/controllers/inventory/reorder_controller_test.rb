@@ -25,6 +25,19 @@ class Inventory::ReorderControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a source link is a link only when it's a web link" do
+    with_inventory(@world) do
+      sign_in @world.keeper.user
+      get inventory_reorder_path
+      assert_select "a[href=?]", "https://example.com/pd-4", text: "Link"
+
+      @world.screws.item_sources.sole.update_column(:url, "javascript:alert(1)")
+      get inventory_reorder_path
+      assert_select "table.reorder-group td", text: /javascript:alert\(1\)/
+      assert_select "a[href*=?]", "alert(", count: 0
+    end
+  end
+
   test "members can't open it" do
     with_inventory(@world) do
       sign_in @world.member.user
