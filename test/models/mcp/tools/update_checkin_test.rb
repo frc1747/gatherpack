@@ -57,6 +57,16 @@ class Mcp::Tools::UpdateCheckinTest < ActionDispatch::IntegrationTest
     assert_equal [ "Mine", "B" ], [ @checkin.reload.notes, answer(@open_field) ]
   end
 
+  test "on a locked event the person checked in changes nothing, but the team's manager still can" do
+    @checkin.refresh_fields
+    @event.update!(locked: true)
+
+    assert_unchanged("Not allowed") { update(:alpha_member, notes: "Nope") }
+    assert_unchanged("Not allowed") { update(:alpha_member, field_responses: { @open_field.neat_id => "Nope" }) }
+    assert_nil update(:alpha_manager, notes: "Late", field_responses: { @open_field.neat_id => "B" }).error
+    assert_equal [ "Late", "B" ], [ @checkin.reload.notes, answer(@open_field) ]
+  end
+
   test "a field they can't answer is refused by name, and nothing else changes" do
     @checkin.refresh_fields
 

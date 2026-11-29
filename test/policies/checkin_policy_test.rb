@@ -69,6 +69,44 @@ class CheckinPolicyTest < ActiveSupport::TestCase
     assert CheckinPolicy.new(@admin, checkin_for(@outsider)).create?
   end
 
+  test "the person checked in may change and delete their check-in while the event is unlocked" do
+    assert CheckinPolicy.new(@attendee, @checkin).update?
+    assert CheckinPolicy.new(@attendee, @checkin).destroy?
+  end
+
+  test "the person checked in may not change or delete their check-in on a locked event" do
+    @event.update!(locked: true)
+
+    assert_not CheckinPolicy.new(@attendee, @checkin).update?
+    assert_not CheckinPolicy.new(@attendee, @checkin).destroy?
+  end
+
+  test "a manager of another team may not change their own check-in on a locked event" do
+    checkin = Checkin.create!(event: @event, person: @lead_b.person)
+    @event.update!(locked: true)
+
+    assert_not CheckinPolicy.new(@lead_b, checkin).update?
+    assert_not CheckinPolicy.new(@lead_b, checkin).destroy?
+  end
+
+  test "admins and the event's managers change and delete check-ins, locked event or not" do
+    [ false, true ].each do |locked|
+      @event.update!(locked: locked)
+
+      [ @admin, @org_leader, @lead_a ].each do |user|
+        assert CheckinPolicy.new(user, @checkin).update?, "#{user.email}, locked: #{locked}"
+        assert CheckinPolicy.new(user, @checkin).destroy?, "#{user.email}, locked: #{locked}"
+      end
+    end
+  end
+
+  test "others may not change or delete someone's check-in" do
+    [ @student, @lead_b ].each do |user|
+      assert_not CheckinPolicy.new(user, @checkin).update?, user.email
+      assert_not CheckinPolicy.new(user, @checkin).destroy?, user.email
+    end
+  end
+
   private
 
   def checkin_for(user)

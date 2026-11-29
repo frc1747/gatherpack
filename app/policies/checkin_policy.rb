@@ -25,8 +25,10 @@ class CheckinPolicy < ApplicationPolicy
     user.admin? || manages?(record.event.team) || !record.event.locked?
   end
 
+  # Admins and the event's managers change any check-in, locked event or not.
+  # The person checked in changes their own only while the event is unlocked.
   def update?
-    record.person == person || user.admin || (record.event.team && record.event.team.manager?(person))
+    user.admin? || manages?(record.event.team) || (record.person == person && !record.event.locked?)
   end
 
   def destroy?
