@@ -51,7 +51,7 @@ class McpController < ActionController::API
   # looked up, a good one included. Only refused tokens are counted, so this
   # isn't a rate_limit, which counts every request.
   def check_failed_sign_ins
-    render_rate_limited if cache_store.read(failed_sign_ins_key).to_i >= FAILED_SIGN_IN_LIMIT
+    render_rate_limited if cache_store.read_counter(failed_sign_ins_key).to_i >= FAILED_SIGN_IN_LIMIT
   end
 
   def count_failed_sign_in

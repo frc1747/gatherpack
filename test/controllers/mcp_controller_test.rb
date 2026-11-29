@@ -217,12 +217,13 @@ class McpControllerTest < ActionDispatch::IntegrationTest
   # --- Failed sign-in limit
 
   # The test env's null_store can't count, so for the duration of the block the
-  # controller's store counts in a memory store.
+  # controller's store counts in a memory store. As on Redis and Memcached, a
+  # counter can only be read raw (read_counter).
   def with_counting_store
     memory = ActiveSupport::Cache::MemoryStore.new
     store = McpController.cache_store
     store.define_singleton_method(:increment) { |*args, **options| memory.increment(*args, **options) }
-    store.define_singleton_method(:read) { |*args, **options| memory.read(*args, **options) }
+    store.define_singleton_method(:read) { |*args, **options| memory.read(*args, **options) if options[:raw] }
     yield memory
   ensure
     store.singleton_class.send(:remove_method, :increment, :read)
