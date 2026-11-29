@@ -15,3 +15,4 @@ error	^(ActionController::RoutingError|Pundit::NotAuthorizedError|ActionControll
 error	shortcuts_controller\.rb	BL-092
 error	^(ArgumentError|NoMethodError|KeyError|Date::Error|NeatIds::Error|RuntimeError|ActionView::Template::Error|ActiveRecord::|PG::|Rack::QueryParser|ActiveSupport::MessageVerifier) 	BL-087 (bad input) unless the location is new
 alert	^SQL Injection .*/orders/(requests|funding_sources)	false alarm: bound values; each post makes a new request, dates ignore junk
+alert	^SQL Injection .*/forms/frm_[a-z0-9]+$	false alarm: redirect_to is the layout delete box field; the form page never reads it

@@ -65,6 +65,26 @@ function prune(node) {
 }
 
 prune(tree.getRoot());
+
+// ZAP_ATTACK_ONLY=/orders/requests: attack only that path and what is under
+// it (finishing a rule that hit its time limit on one big page).
+var only = Java.type("java.lang.System").getenv("ZAP_ATTACK_ONLY");
+function restrict(node, parts, depth) {
+  if (depth >= parts.length) return;
+  var drop = [];
+  for (var i = 0; i < node.getChildCount(); i++) {
+    if (segment(node.getChildAt(i).getNodeName()) !== parts[depth]) drop.push(node.getChildAt(i));
+  }
+  for (var j = 0; j < drop.length; j++) tree.removeNodeFromParent(drop[j]);
+  for (var k = 0; k < node.getChildCount(); k++) restrict(node.getChildAt(k), parts, depth + 1);
+}
+if (only) {
+  var parts = String(only).replace(/^\/+|\/+$/g, "").split("/");
+  var root = tree.getRoot();
+  for (var r = 0; r < root.getChildCount(); r++) restrict(root.getChildAt(r), parts, 0);
+  log.info("gp-prune - attack only " + only);
+  print("gp-prune - attack only " + only);
+}
 var after = count(tree.getRoot());
 log.info("gp-prune - kept " + KEEP + " records per kind of page: nodes " + before + " -> " + after + ", records dropped " + removedIds);
 print("gp-prune - nodes " + before + " -> " + after + ", records dropped " + removedIds);
