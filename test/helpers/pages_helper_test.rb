@@ -105,6 +105,14 @@ class PagesHelperTest < ActionView::TestCase
     end
   end
 
+  test "with the setting on, a syntax error doesn't show where the server's code is" do
+    html = render_page("<% if %>")
+
+    assert_includes html, "(erb):1:"
+    assert_not_includes html, "pages_helper.rb"
+    assert_not_includes html, Rails.root.to_s
+  end
+
   test "an error in a page leaves the view's output in place" do
     buffer = output_buffer
 

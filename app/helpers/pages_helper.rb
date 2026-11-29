@@ -6,7 +6,7 @@ module PagesHelper
           # The ERB that Rails views use, so <%= %> escapes anything that isn't
           # html_safe. escape: false is what ActionView passes for HTML.
           erb = ActionView::Template::Handlers::ERB::Erubi.new(page.content, escape: false, trim: true)
-          with_output_buffer { eval(erb.src, binding) }.to_s
+          with_output_buffer { eval(erb.src, binding, "(erb)") }.to_s
         else
           ERB.new(page.content).result(binding).html_safe
         end
