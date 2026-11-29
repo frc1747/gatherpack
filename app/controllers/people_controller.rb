@@ -151,10 +151,23 @@ class PeopleController < InternalController
         permitted[:team_ids] = merge_manageable_ids(@person.team_ids, permitted[:team_ids], manageable)
       end
       if permitted.key?(:badge_ids)
-        manageable = policy_scope(Badge).select { |badge| BadgeAssignmentPolicy.new(current_user, BadgeAssignment.new(badge: badge, person: @person)).create? }.map(&:id)
-        permitted[:badge_ids] = merge_manageable_ids(@person.badge_ids, permitted[:badge_ids], manageable)
+        permitted[:badge_ids] = limit_badge_ids(permitted[:badge_ids].compact_blank)
       end
       permitted
+    end
+
+    # Giving a badge and taking one away are checked separately: someone may be
+    # allowed to drop a badge they can't give. Badges held and asked for stay.
+    def limit_badge_ids(requested)
+      current = @person.badge_ids
+      badges = policy_scope(Badge).to_a
+      givable = badges.select { |badge| badge_assignment_policy(badge).create? }.map(&:id)
+      removable = badges.select { |badge| current.include?(badge.id) && badge_assignment_policy(badge).destroy? }.map(&:id)
+      (requested & (givable | current)) | (current - removable)
+    end
+
+    def badge_assignment_policy(badge)
+      BadgeAssignmentPolicy.new(current_user, BadgeAssignment.new(badge: badge, person: @person))
     end
 
     # Apply the requested ids only within the manageable set, and keep whatever

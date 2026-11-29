@@ -90,6 +90,7 @@ class BadgeAssignmentsController < InternalController
       else
         current_user.person.all_managed_people
       end
+      people = people.where.not(id: current_user.person.id) if policy(BadgeAssignment.new(badge: @badge)).self_giving_off?
       people.where.not(id: @badge.badge_assignments.select(:person_id))
     end
 

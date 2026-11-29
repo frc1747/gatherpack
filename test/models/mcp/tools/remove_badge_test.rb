@@ -199,6 +199,17 @@ class Mcp::Tools::RemoveBadgeTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "with managers-only on, a member still removes their own self-service badge" do
+    %i[added_by_admin_or_self added_by_manager_or_self has_account added_by_current_member].each do |permission|
+      assignment = BadgeAssignment.create!(badge: create_world_badge_with(permission, team: @alpha), person: person(:alpha_member))
+
+      with_settings(badges_managers_only: "true") do
+        assert_nil remove(:alpha_member, assignment).error, permission
+      end
+      assert_not BadgeAssignment.exists?(assignment.id), permission
+    end
+  end
+
   # This build's page checks whose badge it is, as the tool does.
   test "it refuses to remove a teammate's self-service badge, and so does the page" do
     assignment = BadgeAssignment.create!(badge: create_world_badge_with(:has_account), person: person(:alpha_manager))

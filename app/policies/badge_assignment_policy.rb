@@ -24,7 +24,9 @@ class BadgeAssignmentPolicy < ApplicationPolicy
   # Whether there is anyone the user may give this badge to, themselves
   # included.
   def new?
-    gives_badge_to?(person)
+    return false if badge.nil?
+
+    gives_badge_to?(person) || manages_others? || gives_to_managed_people?
   end
 
   def create?
@@ -32,16 +34,26 @@ class BadgeAssignmentPolicy < ApplicationPolicy
   end
 
   # Checked with the current holder and again with the new one assigned.
+  # Moving an assignment first takes it from its holder, so that check is
+  # destroy?'s; the new holder must be one the user may give the badge to.
   def update?
-    gives_badge_to?(record.person)
+    record.will_save_change_to_person_id? ? gives_badge_to?(record.person) : destroy?
   end
 
   def edit?
     update?
   end
 
+  # Holders drop their own badge as its kind allows, whether or not they may
+  # still take it.
   def destroy?
-    gives_badge_to?(record.person)
+    gives_badge_to?(record.person, removing: true)
+  end
+
+  # Whether the badges_managers_only setting keeps the user from giving
+  # themselves a badge.
+  def self_giving_off?
+    Settings[:badges_managers_only] && !user.admin?
   end
 
   private
@@ -53,9 +65,12 @@ class BadgeAssignmentPolicy < ApplicationPolicy
   # Who may give this badge to holder, or take it away again. Those who may
   # manage the badge give it to anyone the badge allows (the model checks that
   # a team badge's holder is on its team); otherwise it depends on the kind.
-  def gives_badge_to?(holder)
+  # With the badges_managers_only setting on, only admins give a badge to
+  # themselves; dropping one's own stays as it was.
+  def gives_badge_to?(holder, removing: false)
     return false if holder.nil? || badge.nil?
-    return true if BadgePolicy.new(user, badge).update?
+    return false if holder == person && !removing && self_giving_off?
+    return true if manages_badge?
 
     case badge.permission
     when "added_by_admin"
@@ -73,5 +88,22 @@ class BadgeAssignmentPolicy < ApplicationPolicy
     else
       false
     end
+  end
+
+  def manages_badge?
+    BadgePolicy.new(user, badge).update?
+  end
+
+  # Whether the user manages the badge and its team has someone besides them.
+  def manages_others?
+    manages_badge? && (user.admin? || badge.team.all_people.where.not(id: person.id).exists?)
+  end
+
+  # A manager who can't take a team-less "added by manager or self" badge may
+  # still have other people to give it to.
+  def gives_to_managed_people?
+    return false unless badge.added_by_manager_or_self? && badge.team.nil?
+
+    person&.all_managed_people&.any? { |other| other != person && manages?(other) } || false
   end
 end

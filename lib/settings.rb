@@ -196,6 +196,7 @@ class Settings
     add_setting(:time_kiosk_keep_focus, :boolean, "Kiosk: Keep the Token Box Ready", "false", "Time Clock", "For touch screens with a card scanner: a tap anywhere except a button or field puts the cursor back in the Token box, so the next scan isn't lost.")
 
     add_setting(:pages_escape_output, :boolean, "Escape text output in Pages", "false", "Pages", "Text printed with <%= %> is shown as text, not HTML. Turn on after checking your Pages still look right.")
+    add_setting(:badges_managers_only, :boolean, "Only admins and managers give out badges", "false", "Badges", "Only admins can give a badge to themselves, whatever the badge's own setting says. Badges people already hold stay.")
 
     add_setting(:shirt_sizes, :string, "Shirt Sizes", "Youth S, Youth M, Youth L, S, M, L, XL, XXL, 3XL, 4XL", "People", "Comma-separated list of valid shirt sizes")
     add_setting(:gender_options, :string, "Gender Options", "M, F, X", "People", "Comma-separated list of valid gender options")

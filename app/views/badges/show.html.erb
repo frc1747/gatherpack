@@ -9,7 +9,9 @@
   </div>
   <div class="card-footer">
     <%= link_to "Edit", edit_badge_path(@badge), class: "btn btn-warning" if policy(@badge).edit? %>
-    <%= link_to "Manage Assignments", badge_badge_assignments_path(@badge), class: "btn btn-info" if policy(BadgeAssignment.new(badge: @badge)).new? %>
+    <%# The badge's managers, to remove holders even with nobody to add, and holders who may only drop their own assignment reach it from here too. %>
+    <% own_assignment = @badge.badge_assignments.find_by(person: current_user.person) %>
+    <%= link_to "Manage Assignments", badge_badge_assignments_path(@badge), class: "btn btn-info" if policy(BadgeAssignment.new(badge: @badge)).new? || policy(@badge).update? || (own_assignment && policy(own_assignment).destroy?) %>
     <%= link_to "Delete", @badge, class: "btn btn-danger", data: { turbo_method: :delete, turbo_confirm: "Are you sure?" } if policy(@badge).destroy? %>
   </div>
 </div>

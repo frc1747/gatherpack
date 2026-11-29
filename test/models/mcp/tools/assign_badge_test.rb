@@ -136,6 +136,55 @@ class Mcp::Tools::AssignBadgeTest < ActionDispatch::IntegrationTest
     assert_hook_runs("badge_assignments - create") { assign(:admin, :ward, @access_badge) }
   end
 
+  test "with managers-only on, a member can't give themselves any badge, and neither can the POST" do
+    badges = (SELF_SERVICE + %i[added_by_current_member]).map { |permission| create_world_badge_with(permission, team: @alpha) }
+    badges += SELF_SERVICE.map { |permission| create_world_badge_with(permission) }
+
+    badges.each do |badge|
+      with_settings(badges_managers_only: "true") do
+        assert_refused("Not allowed", BadgeAssignment) { assign(:alpha_member, :alpha_member, badge) }
+        page = page_changes_rows?(BadgeAssignment, as: user(:alpha_member)) do
+          post badge_badge_assignments_path(badge), params: { badge_assignment: { person_id: person(:alpha_member).id } }
+        end
+        assert_not page, badge.permission
+      end
+
+      with_settings(badges_managers_only: "false") do
+        assert_nil assign(:alpha_member, :alpha_member, badge).error, badge.permission
+      end
+    end
+  end
+
+  test "with managers-only on, a manager can't give themselves a badge, and neither can the POST" do
+    badges = [
+      create_world_badge_with(:added_by_manager_or_self),
+      create_world_badge_with(:added_by_manager_or_self, team: @alpha),
+      @alpha_badge
+    ]
+
+    with_settings(badges_managers_only: "true") do
+      badges.each do |badge|
+        assert_refused("Not allowed", BadgeAssignment) { assign(:alpha_manager, :alpha_manager, badge) }
+        page = page_changes_rows?(BadgeAssignment, as: user(:alpha_manager)) do
+          post badge_badge_assignments_path(badge), params: { badge_assignment: { person_id: person(:alpha_manager).id } }
+        end
+        assert_not page, badge.name
+      end
+    end
+  end
+
+  test "with managers-only on, admins and managers give badges to others as before" do
+    team_badge = create_world_badge_with(:added_by_current_member, team: @alpha)
+    open_badge = create_world_badge_with(:added_by_manager_or_self)
+
+    with_settings(badges_managers_only: "true") do
+      assert_nil assign(:alpha_manager, :alpha_member, team_badge).error
+      assert_nil assign(:alpha_manager, :alpha_member, open_badge).error
+      assert_nil assign(:admin, :beta_member, create_world_badge_with(:has_account)).error
+      assert_nil assign(:admin, :admin, create_world_badge_with(:added_by_admin_or_self)).error
+    end
+  end
+
   test "it allows and refuses as the page does" do
     open_badge = create_world_badge_with(:has_account)
     [

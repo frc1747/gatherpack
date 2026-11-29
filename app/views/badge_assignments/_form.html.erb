@@ -6,6 +6,8 @@
   <% unless policy(@badge).update? %>
     <%# Without managing the badge, members give it only to themselves, and managers also to the people they manage where its kind allows. %>
     <% scope = @badge.added_by_manager_or_self? && manager? ? "managed_people me" : "me" %>
+    <%# The search may still list the user among the people they manage; choosing themselves is refused. %>
+    <% scope = scope.delete_suffix(" me") if policy(@badge_assignment).self_giving_off? %>
   <% end %>
   <%= f.input :person_id, as: :searching_combobox, scope: scope %>
 </div>
