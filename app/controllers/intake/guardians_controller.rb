@@ -15,7 +15,7 @@ class Intake::GuardiansController < InternalController
     ward = applicant_people.find(params[:ward_id])
     row = params[:row_id].presence && registration_rows.unconfirmed_guardians.find(params[:row_id])
     raise ActiveRecord::RecordNotFound if row && row.facts["ward_id"] != ward.id
-    guardian = find_guardian(params[:guardian].to_s.strip)
+    guardian = find_guardian(params[:guardian].to_s.strip, row)
     return back_with(alert: "No one on file has that login email or id.") unless guardian
     return back_with(alert: "#{ward.first_name} doesn't need a guardian linked.") unless Intake.person_needs_guardian?(ward) && !ward.guardians.exists?
     if guardian == current_user.person || Intake.own_or_relatives?(current_user.person, ward)
@@ -74,10 +74,12 @@ class Intake::GuardiansController < InternalController
 
   # By exact login email, anyone on file (the page tells managers to type
   # one); by id, only people the manager can see, as the person search
-  # offers. Someone they can't see reads the same as an unknown id.
-  def find_guardian(ref)
+  # offers, or the person the waiting request names (Confirm as guardian).
+  # Someone they can't see reads the same as an unknown id.
+  def find_guardian(ref, row)
     return Intake.user_for_email(ref)&.person if ref.include?("@")
-    people = policy_scope(Person)
+    named = row && row.facts["person_id"]
+    people = named ? Person.where(id: policy_scope(Person).select(:id)).or(Person.where(id: named)) : policy_scope(Person)
     people.find_by_neat_id(ref) || (ref.match?(/\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/) && people.find_by(id: ref)) || nil
   end
 

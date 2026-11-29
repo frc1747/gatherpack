@@ -146,7 +146,7 @@ class Intake::EnrollmentTest < ActiveSupport::TestCase
   test "a guardian link the relationship rules refuse fails visibly and saves nothing" do
     entry = verified_entry(@adult)
     # No longer a guardianship, so the registration's check of the type no
-    # longer covers it and its added-by rule (admins only) applies.
+    # longer covers it.
     @parent_of.update_column(:guardianship, RelationshipType.guardianships[:none])
 
     assert_no_difference [ "Person.count", "Relationship.count" ] do
@@ -154,6 +154,33 @@ class Intake::EnrollmentTest < ActiveSupport::TestCase
         Intake::Enrollment.new(entry).add_ward(adder: @adult, first_name: "Sam", last_name: "Lee", birthday: 10.years.ago.to_date)
       end
       assert_match "couldn't be linked", error.message
+    end
+  end
+
+  test "a guardian type that stopped being a guardianship links no one, whoever made the registration" do
+    @parent_of.update_column(:guardianship, RelationshipType.guardianships[:none])
+    [ @admin, nil ].each do |creator|
+      @registration.update_column(:created_by_id, creator&.id)
+      entry = verified_entry(@adult)
+
+      assert_no_difference [ "Person.count", "Relationship.count" ] do
+        error = assert_raises(Intake::Enrollment::Refused) do
+          Intake::Enrollment.new(entry).add_ward(adder: @adult, first_name: "Sam", last_name: "Lee", birthday: 10.years.ago.to_date)
+        end
+        assert_match "couldn't be linked", error.message
+      end
+    end
+  end
+
+  test "a refused link by a manager leaves no guardian request behind" do
+    young = create_intake_person("Sky", "Park", birthday: 12.years.ago.to_date)
+    entry = verified_entry(young)
+    @parent_of.update_column(:guardianship, RelationshipType.guardianships[:none])
+
+    assert_no_difference [ "Intake::HouseholdMember.count", "Relationship.count" ] do
+      assert_raises(Intake::Enrollment::Refused) do
+        Intake::Enrollment.new(entry).link_existing_guardian(ward: young, guardian: @adult, by: @leader)
+      end
     end
   end
 end

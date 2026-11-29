@@ -105,10 +105,13 @@ class Intake::Enrollment
   # on the young person's waiting request or a new one.
   def link_existing_guardian(ward:, guardian:, by:, row: nil)
     raise Refused, "This registration doesn't take guardians." unless registration.guardian_relationship_type
-    row ||= pending_guardian_request(ward) || entry.household_members.create!(role: :guardian,
-      facts: { "ward_id" => ward.id, "first_name" => guardian.first_name, "last_name" => guardian.last_name })
-    confirm_guardian(row, guardian, linked_by: by)
-    row
+    # One transaction, so a refused link leaves no new request behind.
+    Person.transaction do
+      row ||= pending_guardian_request(ward) || entry.household_members.create!(role: :guardian,
+        facts: { "ward_id" => ward.id, "first_name" => guardian.first_name, "last_name" => guardian.last_name })
+      confirm_guardian(row, guardian, linked_by: by)
+      row
+    end
   end
 
   # An unconfirmed guardian request for this young person on any of the
@@ -144,11 +147,16 @@ class Intake::Enrollment
   # type's "added by" rule, which can't hold before approval puts the two
   # people on a team (Intake::RegistrationTie explains the one exception).
   # The tie is recorded as made by the registration's creator, or the
-  # linking manager. A tie the other rules refuse is refused here.
+  # linking manager. A type that stopped being a guardianship links no one,
+  # and a tie the other rules refuse is refused here.
   def link_guardian(guardian:, ward:, created_by: nil)
     type = registration.guardian_relationship_type
     return if type.nil? || guardian.nil? || ward.nil? || guardian == ward
     return if Relationship.exists?(relationship_type: type, parent: guardian, child: ward)
+    unless type.guardianship?
+      raise Refused, "#{guardian.first_name} couldn't be linked as #{ward.first_name}'s guardian: " \
+        "the registration's guardian type no longer makes guardians. A manager or admin can check it."
+    end
     relationship = Relationship.new(relationship_type: type, parent: guardian, child: ward)
     relationship.created_by = created_by || registration.created_by
     relationship.intake_registration = registration

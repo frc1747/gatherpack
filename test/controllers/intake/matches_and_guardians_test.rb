@@ -65,7 +65,7 @@ class Intake::MatchesAndGuardiansTest < ActionDispatch::IntegrationTest
       assert_match "Waiting for a manager to confirm Riley Rivera", response.body
       post resend_intake_registration_guardian_path(@registration, request)
       assert_match "no email to send", flash[:alert]
-      post intake_registration_guardians_path(@registration), params: { ward_id: kid_on_file.id, row_id: request.id, guardian: "riley@example.com" }
+      post intake_registration_guardians_path(@registration), params: { ward_id: kid_on_file.id, row_id: request.id, guardian: @riley.id }
     end
     assert_equal [ @riley ], kid_on_file.guardians.to_a
   end

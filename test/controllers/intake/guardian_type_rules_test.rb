@@ -137,4 +137,21 @@ class Intake::GuardianTypeRulesTest < ActionDispatch::IntegrationTest
     assert_select ".alert", text: /Robin couldn't be linked as Sky's guardian/
     assert_nil row.reload.guardian_confirmed_at
   end
+
+  test "Confirm as guardian links the person the request names, and only them, though the manager can't see them" do
+    young = create_intake_person("Sky", "Park", birthday: 12.years.ago.to_date)
+    MembershipApplication.create!(person: young, team: @juniors, registration: @registration, source: :kiosk)
+    named = create_intake_person("Robin", "Park")
+    outsider = create_intake_person("Robin", "Stranger")
+    entry = @registration.entries.create!(first_name: "Sky", last_name: "Park", person: young, verified_at: Time.current, facts: { "team_ids" => [ @juniors.id ] })
+    row = entry.household_members.create!(role: :guardian, facts: { "ward_id" => young.id, "person_id" => named.id, "manager_confirms" => true,
+      "first_name" => "Robin", "last_name" => "Park" })
+    sign_in @leader.user
+
+    with_intake { post intake_registration_guardians_path(@registration), params: { ward_id: young.id, row_id: row.id, guardian: outsider.id } }
+    assert_equal "No one on file has that login email or id.", flash[:alert]
+
+    with_intake { post intake_registration_guardians_path(@registration), params: { ward_id: young.id, row_id: row.id, guardian: named.id } }
+    assert_equal [ named ], young.guardians.to_a
+  end
 end
