@@ -214,6 +214,124 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     assert_equal methods_before, [ User.instance_method(:active_for_authentication?), User.method(:find_by).unbind ]
   end
 
+  # --- Failed sign-in limit
+
+  # The test env's null_store can't count, so for the duration of the block the
+  # controller's store counts in a memory store.
+  def with_counting_store
+    memory = ActiveSupport::Cache::MemoryStore.new
+    store = McpController.cache_store
+    store.define_singleton_method(:increment) { |*args, **options| memory.increment(*args, **options) }
+    store.define_singleton_method(:read) { |*args, **options| memory.read(*args, **options) }
+    yield memory
+  ensure
+    store.singleton_class.send(:remove_method, :increment, :read)
+  end
+
+  def fail_sign_in(times)
+    times.times do
+      mcp_post(nil, "tools/list")
+      assert_response :unauthorized
+    end
+  end
+
+  test "the 21st failed sign-in in a minute from one IP gets 429, before any token lookup" do
+    with_counting_store do
+      fail_sign_in(20)
+
+      queries = []
+      subscriber = ->(*, payload) { queries << payload[:sql] }
+      ActiveSupport::Notifications.subscribed(subscriber, "sql.active_record") do
+        post "/mcp", params: {}.to_json, headers: { "Authorization" => "Bearer nonsense", "Content-Type" => "application/json" }
+      end
+
+      assert_response :too_many_requests
+      assert_equal({ "jsonrpc" => "2.0", "id" => nil, "error" => { "code" => -32_000, "message" => "Too many requests" } }, response.parsed_body)
+      assert_empty queries.grep(/oauth_access_tokens/)
+    end
+  end
+
+  test "missing, unknown, expired and revoked tokens and users who can't sign in all count" do
+    expired = mcp_token(user(:admin))
+    expired.update!(created_at: 3.hours.ago)
+    revoked = mcp_token(user(:admin))
+    revoked.revoke
+    unknown = { "Authorization" => "Bearer nonsense" }
+    inactive = mcp_token(user(:alpha_member))
+
+    with_counting_store do
+      with_inactive_users(user(:alpha_member)) do
+        4.times do
+          [ [ nil, {} ], [ nil, unknown ], [ expired, {} ], [ revoked, {} ], [ inactive, {} ] ].each do |token, headers|
+            mcp_post(token, "tools/list", headers: headers)
+            assert_response :unauthorized
+          end
+        end
+      end
+
+      mcp_post(nil, "tools/list")
+      assert_response :too_many_requests
+    end
+  end
+
+  test "the failed sign-in limit leaves other IPs alone" do
+    token = mcp_token(user(:admin))
+
+    with_counting_store do
+      fail_sign_in(20)
+      mcp_post(nil, "tools/list")
+      assert_response :too_many_requests
+
+      integration_session.remote_addr = "203.0.113.5"
+      mcp_post(nil, "tools/list")
+      assert_response :unauthorized
+      mcp_post(token, "tools/list")
+      assert_response :success
+    end
+  end
+
+  test "a valid token from an IP over the failed sign-in limit gets 429" do
+    token = mcp_token(user(:admin))
+
+    with_counting_store do
+      fail_sign_in(20)
+      mcp_post(token, "tools/list")
+
+      assert_response :too_many_requests
+      assert_equal "Too many requests", response.parsed_body.dig("error", "message")
+    end
+  end
+
+  test "requests with an accepted token don't count as failed sign-ins" do
+    token = mcp_token(user(:admin))
+    unscoped = mcp_token(user(:admin), scopes: "user_read")
+
+    with_counting_store do
+      21.times do
+        mcp_post(token, "tools/list")
+        assert_response :success
+      end
+      21.times do
+        mcp_post(unscoped, "tools/list")
+        assert_response :forbidden
+      end
+
+      fail_sign_in(20)
+    end
+  end
+
+  test "failed sign-ins are counted again after a minute" do
+    with_counting_store do
+      fail_sign_in(20)
+      mcp_post(nil, "tools/list")
+      assert_response :too_many_requests
+
+      travel 61.seconds
+      mcp_post(nil, "tools/list")
+      assert_response :unauthorized
+    end
+  end
+
   # --- Badge limit
 
   test "with a badge limit, only holders connect, admins included" do
