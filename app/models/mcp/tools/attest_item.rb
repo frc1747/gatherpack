@@ -7,16 +7,17 @@
 # item's "who confirms" (person unless set), and authorize create? (ChecklistAttestationPolicy:
 # ChecklistAttestation.may_attest?, which follows the item's setting: the person; a guardian or
 # the person; or a manager of them, never for themselves or a relative; admins may always, except
-# for themselves under "manager"; and not on an archived checklist). Like the page, the person is
-# looked up before the check, so someone who can see the checklist can learn whether a person ID
-# is covered by it. Needs the checklists feature.
+# for themselves under "manager"; and not on an archived checklist). The person is looked up before
+# the check, as on the page, but must also be one in policy_scope(Person), which everyone who may
+# confirm for them has: a covered person the viewer can't see is "Not found", as an unknown ID is.
+# Needs the checklists feature.
 class Mcp::Tools::AttestItem < Mcp::Tool
   include Mcp::ChecklistRecords
 
   tool_name "attest_item"
   description "Confirm a confirmed item is complete for a person, as the item's I confirm does. Who may confirm is the item's setting: " \
     "the person, a guardian, or a manager; anyone else is \"Not allowed\". A checklist you can't see, or an item that isn't a confirmed item, " \
-    "or a person it doesn't cover, is \"Not found\". Returns what was confirmed."
+    "or a person you can't see or it doesn't cover, is \"Not found\". Returns what was confirmed."
   scope :write
   feature :checklists
   input_schema(
@@ -43,6 +44,7 @@ class Mcp::Tools::AttestItem < Mcp::Tool
     checklist = find_checklist(checklist_id)
     item = checklist.checklist_items.where(kind: "attested").then { |items| Mcp.find_by_neat_id(items, item_id) } || not_found!
     person = find_covered_person(checklist, person_id)
+    not_found! unless ctx.policy_scope(Person).exists?(id: person.id)
     attestation = ChecklistAttestation.new(person: person, key: item.config["key"], statement: item.config["statement"],
       attested_by: ctx.person, attested_as: item.config["attested_by"].presence || "person")
     attestation.item = item
