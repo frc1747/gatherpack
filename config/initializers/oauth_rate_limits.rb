@@ -1,4 +1,7 @@
-# Limits on the OAuth endpoints, per client IP (see OauthRateLimits).
+# Limits on the OAuth endpoints, per client IP (see OauthRateLimits). Each limit
+# is prepended to run before the controller's other callbacks, so this file must
+# load after any initializer that prepends one, as
+# oauth_authorization_return.rb does.
 Rails.application.config.to_prepare do
   # Declared once per class, or a second run without a class reload would count
   # each request twice.

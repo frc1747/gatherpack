@@ -10,7 +10,7 @@ class OauthRateLimitsTest < ActionDispatch::IntegrationTest
     AuthenticationRateLimits.store = ActiveSupport::Cache::MemoryStore.new
     @user = User.create!(email: "oauth-member@example.com", password: "Password1!")
     Person.create!(user: @user, first_name: "Test", last_name: "Member")
-    @app = OauthApplication.create!(name: "Client", redirect_uri: REDIRECT_URI, scopes: "user_read", confidential: true)
+    @client = OauthApplication.create!(name: "Client", redirect_uri: REDIRECT_URI, scopes: "user_read", confidential: true)
   end
 
   teardown do
@@ -29,7 +29,7 @@ class OauthRateLimitsTest < ActionDispatch::IntegrationTest
 
   test "revocation requests are throttled after 20 a minute, refused clients included" do
     statuses = 21.times.map do
-      post oauth_revoke_path, params: { token: "guess", client_id: @app.uid, client_secret: "wrong" }
+      post oauth_revoke_path, params: { token: "guess", client_id: @client.uid, client_secret: "wrong" }
       response.status
     end
 
@@ -39,7 +39,7 @@ class OauthRateLimitsTest < ActionDispatch::IntegrationTest
 
   test "introspection requests are throttled after 20 a minute" do
     statuses = 21.times.map do
-      post oauth_introspect_path, params: { token: "guess", client_id: @app.uid, client_secret: "wrong" }
+      post oauth_introspect_path, params: { token: "guess", client_id: @client.uid, client_secret: "wrong" }
       response.status
     end
 
@@ -66,6 +66,37 @@ class OauthRateLimitsTest < ActionDispatch::IntegrationTest
     assert_equal [ 302 ] * 30 + [ 429 ], statuses
   end
 
+  test "a throttled authorization request in any format gets the error page" do
+    30.times { get oauth_authorization_path, params: authorization_params }
+
+    [
+      [ "#{oauth_authorization_path}.json", {} ],
+      [ "#{oauth_authorization_path}.xml", {} ],
+      [ oauth_authorization_path, { "Accept" => "application/json" } ],
+      [ oauth_authorization_path, { "Accept" => "text/plain" } ]
+    ].each do |path, headers|
+      get path, params: authorization_params, headers: headers
+
+      assert_response :too_many_requests, "#{path} #{headers}"
+      assert_equal "text/html", response.media_type, "#{path} #{headers}"
+      assert_equal "60", response.headers["Retry-After"]
+      assert_select "pre", /Too many requests/
+    end
+  end
+
+  test "a throttled signed-out authorization request stores nowhere to return to" do
+    30.times { get oauth_authorization_path, params: authorization_params }
+    assert session[:user_return_to].present?, "precondition: an allowed request stores where to come back to"
+
+    path = oauth_authorization_path
+    reset!
+    host! "localhost"
+    get path, params: authorization_params
+
+    assert_response :too_many_requests
+    assert_nil session[:user_return_to]
+  end
+
   test "showing, granting and denying authorization share one limit" do
     sign_in @user
 
@@ -90,9 +121,9 @@ class OauthRateLimitsTest < ActionDispatch::IntegrationTest
     21.times { post oauth_token_path, params: bad_token_params }
     assert_response :too_many_requests
 
-    post oauth_revoke_path, params: { token: "guess", client_id: @app.uid, client_secret: "wrong" }
+    post oauth_revoke_path, params: { token: "guess", client_id: @client.uid, client_secret: "wrong" }
     assert_response :forbidden
-    post oauth_introspect_path, params: { token: "guess", client_id: @app.uid, client_secret: "wrong" }
+    post oauth_introspect_path, params: { token: "guess", client_id: @client.uid, client_secret: "wrong" }
     assert_response :unauthorized
     get oauth_token_info_path
     assert_response :unauthorized
@@ -130,8 +161,8 @@ class OauthRateLimitsTest < ActionDispatch::IntegrationTest
     code = Rack::Utils.parse_query(URI.parse(response.location).query)["code"]
     sign_out :user
 
-    post oauth_token_path, params: { grant_type: "authorization_code", code: code, client_id: @app.uid,
-                                     client_secret: @app.plaintext_secret, redirect_uri: REDIRECT_URI,
+    post oauth_token_path, params: { grant_type: "authorization_code", code: code, client_id: @client.uid,
+                                     client_secret: @client.plaintext_secret, redirect_uri: REDIRECT_URI,
                                      code_verifier: verifier }
 
     assert_response :success
@@ -141,11 +172,11 @@ class OauthRateLimitsTest < ActionDispatch::IntegrationTest
   private
 
   def bad_token_params
-    { grant_type: "client_credentials", client_id: @app.uid, client_secret: "wrong" }
+    { grant_type: "client_credentials", client_id: @client.uid, client_secret: "wrong" }
   end
 
   def authorization_params
-    { client_id: @app.uid, redirect_uri: REDIRECT_URI, response_type: "code", scope: "user_read", state: "s" }
+    { client_id: @client.uid, redirect_uri: REDIRECT_URI, response_type: "code", scope: "user_read", state: "s" }
   end
 
   def assert_oauth_error

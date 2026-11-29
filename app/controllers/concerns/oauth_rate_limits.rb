@@ -1,7 +1,7 @@
 # Throttles the OAuth endpoints per client IP, so client secrets, authorization
 # codes and tokens can't be guessed at speed from one address. Counts are kept
 # where AuthenticationRateLimits keeps them. See
-# config/initializers/doorkeeper_rate_limits.rb.
+# config/initializers/oauth_rate_limits.rb.
 module OauthRateLimits
   extend ActiveSupport::Concern
 
