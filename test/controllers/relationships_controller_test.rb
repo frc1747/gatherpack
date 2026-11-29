@@ -69,27 +69,44 @@ class RelationshipsControllerTest < ActionDispatch::IntegrationTest
     assert_not saved, "relationships#create relates a member to a person they can't see"
   end
 
-  test "a manager of only the guardian can't remove or reverse a minor guardianship" do
-    manager = create_person("manager@example.com", "Max", "Manager")
-    Membership.create!(person: manager, team: @member.teams.sole, manager: true)
-    type = RelationshipType.create!(parent_label: "Parent", child_label: "Child", permission: :added_by_admin, guardianship: :minor)
-    admin = create_person("admin@example.com", "Ada", "Admin")
-    admin.user.update!(admin: true)
-    relationship = Relationship.create!(parent: @member, child: @outsider, relationship_type: type, created_by: admin)
-    sign_in manager.user
+  test "a manager of only the guardian can't remove a minor guardianship" do
+    relationship = minor_guardianship
+    sign_in guardian_manager.user
 
     assert_no_difference "Relationship.count" do
       delete person_relationship_path(@member, relationship)
     end
-    assert_response :redirect
+
+    assert_redirected_to root_path
     assert_equal "You are not allowed to do that", flash[:notice]
+  end
+
+  test "a manager of only the guardian can't reverse a minor guardianship" do
+    relationship = minor_guardianship
+    sign_in guardian_manager.user
 
     post reverse_person_relationship_path(@member, relationship)
+
+    assert_redirected_to root_path
     assert_equal "You are not allowed to do that", flash[:notice]
     assert_equal [ @member, @outsider ], [ relationship.reload.parent, relationship.child ]
   end
 
   private
+
+  # @member is the guardian and @outsider, on another team, is the child.
+  def minor_guardianship
+    type = RelationshipType.create!(parent_label: "Parent", child_label: "Child", permission: :added_by_admin, guardianship: :minor)
+    admin = create_person("admin@example.com", "Ada", "Admin")
+    admin.user.update!(admin: true)
+    Relationship.create!(parent: @member, child: @outsider, relationship_type: type, created_by: admin)
+  end
+
+  def guardian_manager
+    create_person("manager@example.com", "Max", "Manager").tap do |manager|
+      Membership.create!(person: manager, team: @member.teams.sole, manager: true)
+    end
+  end
 
   def create_person(email, first_name, last_name)
     user = User.create!(email: email, password: "Password1!")

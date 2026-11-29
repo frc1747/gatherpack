@@ -41,6 +41,44 @@ class RelationshipPolicyTest < ActiveSupport::TestCase
     assert_not_removable @guardian, relationship(:minor)
   end
 
+  test "a child who manages their own team can't remove or reverse their minor guardianship" do
+    @child.memberships.sole.update!(manager: true)
+
+    assert_not_removable @child, relationship(:minor)
+  end
+
+  test "an admin who is the child can remove and reverse their minor guardianship" do
+    @child.user.update!(admin: true)
+
+    assert_removable @child, relationship(:minor)
+  end
+
+  test "a manager can't remove or reverse a minor guardianship of a child who is an admin or architect" do
+    link = relationship(:minor)
+
+    [ :admin, :architect ].each do |flag|
+      @child.user.update!(admin: false, architect: false)
+      @child.user.update!(flag => true)
+
+      assert_not_removable @child_manager, link
+    end
+  end
+
+  test "a manager can't remove or reverse a minor guardianship of a child who manages a team outside their reach" do
+    Membership.create!(person: @child, team: Team.create!(name: "Leadership", team_type: team_types(:one)), manager: true)
+
+    assert_not_removable @child_manager, relationship(:minor)
+  end
+
+  test "managing a side of a consented guardianship doesn't count when that person is outside the manager's reach" do
+    leadership = Team.create!(name: "Leadership", team_type: team_types(:one))
+    Membership.create!(person: @guardian, team: leadership, manager: true)
+    @child.user.update!(admin: true)
+    link = relationship(:consented)
+
+    [ @guardian_manager, @child_manager ].each { |person| assert_not_removable person, link }
+  end
+
   test "either side of a consented guardianship, or a manager of either, can remove and reverse it" do
     link = relationship(:consented)
 
