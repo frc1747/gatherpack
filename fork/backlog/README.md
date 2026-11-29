@@ -99,7 +99,6 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-092](BL-092-shortcuts-sort-error.md) | Sorting or searching the Shortcuts list shows an error page | upstream bug | medium | not started | 2026-11-28 |
 | [BL-094](BL-094-upload-type-trust.md) | Uploads trust the browser's file type, and most attachments have no type or size check | fork bug (security, `feature/security-series`) + upstream gap | medium | not started | 2026-11-28 |
 | [BL-100](BL-100-registration-guardian-links.md) | A registration manager can choose any guardian type and link anyone as a minor's guardian | fork bug (security, `feature/intake`) | medium | not started | 2026-11-28 |
-| [BL-101](BL-101-guardianship-removal-scope.md) | A manager of only the guardian can remove a guardianship for a child on another team | upstream bug | medium | not started | 2026-11-28 |
 | [BL-102](BL-102-self-assign-power-badges.md) | Self-assignable badges can grant powers | upstream gap (configuration) | low | not started | 2026-11-28 |
 
 ## Fields
