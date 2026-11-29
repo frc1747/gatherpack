@@ -12,9 +12,13 @@ class IncomingMailbox < ApplicationMailbox
     application/vnd.openxmlformats-officedocument.presentationml.presentation
   ].freeze
 
+  # Text has no bytes of its own to go by (a BOM or "//" reads as text), so
+  # it's kept only when the filename alone also says it's text.
+  TEXT_TYPES = %w[text/plain text/csv].freeze
+
   # Types kept from inbound mail, identified from each attachment's bytes and
   # filename rather than the type the sender declared.
-  ATTACHMENT_TYPES = (BYTE_TYPES + OFFICE_TYPES + %w[text/plain text/csv]).freeze
+  ATTACHMENT_TYPES = (BYTE_TYPES + OFFICE_TYPES + TEXT_TYPES).freeze
 
   def process
     box = Mailbox.where(address: mail.header_fields.select { |x| x.name.downcase == "x-original-to" }.first.value.split("@").first.split("+").first).first
@@ -66,6 +70,8 @@ class IncomingMailbox < ApplicationMailbox
       by_bytes
     elsif OFFICE_TYPES.include?(by_name)
       [ by_name, "application/zip" ].include?(by_bytes) ? by_name : by_bytes
+    elsif TEXT_TYPES.include?(by_name)
+      Marcel::MimeType.for(name: filename)
     else
       by_name
     end

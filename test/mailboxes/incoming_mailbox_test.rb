@@ -47,6 +47,22 @@ class IncomingMailboxTest < ActionMailbox::TestCase
     assert_equal %w[text/plain], message.attachments.map(&:content_type)
   end
 
+  test "text attachments are kept only when their name is a text file's" do
+    receive_with_attachments(
+      "notes.txt" => "\xEF\xBB\xBFBring the receipts on Monday.".b,
+      "parts.csv" => "part,count\nbolt,4\n",
+      "page.html" => "\xEF\xBB\xBF<html><script>alert(1)</script></html>".b,
+      "script.ps1" => "// setup\nWrite-Host hello",
+      "setup.exe" => "/* not a program */"
+    )
+
+    message = MailboxMessage.find_by!(subject: "Order receipt")
+    assert_equal %w[notes.txt parts.csv], message.attachments.map { |a| a.filename.to_s }.sort
+    %w[page.html script.ps1 setup.exe].each do |name|
+      assert_includes message.body, "#{name} was not kept: its file type is not allowed"
+    end
+  end
+
   test "Office attachments are kept only when their bytes are a ZIP archive" do
     receive_with_attachments("minutes.docx" => docx, "invoice.docx" => "not a zip at all", "budget.xlsx" => %(   <svg xmlns="http://www.w3.org/2000/svg"/>))
 
