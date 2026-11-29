@@ -1,7 +1,12 @@
 require "test_helper"
+require_relative "../support/settings_test_helper"
 
 class BadgeAssignmentsControllerSecTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
+  include SettingsTestHelper
+
+  # Kinds members may take for themselves.
+  SELF_KINDS = %i[ added_by_admin_or_self added_by_manager_or_self has_account added_by_current_member ].freeze
 
   setup do
     host! "localhost"
@@ -199,6 +204,104 @@ class BadgeAssignmentsControllerSecTest < ActionDispatch::IntegrationTest
 
     delete badge_badge_assignment_path(badge, assignment)
     assert_not BadgeAssignment.exists?(assignment.id)
+  end
+
+  SELF_KINDS.each do |permission|
+    test "with managers-only off, a member takes a #{permission} badge" do
+      badge = create_badge("Crew", permission, team: @team)
+      sign_in @member.user
+
+      with_settings(badges_managers_only: "false") do
+        post badge_badge_assignments_path(badge), params: { badge_assignment: { person_id: @member.id } }
+      end
+
+      assert BadgeAssignment.exists?(badge: badge, person: @member)
+    end
+
+    test "with managers-only on, a member can't take a #{permission} badge" do
+      badge = create_badge("Crew", permission, team: @team)
+      sign_in @member.user
+
+      with_settings(badges_managers_only: "true") do
+        assert_no_difference -> { BadgeAssignment.count } do
+          post badge_badge_assignments_path(badge), params: { badge_assignment: { person_id: @member.id } }
+          post badge_badge_assignments_path(badge, format: :turbo_stream), params: { badge_assignment: { person_id: @member.id } }
+        end
+
+        get new_badge_badge_assignment_path(badge)
+        assert_not_equal 200, response.status
+
+        get badge_badge_assignments_path(badge)
+        assert_response :success
+        assert_no_match "Add people", response.body
+
+        get badge_path(badge)
+        assert_select "a", text: "Manage Assignments", count: 0
+      end
+    end
+
+    test "with managers-only on, a member still holds and gives back a #{permission} badge" do
+      badge = create_badge("Crew", permission, team: @team)
+      assignment = BadgeAssignment.create!(badge: badge, person: @member)
+      sign_in @member.user
+
+      with_settings(badges_managers_only: "true") do
+        get badge_badge_assignments_path(badge)
+        assert_select "#badge_assignments a", text: @member.identifier_name
+        assert_select "#badge_assignments button[title=?]", "Remove #{@member.identifier_name}"
+
+        get badge_badge_assignment_path(badge, assignment)
+        assert_select "a.btn-danger", text: "Delete"
+        assert BadgeAssignment.exists?(assignment.id)
+
+        assert_difference -> { BadgeAssignment.count }, -1 do
+          delete badge_badge_assignment_path(badge, assignment)
+        end
+      end
+    end
+  end
+
+  test "with managers-only on, a manager still gives a manager-or-self badge without a team to the people they manage" do
+    manager = create_person("manager", team: @team, manager: true)
+    first_aid = create_badge("First Aid", :added_by_manager_or_self)
+    sign_in manager.user
+
+    with_settings(badges_managers_only: "true") do
+      get new_badge_badge_assignment_path(first_aid)
+      assert_response :success
+
+      post badge_badge_assignments_path(first_aid), params: { badge_assignment: { person_id: @member.id } }
+    end
+
+    assert BadgeAssignment.exists?(badge: first_aid, person: @member)
+  end
+
+  test "with managers-only on, a manager can't add a self badge to themselves from the person form" do
+    manager = create_person("manager", team: @team, manager: true)
+    sign_in manager.user
+
+    with_settings(badges_managers_only: "true") do
+      patch person_path(manager), params: { person: { badge_ids: [ @volunteer.id ] } }
+    end
+
+    assert_not BadgeAssignment.exists?(badge: @volunteer, person: manager)
+  end
+
+  test "with managers-only on, an admin and a team's manager give badges as before" do
+    manager = create_person("manager", team: @team, manager: true)
+    badge = create_badge("Crew", :added_by_current_member, team: @team)
+
+    with_settings(badges_managers_only: "true") do
+      sign_in manager.user
+      post badge_badge_assignments_path(badge), params: { badge_assignment: { person_id: @member.id } }
+      sign_out :user
+
+      sign_in @admin.user
+      post badge_badge_assignments_path(@volunteer), params: { badge_assignment: { person_id: @admin.id } }
+    end
+
+    assert BadgeAssignment.exists?(badge: badge, person: @member)
+    assert BadgeAssignment.exists?(badge: @volunteer, person: @admin)
   end
 
   private

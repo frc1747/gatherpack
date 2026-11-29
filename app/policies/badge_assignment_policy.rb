@@ -24,7 +24,7 @@ class BadgeAssignmentPolicy < ApplicationPolicy
   # Whether there is anyone the user may give this badge to, themselves
   # included.
   def new?
-    gives_badge_to?(person)
+    gives_badge_to?(person) || gives_to_managed_people?
   end
 
   def create?
@@ -40,8 +40,10 @@ class BadgeAssignmentPolicy < ApplicationPolicy
     update?
   end
 
+  # Holders drop their own badge as its kind allows, whether or not they may
+  # still take it.
   def destroy?
-    gives_badge_to?(record.person)
+    gives_badge_to?(record.person, removing: true)
   end
 
   private
@@ -53,9 +55,13 @@ class BadgeAssignmentPolicy < ApplicationPolicy
   # Who may give this badge to holder, or take it away again. Those who may
   # manage the badge give it to anyone the badge allows (the model checks that
   # a team badge's holder is on its team); otherwise it depends on the kind.
-  def gives_badge_to?(holder)
+  # The badges_managers_only setting stops the kinds that let people take a
+  # badge for themselves from doing so, but not from dropping it.
+  def gives_badge_to?(holder, removing: false)
     return false if holder.nil? || badge.nil?
     return true if BadgePolicy.new(user, badge).update?
+
+    own = holder == person && (removing || !Settings[:badges_managers_only])
 
     case badge.permission
     when "added_by_admin"
@@ -63,15 +69,23 @@ class BadgeAssignmentPolicy < ApplicationPolicy
     when "added_by_manager"
       false # admins and the managers of the badge's team only
     when "added_by_admin_or_self"
-      holder == person # anyone, for themselves
+      own # anyone, for themselves
     when "added_by_manager_or_self"
-      holder == person || (badge.team.nil? && manages?(holder)) # anyone for themselves; without a team, managers also for the people they manage
+      own || (badge.team.nil? && manages?(holder)) # anyone for themselves; without a team, managers also for the people they manage
     when "has_account"
-      holder == person # anyone signed in, for themselves
+      own # anyone signed in, for themselves
     when "added_by_current_member"
-      holder == person && person.all_teams.include?(badge.team) # members of the badge's team, for themselves
+      own && person.all_teams.include?(badge.team) # members of the badge's team, for themselves
     else
       false
     end
+  end
+
+  # With self-service off, a manager who can't take a team-less "added by
+  # manager or self" badge may still have people to give it to.
+  def gives_to_managed_people?
+    return false unless badge&.added_by_manager_or_self? && badge.team.nil?
+
+    person&.all_managed_people&.any? { |other| manages?(other) } || false
   end
 end
