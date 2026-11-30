@@ -111,21 +111,51 @@ class WidgetsTest < ApplicationSystemTestCase
     assert_no_widget_errors
   end
 
-  test "code with a closing script tag or a comment opener stays inside its script" do
-    tricky = Widget.create!(title: "Tricky", placement: "top", javascript: <<~JS)
+  test "code with a closing script tag or a comment opener behaves as written" do
+    tricky = Widget.create!(title: "Tricky", placement: "top", javascript: <<~'JS')
       const text = "</script><b class='broke-out'>out</b><!-- <script>"
       const line = document.createElement("p")
       line.className = "widget-ran"
-      line.textContent = text.length + " " + `</SCRIPT>`.length
+      line.textContent = [ text.length, `</SCRIPT>`.length, String.raw`</script>`, /<!--/u.test("a<!--b") ].join(" ")
       root.append(line)
     JS
 
     visit root_path
 
-    assert_selector "[data-widget='#{tricky.neat_id}'] .widget-ran", text: "50 9"
+    assert_selector "[data-widget='#{tricky.neat_id}'] .widget-ran", text: "50 9 </script> true"
     assert_no_selector ".broke-out"
     assert_selector "[data-widget='#{@scoped.neat_id}'] .widget-ran"
     assert_no_widget_errors
+  end
+
+  test "in scoped mode root holds only the widget's content" do
+    plain = Widget.create!(title: "Plain", placement: "top", content: "Hello", javascript: <<~JS)
+      const line = document.createElement("p")
+      line.className = "widget-ran"
+      line.textContent = root.firstElementChild.tagName + " " + root.textContent.includes("widget-ran")
+      root.append(line)
+    JS
+
+    visit root_path
+
+    assert_selector "[data-widget='#{plain.neat_id}'] .widget-ran", text: "P false"
+    assert_no_widget_errors
+  end
+
+  test "Markdown content can't supply code for a widget to run" do
+    content = <<~HTML
+      <p data-widget-target="code">window.pwned = (window.pwned || 0) + 1</p>
+      <div data-widget-code-value="window.pwned = (window.pwned || 0) + 10">Hi</div>
+    HTML
+    markdown_only = Widget.create!(title: "Markdown only", placement: "top", content: content)
+    with_code = Widget.create!(title: "With code", placement: "top", content: content, javascript: CODE)
+
+    visit root_path
+
+    assert_selector "[data-widget='#{markdown_only.neat_id}']", text: "Hi"
+    assert_selector "[data-widget='#{with_code.neat_id}'] .widget-ran", text: "Ran With code"
+    assert_selector "[data-widget='#{@scoped.neat_id}'] .widget-ran"
+    assert_nil evaluate_script("window.pwned")
   end
 
   test "code that doesn't parse is logged with the widget's title and id, and the others still run" do

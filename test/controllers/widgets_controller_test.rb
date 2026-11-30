@@ -120,17 +120,18 @@ class WidgetsControllerTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_select "turbo-frame##{ActionView::RecordIdentifier.dom_id(widget)} .widget-body strong", "team"
       assert_select "style", text: /\[data-widget="#{widget.neat_id}"\] \{\s*strong \{ color: red; \}/
-      assert_select ".widget-body script[type='text/x-widget-code'][data-widget-target=code]", text: "return () => {}"
+      assert_select ".widget-body[data-widget-code-value=?]", "return () => {}"
     end
   end
 
-  test "the body's code escapes what would end or hide its script element" do
+  test "Markdown can't point the widget controller at its own elements" do
     with_feature do
-      widget = Widget.create!(title: "Tricky", content: "Hi", javascript: %(const s = "</SCRIPT><!-- x"))
+      widget = Widget.create!(title: "Sneaky", content: %(<p data-widget-target="code">x</p><div data-widget-code-value="y">Hi</div>))
       sign_in @member
       get body_widget_path(widget)
-      assert_includes response.body, %(const s = "<\\/SCRIPT><\\!-- x")
-      assert_not_includes response.body, "</SCRIPT>"
+      assert_select ".widget-body[data-widget-code-value='']", 1
+      assert_select ".widget-body p", "x"
+      assert_select ".widget-body [data-widget-target]", 0
     end
   end
 

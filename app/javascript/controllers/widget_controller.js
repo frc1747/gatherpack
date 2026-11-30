@@ -12,16 +12,16 @@ const nonce = meta && (meta.nonce || meta.content)
 // function (root, widget) { ... }. If that returns a function, it is called
 // when the widget goes away (leaving the page, or the widget reloading).
 //
-// The code comes in an inert script element. It is defined through a new
-// script element carrying the page's nonce, not eval, so it runs under a
-// Content Security Policy without 'unsafe-eval'.
+// The code is defined through a new script element carrying the page's
+// nonce, not eval, so it runs under a Content Security Policy without
+// 'unsafe-eval'.
 export default class extends Controller {
-  static targets = [ "content", "code" ]
-  static values = { id: String, title: String, mode: String, stylesheet: String }
+  static targets = [ "content" ]
+  static values = { id: String, title: String, mode: String, stylesheet: String, code: String }
 
   connect() {
     const root = this.modeValue === "replace" ? this.shadowRoot() : this.element
-    if (!this.hasCodeTarget || this.codeTarget.textContent.trim() === "") return
+    if (this.codeValue.trim() === "") return
 
     const widget = {
       id: this.idValue,
@@ -54,7 +54,7 @@ export default class extends Controller {
   define() {
     const script = document.createElement("script")
     if (nonce) script.nonce = nonce
-    script.textContent = `document.currentScript.widgetCode = function (root, widget) {\n${this.codeTarget.textContent}\n}`
+    script.textContent = `document.currentScript.widgetCode = function (root, widget) {\n${this.codeValue}\n}`
 
     let syntaxError = null
     const onError = (event) => {
