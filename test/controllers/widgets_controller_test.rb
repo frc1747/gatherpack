@@ -120,7 +120,9 @@ class WidgetsControllerTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_select "turbo-frame##{ActionView::RecordIdentifier.dom_id(widget)} .widget-body strong", "team"
       assert_select "style", text: /\[data-widget="#{widget.neat_id}"\] \{\s*strong \{ color: red; \}/
-      assert_select ".widget-body[data-widget-code-value=?]", "return () => {}"
+      assert_select ".widget-body[data-widget-version-value=?]", widget.updated_at.utc.to_fs(:usec)
+      assert_select ".widget-body[data-widget-code-value]", 0
+      assert_no_match "return () => {}", response.body
     end
   end
 
@@ -129,7 +131,7 @@ class WidgetsControllerTest < ActionDispatch::IntegrationTest
       widget = Widget.create!(title: "Sneaky", content: %(<p data-widget-target="code">x</p><div data-widget-code-value="y">Hi</div>))
       sign_in @member
       get body_widget_path(widget)
-      assert_select ".widget-body[data-widget-code-value='']", 1
+      assert_select ".widget-body[data-widget-version-value='']", 1
       assert_select ".widget-body p", "x"
       assert_select ".widget-body [data-widget-target]", 0
     end
@@ -142,6 +144,51 @@ class WidgetsControllerTest < ActionDispatch::IntegrationTest
       get body_widget_path(widget)
       assert_select ".widget-body", 1
       assert_select "script", 0
+    end
+  end
+
+  test "the code endpoint serves a widget's JavaScript as a function for its card" do
+    with_feature do
+      widget = Widget.create!(title: "Den A notes", viewer: "team", team: @team, javascript: "root.append('hi')")
+      sign_in @member
+      get code_widget_path(widget, format: :js, v: "123"), headers: { "Sec-Fetch-Site" => "same-origin" }
+      assert_response :success
+      assert_equal "text/javascript", response.media_type
+      assert_equal %((window.GatherPackWidgets ||= {})["#{widget.neat_id}:123"] = function (root, widget) {\nroot.append('hi')\n}\n), response.body
+      assert_match "private", response.headers["Cache-Control"]
+    end
+  end
+
+  test "the code endpoint is a 404 for widgets the viewer can't see, without JavaScript, or unknown" do
+    with_feature do
+      other_team = Team.create!(name: "Den B", team_type: team_types(:one))
+      hidden = Widget.create!(title: "Den B notes", viewer: "team", team: other_team, javascript: "secret()")
+      admins = Widget.create!(title: "Admins", viewer: "admin", javascript: "secret()")
+      disabled = Widget.create!(title: "Off", enabled: false, javascript: "secret()")
+      plain = Widget.create!(title: "Plain", content: "Hi")
+      sign_in @member
+
+      [ hidden, admins, disabled, plain ].each do |widget|
+        get code_widget_path(widget, format: :js)
+        assert_response :not_found, widget.title
+        assert_no_match "secret", response.body
+      end
+      get code_widget_path("wdg_nope", format: :js)
+      assert_response :not_found
+    end
+  end
+
+  test "the code endpoint doesn't serve code signed out or to another site's page" do
+    with_feature do
+      widget = Widget.create!(title: "Shop hours", javascript: "secret()")
+      get code_widget_path(widget, format: :js)
+      assert_not_equal 200, response.status
+      assert_no_match "secret", response.body
+
+      sign_in @member
+      get code_widget_path(widget, format: :js), headers: { "Sec-Fetch-Site" => "cross-site" }
+      assert_response :not_found
+      assert_no_match "secret", response.body
     end
   end
 

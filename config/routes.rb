@@ -143,6 +143,7 @@ Rails.application.routes.draw do
 
   resources :widgets do
     get :body, on: :member
+    get :code, on: :member
   end
 
   if GatherPack::Features.enabled?(:oauth_provider)

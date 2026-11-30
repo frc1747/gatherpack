@@ -1,5 +1,8 @@
 class WidgetsController < InternalController
   before_action :require_widgets_feature
+  # The code endpoint is meant to be loaded by a script tag; it checks the
+  # request comes from this site's own pages instead.
+  skip_after_action :verify_same_origin_request, only: :code
   before_action :set_widget, only: %i[ show edit update destroy ]
 
   # GET /widgets
@@ -17,6 +20,23 @@ class WidgetsController < InternalController
     @widget = Widget.find(params[:id])
     authorize @widget, :body?
     render layout: false
+  end
+
+  # GET /widgets/1/code.js (the widget's JavaScript, which its body loads as
+  # a script, so it runs without eval under a Content Security Policy). It
+  # defines function (root, widget) { ... } under the widget's id and the
+  # version the body asked for. A 404 for widgets the viewer can't see or
+  # that have no JavaScript, and for requests from other sites' pages.
+  def code
+    widget = Widget.find(params[:id])
+    skip_authorization
+    return head :not_found unless same_site_request? && widget.javascript.present? && policy(widget).body?
+
+    key = "#{widget.neat_id}:#{params[:v].to_s.gsub(/\D/, "")}"
+    return unless stale?(etag: [ widget, key ])
+
+    render body: "(window.GatherPackWidgets ||= {})[#{key.to_json}] = function (root, widget) {\n#{widget.javascript}\n}\n",
+      content_type: "text/javascript"
   end
 
   # GET /widgets/new
@@ -57,6 +77,12 @@ class WidgetsController < InternalController
   private
     def require_widgets_feature
       redirect_to root_path, notice: "Dashboard widgets are turned off" unless GatherPack::Features.enabled?(:widgets)
+    end
+
+    # Browsers say where a request comes from; older ones don't, and then
+    # SameSite session cookies keep other sites' pages signed out.
+    def same_site_request?
+      request.headers["Sec-Fetch-Site"].in?([ nil, "same-origin" ])
     end
 
     def set_widget

@@ -86,6 +86,18 @@ class WidgetsTest < ApplicationSystemTestCase
     assert_no_widget_errors
   end
 
+  test "a widget's reload after an edit runs the new code" do
+    visit root_path
+    assert_selector "[data-widget='#{@scoped.neat_id}'] .widget-ran", text: "Ran Scoped"
+
+    @scoped.update!(javascript: CODE.sub('"Ran "', '"Edited "'))
+    execute_script("window.widgetLog[#{@scoped.neat_id.to_json}].refresh()")
+
+    assert_selector "[data-widget='#{@scoped.neat_id}'] .widget-ran", text: "Edited Scoped"
+    assert_equal 1, cleanups(@scoped)
+    assert_no_widget_errors
+  end
+
   test "widget code cleans up on leaving the page and runs again on coming back" do
     visit root_path
     assert_selector "[data-widget='#{@scoped.neat_id}'] .widget-ran"
@@ -128,6 +140,28 @@ class WidgetsTest < ApplicationSystemTestCase
     assert_no_widget_errors
   end
 
+  test "HTML that names the widget controller can't make it run code" do
+    visit root_path
+    assert_selector "[data-widget='#{@scoped.neat_id}'] .widget-ran"
+
+    execute_script(<<~JS)
+      document.body.insertAdjacentHTML("beforeend", `
+        <div data-controller="widget" data-widget-id-value="wdg_fake" data-widget-version-value="1"
+          data-widget-code-value="window.pwned = 1">Fake</div>
+        <div data-controller="widget" data-widget-id-value="#{@scoped.neat_id}" data-widget-version-value="1"
+          data-widget-code-value="window.pwned = 2">Copy</div>`)
+    JS
+
+    # Done when the attribute's code ran, or the fake widget gave up.
+    messages = []
+    wait_for do
+      messages += page.driver.browser.logs.get(:browser).map(&:message)
+      evaluate_script("window.pwned") || messages.any? { |m| m.include?("(wdg_fake) failed:") }
+    end
+    assert_nil evaluate_script("window.pwned")
+    assert_empty messages.grep(/Content Security Policy/)
+  end
+
   test "in scoped mode root holds only the widget's content" do
     plain = Widget.create!(title: "Plain", placement: "top", content: "Hello", javascript: <<~JS)
       const line = document.createElement("p")
@@ -166,6 +200,7 @@ class WidgetsTest < ApplicationSystemTestCase
     assert_selector "[data-widget='#{@scoped.neat_id}'] .widget-ran"
     messages = []
     wait_for { (messages += page.driver.browser.logs.get(:browser).map(&:message)).any? { |m| m.include?(%(Widget \\"Broken\\" (#{broken.neat_id}) failed:)) } }
+    assert messages.any? { |m| m.include?("(#{broken.neat_id}) failed:") && m.include?("SyntaxError") }, "The syntax error is what gets logged"
     assert_empty messages.grep(/Content Security Policy/)
   end
 
