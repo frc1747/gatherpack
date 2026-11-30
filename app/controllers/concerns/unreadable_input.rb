@@ -6,9 +6,12 @@
 #   (NullByteParams does the same for the request's own parameter hashes);
 # - list searches (params[:q]) lose the parts Ransack can't build from, and a
 #   search it still can't read goes back to the list without it. A search
-#   sent as text or a list becomes an empty one;
-# - a controller that reads q as text instead names it (`text_params :q`),
-#   and a hash or list sent in it is dropped.
+#   sent as a list becomes an empty one; one sent as text is left as it is,
+#   as Ransack ignores it and some controllers read q as typed text;
+# - a controller that indexes into a search names it (`hash_params :q`), and
+#   text sent in it becomes an empty search too;
+# - a controller that reads q only as text names it (`text_params :q`), and
+#   a hash or list sent in it is dropped.
 module UnreadableInput
   extend ActiveSupport::Concern
 
@@ -27,6 +30,7 @@ module UnreadableInput
 
   included do
     class_attribute :text_param_names, instance_writer: false, default: [].freeze
+    class_attribute :hash_param_names, instance_writer: false, default: [].freeze
 
     before_action :strip_null_bytes
     before_action :drop_unreadable_search_params
@@ -36,6 +40,10 @@ module UnreadableInput
   end
 
   class_methods do
+    def hash_params(*names)
+      self.hash_param_names = (hash_param_names | names.map(&:to_s)).freeze
+    end
+
     def text_params(*names)
       names = names.map(&:to_s)
       self.text_param_names = (text_param_names | names).freeze
@@ -70,8 +78,10 @@ module UnreadableInput
       next unless params.key?(name)
 
       search = params[name]
-      params[name] = ActionController::Parameters.new unless search.is_a?(ActionController::Parameters)
-      next unless search.is_a?(ActionController::Parameters)
+      unless search.is_a?(ActionController::Parameters)
+        params[name] = ActionController::Parameters.new unless search.is_a?(String) && !hash_param_names.include?(name)
+        next
+      end
 
       GROUPING_KEYS.each { |key| search.delete(key) if search.key?(key) && !search_nodes?(search[key]) }
       SORT_KEYS.each { |key| search.delete(key) if search.key?(key) && !search_sorts?(search[key]) }

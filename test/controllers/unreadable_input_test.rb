@@ -265,12 +265,34 @@ class UnreadableInputTest < ActionDispatch::IntegrationTest
     assert_equal "/shortcuts?page=2", response.location.delete_prefix("http://localhost")
   end
 
-  test "a list search that is text, not a hash, is dropped" do
+  test "a list search sent as text or a list is no server error" do
     sign_in @admin_user
 
-    [ "/questions?q=bogus", "/questions?q[]=a", "/shortcuts?q=bogus" ].each do |path|
+    [ "/questions?q=bogus", "/questions?q[]=a", "/shortcuts?q=bogus", "/shortcuts?q[]=a", "/time_clock_punches?q=bogus" ].each do |path|
       get path
       assert_response :success, "#{path} was not listed"
+    end
+  end
+
+  # Reads q as typed text, as the fork's item searches do.
+  class TextQueryController < InternalController
+    def index
+      skip_policy_scope
+      render plain: params[:q].is_a?(String) ? "text:#{params[:q]}" : "search:#{params[:q].to_unsafe_h.to_json}"
+    end
+  end
+
+  test "a list search sent as text reaches a controller that reads it as text" do
+    sign_in @admin_user
+
+    with_routing do |routes|
+      routes.draw { get "/text_query" => "unreadable_input_test/text_query#index" }
+
+      get "/text_query?q=bracket"
+      assert_equal "text:bracket", response.body
+
+      get "/text_query?q[]=a"
+      assert_equal "search:{}", response.body
     end
   end
 
