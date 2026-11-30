@@ -1,7 +1,7 @@
 {
   "ignored_warnings": [
     {
-      "fingerprint": "c1a8dcdf0eed1ea6b9ae36c96e4736eddb72ac592299e172442d8fcb08ae32d3",
+      "fingerprint": "c6bbf9f5632997279b3e27614596fe02387b65ce47a326088cb1310c42fc48bc",
       "check_name": "PermitAttributes",
       "warning_type": "Mass Assignment",
       "message": "Potentially dangerous key allowed for mass assignment",
@@ -10,7 +10,7 @@
       "link": "https://brakemanscanner.org/docs/warning_types/mass_assignment/",
       "confidence": "High",
       "note": "False positive. user_params builds the permitted list conditionally: :admin is added only when current_user.admin? and :architect only when current_user.architect?. Brakeman reports the flattened permit call and cannot see the guards. A user can never grant themselves a privilege they do not already hold.",
-      "code": "params.require(:user).permit(:email, :password, :password_confirmation, :person_id, :old_password, :admin, :kiosk, :architect)"
+      "code": "params.require(:user).permit(:email, :password, :password_confirmation, :old_password, :admin, :kiosk, :architect)"
     },
     {
       "fingerprint": "7782a502a504730e01e033a49e5857937439ee72e823de54718981222d197035",
