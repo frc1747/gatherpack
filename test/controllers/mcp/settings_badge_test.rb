@@ -13,7 +13,7 @@ class Mcp::SettingsBadgeTest < ActionDispatch::IntegrationTest
     build_mcp_world
     @other_badge = create_world_badge("Other Badge", team: @alpha)
     # Saves go through the settings controller; keep them out of the real store.
-    @restore_badge_setting = apply_settings(mcp_allowed_badge: "")
+    @restore_badge_setting = apply_settings(mcp_allowed_badge: "", mcp_write_enabled: "false")
   end
 
   teardown { @restore_badge_setting&.call }
@@ -203,6 +203,22 @@ class Mcp::SettingsBadgeTest < ActionDispatch::IntegrationTest
 
       assert_select "#{SELECT} option[selected]", 1
       assert_select "#{SELECT} option[selected][value='#{free.neat_id}']", "Free (Alpha) (members can give this to themselves)"
+    end
+  end
+
+  test "with managers-only on, badges members could otherwise take are still left out" do
+    free = create_world_badge("Free", team: @alpha)
+    free.update_columns(permission: Badge.permissions.fetch(:added_by_manager_or_self))
+    other = create_world_badge("Open")
+    other.update_columns(permission: Badge.permissions.fetch(:has_account))
+
+    with_settings(badges_managers_only: "true", mcp_allowed_badge: free.neat_id) do
+      sign_in user(:admin)
+      get settings_path
+
+      # The stored one stays, without a note that wouldn't be true now.
+      assert_select "#{SELECT} option[selected][value='#{free.neat_id}']", "Free (Alpha)"
+      assert_select "#{SELECT} option[value='#{other.neat_id}']", 0
     end
   end
 

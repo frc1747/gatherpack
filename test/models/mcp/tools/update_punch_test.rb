@@ -88,6 +88,30 @@ class Mcp::Tools::UpdatePunchTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a member changes nothing on their own punch without a period, whether or not hand punches are limited to managers" do
+    [ "true", "false" ].each do |limited|
+      with_settings(time_clock_hand_punches_managers_only: limited) do
+        assert_unchanged(@own) { assert_equal "Not allowed", update(:beta_member, @own, ends_at: "2026-03-10T20:00:00").error, "limited: #{limited}" }
+      end
+    end
+  end
+
+  test "managers and admins change punches without a period, whether or not hand punches are limited to managers" do
+    managers_own = TimeClockPunch.create!(person: person(:alpha_manager), start_time: Time.utc(2026, 3, 10, 9))
+    wards = TimeClockPunch.create!(person: person(:ward), start_time: Time.utc(2026, 3, 10, 9))
+
+    [ "true", "false" ].each do |limited|
+      with_settings(time_clock_hand_punches_managers_only: limited) do
+        [ [ :alpha_manager, managers_own ], [ :alpha_manager, wards ], [ :admin, @own ] ].each do |viewer, punch|
+          note = "#{viewer}, limited: #{limited}"
+
+          assert_nil update(viewer, punch, note: note).error, note
+          assert_equal note, punch.reload.note
+        end
+      end
+    end
+  end
+
   test "managers and admins close open punches they can edit" do
     open = create_world_punch(person(:ward), @manager_period, 30, nil)
     assert_nil update(:alpha_manager, open, ends_at: "2026-03-11T12:00:00").error
@@ -141,7 +165,10 @@ class Mcp::Tools::UpdatePunchTest < ActionDispatch::IntegrationTest
   end
 
   test "a period's permission and rules come back, and nothing changes" do
-    assert_unchanged(@punch) { assert_match(/\ANot allowed: Time clock period does not meet/, update(:alpha_manager, @punch, period_id: @alpha_period.neat_id).error) }
+    assert_unchanged(@punch) { assert_equal "Not allowed", update(:alpha_manager, @punch, period_id: @alpha_period.neat_id).error }
+    assert_nil update(:alpha_manager, @punch, period_id: @other_period.neat_id).error
+    assert_equal @other_period, @punch.reload.time_clock_period
+    assert_nil update(:alpha_manager, @punch, period_id: @manager_period.neat_id).error
     assert_unchanged(@punch) { assert_equal "Not found", update(:alpha_manager, @punch, period_id: @beta_period.neat_id).error }
     assert_unchanged(@punch) { assert_match(/not a member of the team/, update(:admin, @punch, period_id: @beta_period.neat_id).error) }
     assert_unchanged(@punch) { assert_match(/cannot end before start time/, update(:admin, @punch, ends_at: "2026-03-09T00:00:00").error) }
