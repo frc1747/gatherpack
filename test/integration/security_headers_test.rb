@@ -36,12 +36,44 @@ class SecurityHeadersTest < ActionDispatch::IntegrationTest
     assert_security_policies
   end
 
-  test "each response gets a fresh nonce" do
+  # Turbo keeps the document it loaded first, and the browser holds that
+  # document to its own response's nonce, so later pages in the session use it.
+  test "a session keeps its nonce, and a new session gets a new one" do
     get new_user_session_path
     first = script_nonce
+    assert_match(/\A[A-Za-z0-9+\/]{22}==\z/, first)
+
+    get new_user_session_path
+    assert_equal first, script_nonce
+
+    reset!
+    get new_user_session_path
+    assert_not_equal first, script_nonce
+  end
+
+  test "signing in gives the session a new nonce" do
+    get new_user_session_path
+    signed_out = script_nonce
+
+    sign_in users(:one)
+    get person_path(people(:one))
+    signed_in = script_nonce
+
+    assert_not_equal signed_out, signed_in
+    get person_path(people(:one))
+    assert_equal signed_in, script_nonce
+  end
+
+  test "signing out gives the session a new nonce" do
+    sign_in users(:one)
+    get person_path(people(:one))
+    signed_in = script_nonce
+
+    delete destroy_user_session_path
     get new_user_session_path
 
-    assert_not_equal first, script_nonce
+    assert script_nonce.present?
+    assert_not_equal signed_in, script_nonce
   end
 
   private

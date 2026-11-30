@@ -185,6 +185,14 @@ class Mcp::Tools::GetPageTest < ActionDispatch::IntegrationTest
     assert_not_includes page_for(:alpha_member, @pages[:public]).value["content"], "Sign out"
   end
 
+  test "with no session, a page's scripts still get a nonce" do
+    page = erb_page("<%= content_security_policy_nonce.present? %><script>a()</script>")
+
+    with_settings(pages_escape_output: "true") do
+      assert_equal "true", page_for(:alpha_member, page).value["content"]
+    end
+  end
+
   test "a page's own refusal is a refusal" do
     page = erb_page("<% raise Pundit::NotAuthorizedError %>")
 

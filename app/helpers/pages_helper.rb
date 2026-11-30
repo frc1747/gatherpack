@@ -15,15 +15,14 @@ module PagesHelper
   def format_page_content(page)
     if page.dynamic
       begin
-        html = if Settings[:pages_escape_output]
+        if Settings[:pages_escape_output]
           # The ERB that Rails views use, so <%= %> escapes anything that isn't
           # html_safe. escape: false is what ActionView passes for HTML.
           erb = ActionView::Template::Handlers::ERB::Erubi.new(page.content, escape: false, trim: true)
-          with_output_buffer { eval(erb.src, binding, "(erb)") }.to_s
+          add_script_nonce(with_output_buffer { eval(erb.src, binding, "(erb)") }.to_s)
         else
           ERB.new(page.content).result(binding).html_safe
         end
-        add_script_nonce(html)
       rescue SyntaxError => e
         "<pre>Syntax error in page content: \n#{e.message}\n</pre>".html_safe
       end
@@ -47,8 +46,9 @@ module PagesHelper
   private
 
   # Adds the request's content security policy nonce to each <script> tag that has
-  # none, so a dynamic page's scripts run when the policy is enforced. They're as
-  # trusted as the page's ERB.
+  # none, so a dynamic page's scripts run when the policy is enforced. Only for
+  # escaped output, where a script tag is one the page's author wrote or printed
+  # as html_safe, so it's as trusted as the page's ERB.
   def add_script_nonce(html)
     nonce = try(:content_security_policy_nonce)
     return html unless nonce

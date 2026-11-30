@@ -120,6 +120,26 @@ class PagesHelperTest < ActionView::TestCase
     assert_same buffer, output_buffer
   end
 
+  # With it off, <%= %> prints data as HTML, so a script tag in the output may
+  # have come from a record rather than the page's author.
+  test "with the setting off, scripts are left as written" do
+    [
+      [ "<script>a()</script>", "<script>a()</script>" ],
+      [ %(<SCRIPT type="module">a()</SCRIPT>), %(<SCRIPT type="module">a()</SCRIPT>) ],
+      [ %(<script src="/a.js"></script>), %(<script src="/a.js"></script>) ],
+      [ "<script>a()</script>", %(<%= "<script>a()</script>" %>) ]
+    ].each do |expected, content|
+      html = render_page(content, escape: false, nonce: "abc123")
+
+      assert_equal expected, html
+      assert html.html_safe?
+    end
+  end
+
+  test "with the setting on, a script tag printed as text is escaped, not given the nonce" do
+    assert_equal "&lt;script&gt;a()&lt;/script&gt;", render_page(%(<%= "<script>a()</script>" %>), nonce: "abc123")
+  end
+
   test "a bare script tag gets the request's nonce" do
     assert_script_nonce %(<script nonce="abc123">a()</script>), "<script>a()</script>"
   end
@@ -143,12 +163,10 @@ class PagesHelperTest < ActionView::TestCase
       %(<script data-if="a > b" nonce=mine>a()</script>),
       %(<%= javascript_tag "a()", nonce: "mine" %>)
     ].each do |content|
-      [ true, false ].each do |escape|
-        html = render_page(content, escape: escape, nonce: "abc123")
+      html = render_page(content, nonce: "abc123")
 
-        assert_includes html, "mine"
-        assert_not_includes html, "abc123"
-      end
+      assert_includes html, "mine"
+      assert_not_includes html, "abc123"
     end
   end
 
@@ -197,12 +215,10 @@ class PagesHelperTest < ActionView::TestCase
   private
 
   def assert_script_nonce(expected, content)
-    [ true, false ].each do |escape|
-      html = render_page(content, escape: escape, nonce: "abc123")
+    html = render_page(content, nonce: "abc123")
 
-      assert_equal expected, html
-      assert html.html_safe?
-    end
+    assert_equal expected, html
+    assert html.html_safe?
   end
 
   def render_page(content, escape: true, nonce: nil)

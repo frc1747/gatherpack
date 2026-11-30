@@ -19,3 +19,22 @@ class ContentSecurityPolicyEnforce
 end
 
 Rails.application.config.middleware.insert_after ActionDispatch::ContentSecurityPolicy::Middleware, ContentSecurityPolicyEnforce
+
+# One nonce for the whole session, not one per response. Turbo keeps the
+# document it loaded first and the browser holds it to that response's nonce,
+# so a page reached by a Turbo visit must use the same one for its inline
+# scripts to run. Signing in or out starts over with a new one. A request with
+# no session to keep it in (get_page's render) gets one of its own.
+Rails.application.config.content_security_policy_nonce_generator = lambda do |request|
+  session = request.session
+  next SecureRandom.base64(16) if session.respond_to?(:enabled?) && !session.enabled?
+
+  session[:csp_nonce] = SecureRandom.base64(16) if session[:csp_nonce].blank?
+  session[:csp_nonce]
+end
+
+# Devise keeps the session's contents when it signs someone in; signing out
+# clears them.
+Warden::Manager.after_set_user except: :fetch do |_user, warden, _options|
+  warden.request.session.delete(:csp_nonce)
+end
