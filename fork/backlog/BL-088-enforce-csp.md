@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (follows `feature/security-series`) |
 | Priority | medium |
-| Status | shipped hbr.57 (setting `csp_enforce`, off; turn on after the Ditto console check) |
+| Status | shipped hbr.58 (setting `csp_enforce`, off; turn on after the Ditto console check) |
 | Added | 2026-11-25 |
 | Upstream base checked | `3d5ce8f96` |
 | Planned branch | on `feature/security-series` |

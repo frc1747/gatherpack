@@ -4,7 +4,7 @@
 |---|---|
 | Kind | upstream bug |
 | Priority | medium |
-| Status | shipped hbr.57 (`feature/security-series`); fix tracked in `FORK.md` |
+| Status | shipped hbr.58 (`feature/security-series`); fix tracked in `FORK.md` |
 | Added | 2026-11-28 |
 | Upstream base checked | `3d5ce8f96` |
 | Planned branch | `feature/shortcuts-ransack` (from `upstream/main`) |

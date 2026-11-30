@@ -4,7 +4,7 @@
 |---|---|
 | Kind | upstream bug (hardening) |
 | Priority | low (nosniff covered for HBR) |
-| Status | shipped hbr.57 (`feature/security-series`, task 524; Cross-Origin-Opener-Policy left out, see Result) |
+| Status | shipped hbr.58 (`feature/security-series`, task 524; Cross-Origin-Opener-Policy left out, see Result) |
 | Added | 2026-11-25 (widened 2026-11-26) |
 | Upstream base checked | `3d5ce8f96` |
 | Planned branch | `feature/security-series` |

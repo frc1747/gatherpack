@@ -4,7 +4,7 @@
 |---|---|
 | Kind | upstream gap + fork (MCP) |
 | Priority | medium |
-| Status | shipped hbr.57 (`feature/security-series`, `feature/mcp`); fix tracked in `FORK.md` |
+| Status | shipped hbr.58 (`feature/security-series`, `feature/mcp`); fix tracked in `FORK.md` |
 | Added | 2026-11-28 |
 | Code checked | `4d53cddfc` (hbr.56) |
 | Planned branch | `feature/security-series` |

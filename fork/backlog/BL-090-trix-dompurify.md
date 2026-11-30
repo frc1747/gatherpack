@@ -4,7 +4,7 @@
 |---|---|
 | Kind | upstream dependency |
 | Priority | medium |
-| Status | shipped hbr.57 (`feature/security-series`, task 523: Trix 2.1.19 rebuilt with DOMPurify 3.5.0, vendored) |
+| Status | shipped hbr.58 (`feature/security-series`, task 523: Trix 2.1.19 rebuilt with DOMPurify 3.5.0, vendored) |
 | Added | 2026-11-25 |
 | Upstream base checked | `3d5ce8f96` |
 | Planned branch | `feature/security-series` (vendored build until `action_text-trix` bundles DOMPurify 3.4.17+) |

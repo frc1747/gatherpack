@@ -4,7 +4,7 @@
 |---|---|
 | Kind | upstream bug |
 | Priority | low |
-| Status | shipped hbr.57 (`feature/security-series`); fix tracked in `FORK.md` |
+| Status | shipped hbr.58 (`feature/security-series`); fix tracked in `FORK.md` |
 | Added | 2026-11-28 |
 | Code checked | `4d53cddfc` (hbr.56); same in upstream `3d5ce8f96` |
 | Planned branch | `feature/application-decisions` (from `upstream/main`) |

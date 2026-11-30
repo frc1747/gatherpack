@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork bug (security, `feature/inventory`) |
 | Priority | medium |
-| Status | shipped hbr.57 (`feature/inventory`); fix tracked in `FORK.md` |
+| Status | shipped hbr.58 (`feature/inventory`); fix tracked in `FORK.md` |
 | Added | 2026-11-28 |
 | Code checked | `4d53cddfc` (hbr.56) |
 | Planned branch | fix on `feature/inventory` |

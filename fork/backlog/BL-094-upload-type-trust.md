@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork bug (security, `feature/security-series`) + upstream gap |
 | Priority | medium |
-| Status | shipped hbr.57 (`feature/security-series`, `feature/attachment-limits`); fix tracked in `FORK.md` |
+| Status | shipped hbr.58 (`feature/security-series`, `feature/attachment-limits`); fix tracked in `FORK.md` |
 | Added | 2026-11-28 |
 | Code checked | `4d53cddfc` (hbr.56) |
 | Planned branch | `feature/security-series` (direct uploads); attachment validations on each owning feature |

@@ -4,7 +4,7 @@
 |---|---|
 | Kind | upstream bug (three cases) + fork bug (`feature/forms`, two cases) |
 | Priority | low |
-| Status | shipped hbr.57 (`feature/security-series`, `feature/forms`, `feature/orders`) |
+| Status | shipped hbr.58 (`feature/security-series`, `feature/forms`, `feature/orders`) |
 | Added | 2026-11-25 (calendar case 2026-11-26; campaign cases 2026-11-28) |
 | Upstream base checked | `3d5ce8f96` |
 | Planned branch | `feature/security-series` (upstream cases, tasks 525-526), `feature/forms` (concurrent saves and submits, task 527), `feature/orders` (funding source kind, task 528) |
