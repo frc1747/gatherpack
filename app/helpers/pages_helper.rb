@@ -1,8 +1,21 @@
 module PagesHelper
+  # An attribute in an HTML start tag. Possessive, so a ">" or "<script" inside a
+  # quoted value stays part of the value.
+  HTML_ATTRIBUTE = /[^\s\/>][^\s\/>=]*+(?:\s*+=\s*+(?:"[^"]*"|'[^']*'|[^\s>]++))?/
+  HTML_ATTRIBUTES = /(?<attributes>(?:[\s\/]++|#{HTML_ATTRIBUTE})*+)/
+  # A comment or a start tag. An element whose content a browser reads as text is
+  # matched with its content, so a "<script" written inside isn't taken for a tag.
+  HTML_COMMENT_OR_TAG = %r{
+    <!--(?:-?>|.*?(?:--!?>|\z)) |
+    <(?<text_element>script|style|textarea|title|iframe|xmp|noembed|noframes|noscript)(?=[\s/>])
+      #{HTML_ATTRIBUTES}> .*?(?=</\k<text_element>[\s/>]|\z) |
+    <[a-z][^\s/>]*+ #{HTML_ATTRIBUTES}>
+  }mix
+
   def format_page_content(page)
     if page.dynamic
       begin
-        if Settings[:pages_escape_output]
+        html = if Settings[:pages_escape_output]
           # The ERB that Rails views use, so <%= %> escapes anything that isn't
           # html_safe. escape: false is what ActionView passes for HTML.
           erb = ActionView::Template::Handlers::ERB::Erubi.new(page.content, escape: false, trim: true)
@@ -10,6 +23,7 @@ module PagesHelper
         else
           ERB.new(page.content).result(binding).html_safe
         end
+        add_script_nonce(html)
       rescue SyntaxError => e
         "<pre>Syntax error in page content: \n#{e.message}\n</pre>".html_safe
       end
@@ -28,5 +42,23 @@ module PagesHelper
       permissions << "admin"
     end
     permissions
+  end
+
+  private
+
+  # Adds the request's content security policy nonce to each <script> tag that has
+  # none, so a dynamic page's scripts run when the policy is enforced. They're as
+  # trusted as the page's ERB.
+  def add_script_nonce(html)
+    nonce = try(:content_security_policy_nonce)
+    return html unless nonce
+
+    String.new(html).gsub(HTML_COMMENT_OR_TAG) do |token|
+      tag = Regexp.last_match
+      next token unless tag[:text_element]&.casecmp?("script")
+      next token if tag[:attributes].scan(HTML_ATTRIBUTE).any? { |attribute| attribute.match?(/\Anonce\s*(=|\z)/i) }
+
+      token.dup.insert("<script".length, %( nonce="#{nonce}"))
+    end.html_safe
   end
 end

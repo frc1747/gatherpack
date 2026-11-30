@@ -120,9 +120,93 @@ class PagesHelperTest < ActionView::TestCase
     assert_same buffer, output_buffer
   end
 
+  test "a bare script tag gets the request's nonce" do
+    assert_script_nonce %(<script nonce="abc123">a()</script>), "<script>a()</script>"
+  end
+
+  test "a script tag keeps its case and attributes" do
+    assert_script_nonce %(<SCRIPT nonce="abc123" type="module">a()</SCRIPT>), %(<SCRIPT type="module">a()</SCRIPT>)
+    assert_script_nonce %(<script nonce="abc123" src="/a.js?nonce=1" data-nonce="x" defer></script>), %(<script src="/a.js?nonce=1" data-nonce="x" defer></script>)
+    assert_script_nonce %(<script nonce="abc123"\n  data-if="a > b">a()</script>), %(<script\n  data-if="a > b">a()</script>)
+  end
+
+  test "each script tag gets the nonce, including one printed by the page's code" do
+    content = %(<script>a()</script><%= raw "<script>b()</script>" %>)
+
+    assert_script_nonce %(<script nonce="abc123">a()</script><script nonce="abc123">b()</script>), content
+  end
+
+  test "a script tag that has a nonce is left alone" do
+    [
+      %(<script nonce="mine">a()</script>),
+      %(<script type="module" NONCE = 'mine'>a()</script>),
+      %(<script data-if="a > b" nonce=mine>a()</script>),
+      %(<%= javascript_tag "a()", nonce: "mine" %>)
+    ].each do |content|
+      [ true, false ].each do |escape|
+        html = render_page(content, escape: escape, nonce: "abc123")
+
+        assert_includes html, "mine"
+        assert_not_includes html, "abc123"
+      end
+    end
+  end
+
+  test "text that only mentions script is left alone" do
+    assert_script_nonce "<p>The script: script> &lt;script&gt;</p><script-card></script-card><scripts></scripts>",
+      "<p>The script: script> &lt;script&gt;</p><script-card></script-card><scripts></scripts>"
+  end
+
+  test "a script tag written inside a script, comment, attribute or text box is left alone" do
+    [
+      [ %(<script nonce="abc123">w.write("<script>b()<\\/script><script src=x>")</script>), %(<script>w.write("<script>b()<\\/script><script src=x>")</script>) ],
+      [ %(<!-- <script> --><script nonce="abc123">a()</script>), %(<!-- <script> --><script>a()</script>) ],
+      [ %(<textarea><script>a()</script></textarea>), %(<textarea><script>a()</script></textarea>) ],
+      [ %(<div data-html="<script>"></div><script nonce="abc123">a()</script>), %(<div data-html="<script>"></div><script>a()</script>) ]
+    ].each do |expected, content|
+      assert_script_nonce expected, content
+    end
+  end
+
+  test "with no nonce, scripts are left as written" do
+    [ true, false ].each do |escape|
+      assert_equal "<script>a()</script>", render_page("<script>a()</script>", escape: escape)
+    end
+  end
+
+  test "a syntax error message doesn't get a nonce" do
+    [ true, false ].each do |escape|
+      assert_not_includes render_page("<script><% if %>", escape: escape, nonce: "abc123"), "abc123"
+    end
+  end
+
+  test "a Markdown page is left alone" do
+    page = Page.new(title: "Roster", content: "`<script>a()</script>` and <script>b()</script>", dynamic: false)
+    without_nonce = format_page_content(page)
+    @nonce = "abc123"
+
+    assert_equal without_nonce, format_page_content(page)
+    assert_not_includes format_page_content(page), "nonce"
+  end
+
+  # The view helper a controller provides, which reads the request's nonce.
+  def content_security_policy_nonce
+    @nonce
+  end
+
   private
 
-  def render_page(content, escape: true)
+  def assert_script_nonce(expected, content)
+    [ true, false ].each do |escape|
+      html = render_page(content, escape: escape, nonce: "abc123")
+
+      assert_equal expected, html
+      assert html.html_safe?
+    end
+  end
+
+  def render_page(content, escape: true, nonce: nil)
+    @nonce = nonce
     page = Page.new(title: "Roster", content: content, dynamic: true)
     with_settings(pages_escape_output: escape.to_s) { format_page_content(page) }
   end
