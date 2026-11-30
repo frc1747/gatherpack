@@ -29,6 +29,16 @@ class ApplicationRecordNeatIdTest < ActiveSupport::TestCase
     assert token.valid?, token.errors.full_messages.to_sentence
   end
 
+  test "reloading a record forgets an id that matched nothing" do
+    token = Token.create!(value: "424240", tokenable: @person)
+    token.tokenable_nid = "bogus_x"
+    assert_not token.valid?
+
+    token.reload
+
+    assert token.valid?, token.errors.full_messages.to_sentence
+  end
+
   test "a list of ids with one from no known model is not found" do
     @person.teams_nids = [ @team.neat_id.to_s, "bogus_x" ]
 

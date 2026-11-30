@@ -2,9 +2,12 @@
 # rather than a server error:
 #
 # - a tampered signed id (an Active Storage blob, say) goes back with a message;
-# - NUL bytes are dropped from every param, as Postgres text can't hold them;
+# - NUL bytes are dropped from every param, as Postgres text can't hold them
+#   (NullByteParams does the same for the request's own parameter hashes);
 # - list searches (params[:q]) lose the parts Ransack can't build from, and a
-#   search it still can't read goes back to the list without it.
+#   search it still can't read goes back to the list without it;
+# - a controller can name params that must be text (`text_params :q`), and a
+#   hash or list sent in one is dropped.
 module UnreadableInput
   extend ActiveSupport::Concern
 
@@ -14,9 +17,8 @@ module UnreadableInput
   GROUPING_KEYS = %w[g groupings c conditions].freeze
   SORT_KEYS = %w[s sorts].freeze
   ID_PREDICATE = /(?:\A|_)id_(?:not_)?(?:eq|in)\z/
+  # Every id column a list can filter on is a uuid.
   UUID = /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/
-  INTEGER = /\A-?\d+\z/
-  BIGINT = (-(2**63)...(2**63))
 
   # Stands in for an id filter's value that is no id, so the filter still
   # matches nothing rather than being dropped and matching everything.
@@ -28,6 +30,14 @@ module UnreadableInput
 
     rescue_from ActiveSupport::MessageVerifier::InvalidSignature, with: :unreadable_request
     rescue_from Ransack::InvalidSearchError, with: :unreadable_search
+  end
+
+  class_methods do
+    def text_params(*names)
+      before_action do
+        names.each { |name| params.delete(name) if params.key?(name) && !params[name].is_a?(String) }
+      end
+    end
   end
 
   private
@@ -71,15 +81,15 @@ module UnreadableInput
     value.is_a?(String) || (value.is_a?(Array) && value.all?(String))
   end
 
-  # An id filter's values must be uuids or integers Postgres can hold.
-  # Exclusions that can't be read are dropped (they exclude nothing); matches
-  # that can't be read match nothing.
+  # An id filter's values must be uuids. Exclusions that can't be read are
+  # dropped (they exclude nothing); matches that can't be read match nothing.
   def readable_id_filter(search, key)
     values = Array.wrap(search[key])
     return if values.all? { |value| readable_id?(value) }
 
     if key.include?("_not_")
-      search.delete(key)
+      readable = values.select { |value| readable_id?(value) }
+      key.end_with?("_in") && readable.any? ? search[key] = readable : search.delete(key)
     elsif key.end_with?("_in")
       search[key] = values.map { |value| readable_id?(value) ? value : NO_ID }
     else
@@ -88,34 +98,35 @@ module UnreadableInput
   end
 
   def readable_id?(value)
-    return false unless value.is_a?(String)
-
-    value.blank? || value.match?(UUID) || (value.match?(INTEGER) && BIGINT.cover?(value.to_i))
+    value.is_a?(String) && (value.blank? || value.match?(UUID))
   end
 
   def unreadable_request
-    respond_to do |format|
-      format.html do
-        status = request.get? || request.head? ? :found : :see_other
-        redirect_to safe_back_location, alert: "That request couldn't be read.", status: status
-      end
-      format.any { head :unprocessable_entity }
+    if redirectable_request?
+      status = request.get? || request.head? ? :found : :see_other
+      redirect_to safe_back_location, alert: "That request couldn't be read.", status: status
+    else
+      head :unprocessable_entity
     end
   end
 
   # A GET goes to the same list without the search, a different URL, so it
   # can't come back here.
   def unreadable_search
-    respond_to do |format|
-      format.html do
-        if request.get? || request.head?
-          query = request.query_parameters.except(*SEARCH_PARAMS)
-          redirect_to [ request.path, query.to_query.presence ].compact.join("?"), alert: "That search couldn't be read."
-        else
-          redirect_to safe_back_location, alert: "That search couldn't be read.", status: :see_other
-        end
-      end
-      format.any { head :unprocessable_entity }
+    if !redirectable_request?
+      head :unprocessable_entity
+    elsif request.get? || request.head?
+      query = request.query_parameters.except(*SEARCH_PARAMS)
+      redirect_to [ request.path, query.to_query.presence ].compact.join("?"), alert: "That search couldn't be read."
+    else
+      redirect_to safe_back_location, alert: "That search couldn't be read.", status: :see_other
     end
+  end
+
+  # A page or a Turbo form submission, which follows a redirect. Anything
+  # else (JSON, a client preferring it, a script) gets a bare 422.
+  def redirectable_request?
+    format = request.format
+    (format.html? || format.turbo_stream?) && !(request.xhr? && request.accepts.first&.json?)
   end
 end

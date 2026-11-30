@@ -37,6 +37,16 @@ class ApplicationRecord < ActiveRecord::Base
     method_name.to_s.end_with?("_nid=") || method_name.to_s.end_with?("_nids=") || super
   end
 
+  # The _nid and _nids attributes last given an id that matched no record.
+  def unfound_neat_id_attributes
+    unfound_neat_ids.keys
+  end
+
+  def reload(*)
+    @unfound_neat_ids = nil
+    super
+  end
+
   private
 
   # An id that matches no record (or no model at all) leaves the association

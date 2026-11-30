@@ -40,6 +40,29 @@ class UnreadableInputTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "doesn&#39;t match any record"
   end
 
+  test "a manager giving a card to an id that matches no one sees the form again" do
+    manager_user = User.create!(email: "manager@example.com", password: "Password1!")
+    manager = Person.create!(user: manager_user, first_name: "Mary", last_name: "Manager")
+    Membership.create!(person: manager, team: @robotics, manager: true)
+    sign_in manager_user
+
+    [ "per_doesnotexist", "bogus_x" ].each do |nid|
+      assert_no_difference -> { Token.count } do
+        post tokens_path, params: { token: { value: "454545", tokenable_nid: nid } }
+      end
+      assert_response :unprocessable_entity
+    end
+  end
+
+  test "a card for an id that matches no one is reported before a duplicate value" do
+    Token.create!(value: "464646", tokenable: @member)
+    sign_in @admin_user
+
+    post tokens_path, params: { token: { value: "464646", tokenable_nid: "bogus_x" } }
+
+    assert_response :unprocessable_entity
+  end
+
   # --- signatures ---------------------------------------------------------
 
   test "a tampered avatar id is refused and leaves the person as they were" do
@@ -63,7 +86,37 @@ class UnreadableInputTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "a tampered avatar id is a 422 for a client that prefers JSON" do
+    sign_in @admin_user
+
+    patch person_path(@member), params: { person: { avatar: "garbage--signed-id" } },
+      headers: { "Accept" => "application/json, text/html" }
+
+    assert_response :unprocessable_entity
+    assert_not @member.reload.avatar.attached?
+  end
+
+  test "a tampered avatar id sent by a Turbo form goes back with the message" do
+    sign_in @admin_user
+
+    patch person_path(@member), params: { person: { avatar: "garbage--signed-id" } },
+      headers: { "Accept" => "text/vnd.turbo-stream.html, text/html, application/xhtml+xml", "Referer" => edit_person_url(@member) }
+
+    assert_redirected_to edit_person_url(@member)
+    assert_equal "That request couldn't be read.", flash[:alert]
+  end
+
   # --- NUL bytes ----------------------------------------------------------
+
+  test "a NUL byte in the sign-in email gets the normal refusal" do
+    post user_session_path, params: { user: { email: "nobody@example.com", password: "wrong" } }
+    refusal = response.status
+
+    post user_session_path, params: { user: { email: "a\u0000b@example.com", password: "wrong" } }
+
+    assert_equal refusal, response.status
+    assert_includes response.body, "Invalid"
+  end
 
   test "a search with a NUL byte still lists people" do
     sign_in @admin_user
@@ -95,12 +148,44 @@ class UnreadableInputTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "Build night"
   end
 
-  test "an id filter past the integer range is ignored" do
+  test "an id filter past the integer range lists nothing" do
     sign_in @admin_user
 
     get "/people?q[id_eq]=99999999999999999999"
 
     assert_response :success
+    assert_not_includes response.body, "Student"
+  end
+
+  test "an id filter that is a number, not a uuid, excludes nothing" do
+    sign_in @admin_user
+
+    get "/people?q[id_not_eq]=123"
+
+    assert_response :success
+    assert_includes response.body, "Student"
+  end
+
+  test "an id list keeps its readable ids and matches nothing for the rest" do
+    build_night, play_rehearsal = team_events
+    sign_in @admin_user
+
+    get "/events", params: { q: { team_id_in: [ build_night.team_id, "bogus" ] } }
+
+    assert_response :success
+    assert_includes response.body, build_night.name
+    assert_not_includes response.body, play_rehearsal.name
+  end
+
+  test "an id exclusion list keeps its readable ids and drops the rest" do
+    build_night, play_rehearsal = team_events
+    sign_in @admin_user
+
+    get "/events", params: { q: { team_id_not_in: [ build_night.team_id, "bogus" ] } }
+
+    assert_response :success
+    assert_not_includes response.body, build_night.name
+    assert_includes response.body, play_rehearsal.name
   end
 
   test "an id filter that excludes no id is dropped" do
@@ -121,6 +206,23 @@ class UnreadableInputTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "malformed groupings and sorts on a team's people list are dropped" do
+    sign_in @admin_user
+
+    get team_memberships_path(@robotics), params: { people_q: { g: "x", s: { a: "b" } } }
+
+    assert_response :success
+    assert_includes response.body, "Student"
+  end
+
+  test "a search box query that is no text is dropped" do
+    sign_in @admin_user
+
+    get "/search?q[a]=b"
+
+    assert_response :success
+  end
+
   test "a search Ransack still can't read goes back to the list without it" do
     sign_in @admin_user
 
@@ -128,6 +230,22 @@ class UnreadableInputTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to "/shortcuts?page=2"
     assert_equal "That search couldn't be read.", flash[:alert]
+  end
+
+  test "a search Ransack can't read in a JSON request is a 422" do
+    sign_in @admin_user
+
+    post "/calendar/calendar.json", params: calendar_feed_params
+
+    assert_response :unprocessable_entity
+  end
+
+  test "a search Ransack can't read is a 422 for a client that prefers JSON" do
+    sign_in @admin_user
+
+    get "/calendar/calendar", params: calendar_feed_params, headers: { "Accept" => "application/json, text/html" }
+
+    assert_response :unprocessable_entity
   end
 
   test "a normal search and sort still work" do
@@ -149,6 +267,17 @@ class UnreadableInputTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def team_events
+    drama = Team.create!(name: "Drama", team_type: team_types(:one))
+    [ [ "Build night", @robotics ], [ "Play rehearsal", drama ] ].map do |name, team|
+      Event.create!(name: name, start_time: 1.day.from_now, end_time: 1.day.from_now + 2.hours, event_type: event_types(:one), team: team)
+    end
+  end
+
+  def calendar_feed_params
+    { events: "1", start_time: 1.week.ago.iso8601, end_time: 1.week.from_now.iso8601, q: { g: { "0" => { g: "x" } } } }
+  end
 
   def note_params(noteable_nid:)
     { name: "Practice cancelled", start_time: 2.days.from_now, end_time: 2.days.from_now + 1.hour, noteable_nid: noteable_nid }
