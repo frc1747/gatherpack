@@ -33,6 +33,13 @@ class StaticHeadersTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the header names added for production's static files are lowercase" do
+    names = production_static_headers.keys
+
+    assert_not_empty names
+    names.each { |name| assert_equal name.downcase, name }
+  end
+
   test "the running app's public files send the permissions policy and keep their cache header" do
     get "/robots.txt"
 
@@ -56,7 +63,7 @@ class StaticHeadersTest < ActionDispatch::IntegrationTest
       static = ActionDispatch::Static.new(->(_env) { [ 404, {}, [] ] }, root, headers: production_static_headers)
       status, headers, body = static.call(Rack::MockRequest.env_for(path))
       body.close if body.respond_to?(:close)
-      [ status, headers ]
+      [ status, Rack::Headers[headers] ]
     end
   end
 

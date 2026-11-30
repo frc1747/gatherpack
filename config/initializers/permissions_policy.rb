@@ -21,7 +21,7 @@ Rails.application.config.action_dispatch.default_headers["Permissions-Policy"] =
 
 # Files in public/ don't get the default headers.
 Rails.application.config.public_file_server.headers =
-  Rails.application.config.public_file_server.headers.to_h.merge("Permissions-Policy" => permissions_policy)
+  Rails.application.config.public_file_server.headers.to_h.merge("permissions-policy" => permissions_policy)
 
 # No Cross-Origin-Opener-Policy: apps that connect over OAuth (MCP clients) open
 # the sign-in and consent pages in a popup, and "same-origin" would cut the popup

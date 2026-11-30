@@ -28,9 +28,9 @@ Rails.application.configure do
 
   # Files in public/ skip the headers Rails adds to pages.
   config.public_file_server.headers = {
-    "X-Content-Type-Options" => "nosniff",
-    "X-Frame-Options" => "SAMEORIGIN",
-    "Cross-Origin-Resource-Policy" => "same-origin"
+    "x-content-type-options" => "nosniff",
+    "x-frame-options" => "SAMEORIGIN",
+    "cross-origin-resource-policy" => "same-origin"
   }
 
   # Enable serving of images, stylesheets, and JavaScripts from an asset server.
