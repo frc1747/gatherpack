@@ -123,7 +123,11 @@ class FormResponsesController < InternalController
       loaded = Loaded.from(@response)
       unchanged = -> { loaded.open_unchanged?(@response.open_submission) && !@response.open_submission.signature_for(question) }
       while_authorized(:sign?, unchanged) do
-        submission.sign!(question, signer: current_person, typed_name: params[:typed_name], access: access,
+        # As the form is now: who signs it may have changed since it loaded.
+        current = @response.form.signature_questions.detect { |candidate| candidate.id == question.id }
+        next "There's nothing to sign." unless current
+
+        submission.sign!(current, signer: current_person, typed_name: params[:typed_name], access: access,
           ip_address: request.remote_ip, user_agent: request.user_agent)
       end
     end

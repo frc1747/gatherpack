@@ -380,6 +380,33 @@ class FormResponsesConcurrencyTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a signature that loaded before its question's signer changed isn't given" do
+    with_settings(feature_badges: "true") do
+      respond_grant_for(people(:two))
+      signature = @form.form_questions.create!(kind: :signature, label: "Leader check", signer: "leader")
+      @form.form_questions.create!(kind: :signature, label: "Coach check", signer: "leader")
+      draft = active_version
+      # A change the form hasn't published yet, so the signer change below
+      # leaves the waiting version as it is.
+      @question.update!(label: "Sandwich order")
+      draft.reload.submit!(@subject, FormAccess.new(@subject, @subject, @form))
+      assert draft.reload.pending?
+
+      session = nil
+      hooks = count_hooks(HOOK_EVENTS + PAUSE_EVENTS) do
+        session = while_loaded(->(session, after_load) { sign(session, after_load, signature, typed_name: "Bob Baker", pause: AUTHORIZED) }, user: users(:two)) do
+          FormQuestion.find(signature.id).update!(signer: "subject")
+        end
+      end
+
+      assert_equal "You can't sign this.", session.flash[:alert]
+      assert_equal({}, hooks)
+      assert draft.reload.pending?
+      assert_equal draft.form_version, @form.reload.content_version, "the waiting version wasn't moved"
+      assert_empty draft.form_signatures
+    end
+  end
+
   test "a save that loaded before a question's level stopped matching the form's doesn't write that question" do
     with_settings(feature_badges: "true") do
       respond_grant_for(people(:two))

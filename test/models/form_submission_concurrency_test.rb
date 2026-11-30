@@ -65,7 +65,39 @@ class FormSubmissionConcurrencyTest < ActiveSupport::TestCase
     assert_equal 1, FormSignature.where(form_submission_id: @draft.id).count
   end
 
+  test "a signature's role is worked out under the lock, from the access given" do
+    consent = @form.form_questions.create!(kind: :signature, label: "Consent", signer: "subject")
+    submit(FormSubmission.find(@draft.id))
+
+    assert_nil FormSubmission.find(@draft.id).sign!(consent, signer: @subject, typed_name: "Alice Anderson", access: access_with_role(locked: :leader))
+    assert_equal [ "leader" ], FormSignature.where(form_submission_id: @draft.id).map(&:signer_role)
+  end
+
+  test "a signature whose access has no role under the lock isn't given" do
+    consent = @form.form_questions.create!(kind: :signature, label: "Consent", signer: "subject")
+    submit(FormSubmission.find(@draft.id))
+
+    hooks = count_hooks do
+      assert_equal "You can't sign this.", FormSubmission.find(@draft.id).sign!(consent, signer: @subject, typed_name: "Alice Anderson", access: access_with_role(locked: nil))
+    end
+
+    assert_equal({}, hooks)
+    assert_empty FormSignature.where(form_submission_id: @draft.id)
+    assert FormSubmission.find(@draft.id).pending?
+  end
+
   private
+
+  # The subject's access, except that once the response is locked (in a
+  # transaction: these tests have no wrapping one) the signing role is
+  # `locked`, as if the access had been re-read there.
+  def access_with_role(locked:)
+    FormAccess.new(@subject, @subject, @form).tap do |access|
+      access.define_singleton_method(:signing_role) do |question|
+        FormResponse.connection.transaction_open? ? locked : super(question)
+      end
+    end
+  end
 
   def sign(submission, question)
     submission.sign!(question, signer: @subject, typed_name: "Alice Anderson", access: FormAccess.new(@subject, @subject, submission.form))
