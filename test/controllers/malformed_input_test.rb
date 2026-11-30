@@ -64,13 +64,31 @@ class MalformedInputTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "the calendar feed refuses a range longer than 400 days" do
+  test "the calendar feed answers a range longer than a year" do
+    event = Event.create!(name: "Den meeting", team: @team, event_type: event_types(:one), start_time: Time.zone.parse("2027-11-10 18:00"), end_time: Time.zone.parse("2027-11-10 19:00"))
     sign_in @admin.user
 
-    post "/calendar/calendar.json", params: { events: "1", birthdays: "1", start_time: "2026-01-01T00:00:00Z", end_time: "2027-02-06T00:00:00Z", q: { name_i_cont: "" } }, as: :json
+    post "/calendar/calendar.json", params: { events: "1", birthdays: "1", start_time: "2026-01-01T00:00:00Z", end_time: "2027-12-31T00:00:00Z", q: { name_i_cont: "" } }, as: :json
 
-    assert_response :bad_request
-    assert_equal [], response.parsed_body
+    assert_response :success
+    assert_includes response.parsed_body.map { |entry| entry["id"] }, event.id
+  end
+
+  test "the calendar feed refuses a team or person given as a list or hash" do
+    sign_in @admin.user
+    range = { start_time: "2026-01-01T00:00:00Z", end_time: "2026-12-31T00:00:00Z" }
+
+    [
+      { birthdays: "1", q: { name_i_cont: "", team_id_eq: [ @team.id ] } },
+      { birthdays: "1", q: { name_i_cont: "", team_id_eq: { id: @team.id } } },
+      { events: "1", person_id: [ @member.id ] },
+      { notes: "1", person_id: { id: @member.id } }
+    ].each do |query|
+      post "/calendar/calendar.json", params: range.merge(query), as: :json
+
+      assert_response :bad_request, "for #{query.inspect}"
+      assert_equal [], response.parsed_body
+    end
   end
 
   test "the birthday feed answers with no search or a plain-text one" do
@@ -128,13 +146,15 @@ class MalformedInputTest < ActionDispatch::IntegrationTest
   end
 
   test "adding a relationship with a type id but no start node is refused" do
+    open_type = RelationshipType.create!(parent_label: "Mentor", child_label: "Mentee", permission: "added_by_user")
     sign_in @member.user
 
     assert_no_difference -> { Relationship.count } do
-      post person_relationships_path(@member), params: { relationship: { relationship_type_id: relationship_types(:one).id, parent_id: @member.id, child_id: @teammate.id } }
+      post person_relationships_path(@member), params: { relationship: { relationship_type_id: open_type.id, parent_id: @member.id, child_id: @teammate.id } }
     end
 
     assert_response :unprocessable_entity
+    assert_match "Choose who this person is in the relationship", response.body
   end
 
   test "adding a relationship of an unknown type shows the form again" do
@@ -257,6 +277,22 @@ class MalformedInputTest < ActionDispatch::IntegrationTest
 
     assert_not punch.valid?
     assert_includes punch.errors[:start_time], "can't be blank"
+  end
+
+  test "editing a punch with a blank or unreadable start time is refused" do
+    punch = TimeClockPunch.create!(person: @member, start_time: Time.zone.parse("2026-01-06 15:00"), end_time: Time.zone.parse("2026-01-06 17:00"))
+    sign_in @admin.user
+
+    [ "", "junk" ].each do |value|
+      patch time_clock_punch_path(punch), params: { time_clock_punch: { start_time: value } }
+
+      assert_response :unprocessable_entity
+      assert_equal Time.zone.parse("2026-01-06 15:00"), punch.reload.start_time
+    end
+  end
+
+  test "a punch with no start time still names itself" do
+    assert_match "Max Member", TimeClockPunch.new(person: @member).identifier_name
   end
 
   # --- logins ---------------------------------------------------------------

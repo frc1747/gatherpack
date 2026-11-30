@@ -60,7 +60,9 @@ class TimeClockPunch < ApplicationRecord
   end
 
   def identifier_name
-    if end_time.present?
+    if start_time.nil?
+      "#{person.nil? ? 'Unknown' : person.display_name} - (No start time)"
+    elsif end_time.present?
       "#{person.nil? ? 'Unknown' : person.display_name} - #{start_time.strftime('%m/%d/%Y %I:%M%p')} to #{end_time.strftime('%m/%d/%Y %I:%M%p')}"
     else
       "#{person.nil? ? 'Unknown' : person.display_name} - #{start_time.strftime('%m/%d/%Y %I:%M%p')} (Still clocked in)"

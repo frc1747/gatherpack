@@ -1,7 +1,4 @@
 class CalendarController < InternalController
-  # The longest range the feed answers; a calendar view asks for at most a year.
-  MAX_RANGE = 400.days
-
   def index
     # The page itself lists nothing; it loads its entries from #calendar.
     skip_policy_scope
@@ -16,7 +13,9 @@ class CalendarController < InternalController
       format.json do
         start_time = calendar_time(params[:start_time])
         end_time = calendar_time(params[:end_time])
-        next render(json: [], status: :bad_request) unless start_time && end_time && end_time - start_time <= MAX_RANGE
+        query = params[:q].is_a?(ActionController::Parameters) ? params[:q] : {}
+        next render(json: [], status: :bad_request) unless start_time && end_time &&
+          single_value?(params[:person_id]) && single_value?(query[:team_id_eq])
 
         if params[:events]
           ransacked_events = policy_scope(Event).ransack(params[:q]).result(distinct: true)
@@ -31,7 +30,6 @@ class CalendarController < InternalController
           @start_time_year = start_time.year
           @end_time_year = end_time.year
 
-          query = params[:q].is_a?(ActionController::Parameters) ? params[:q] : {}
           ransacked_people = policy_scope(Person).ransack(
             { display_name_i_cont: query[:name_i_cont] },
             auth_object: current_user
@@ -69,5 +67,10 @@ class CalendarController < InternalController
     time if time&.year&.between?(1900, 2200)
   rescue ArgumentError
     nil
+  end
+
+  # The person and team filters each name one record by id.
+  def single_value?(value)
+    value.nil? || value.is_a?(String)
   end
 end
