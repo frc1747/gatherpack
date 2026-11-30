@@ -23,7 +23,7 @@ end
 commit = ENV["COMMIT"] == "1"
 roles = %w[student parent mentor student2 architect]
 pattern = ENV.fetch("SCAN_EMAIL_PATTERN", "zap.%s@example.invalid")
-pw = roles.to_h { |r| [r, ENV.fetch("SCAN_PW_#{r.upcase}")] }
+pw = roles.to_h { |r| [ r, ENV.fetch("SCAN_PW_#{r.upcase}") ] }
 admin_user = User.find_by!(email: ENV.fetch("SCAN_ADMIN_EMAIL"))
 admin_person = admin_user.person
 raise "SCAN_ADMIN_EMAIL is not an admin" unless admin_user.admin?
@@ -80,8 +80,8 @@ begin
     raise "mentor can't manage student" unless mentor.can_manage(student)
     raise "mentor manages student2" if mentor.can_manage(student2)
     raise "architect manages someone" if architect.manager?
-    raise "admin leaked" if [student, parent, mentor, student2, architect].any?(&:admin?)
-    [student, parent, mentor, student2, architect].each do |p|
+    raise "admin leaked" if [ student, parent, mentor, student2, architect ].any?(&:admin?)
+    [ student, parent, mentor, student2, architect ].each do |p|
       scan_say p.first_name, "#{p.user.email} teams=#{p.teams.pluck(:name).join('|')} manager=#{p.manager?}"
     end
     unless commit
