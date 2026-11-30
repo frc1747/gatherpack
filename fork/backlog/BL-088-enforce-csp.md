@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (follows `feature/security-series`) |
 | Priority | medium |
-| Status | shipped hbr.58 (setting `csp_enforce`, off; turn on after the Ditto console check) |
+| Status | shipped hbr.58 (setting `csp_enforce`, off). Ditto check of hbr.58: widget code (eval) and Page scripts (no nonce) would be blocked; fixes in tasks 529/530. Order for HBR: Scan Cards `.html_safe` fix, then `pages_escape_output` on, then `csp_enforce` on after a rerun of the check (and an admin-screen check) |
 | Added | 2026-11-25 |
 | Upstream base checked | `3d5ce8f96` |
 | Planned branch | on `feature/security-series` |
