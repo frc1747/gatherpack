@@ -22,25 +22,29 @@ class FormResponsesController < InternalController
   def update
     authorize @response
     @errors = {}
-    # What had been submitted when this request loaded the response.
-    @last_submitted_at = @response.form_submissions.filter_map(&:submitted_at).max
+    loaded = Loaded.from(@response)
 
     FormResponse.transaction do
       save_new_response if @response.new_record?
-      @submission = @response.start_submission!(current_person) { submitted_by_another_request? }
-      raise ActiveRecord::Rollback if (@already_submitted = submitted_by_another_request?)
+      # The lock every change to a response's submissions takes first
+      # (FormSubmission#while_unchanged). It re-reads the response.
+      @response.lock!
+      next unless (@submission = submission_to_save(loaded))
 
+      # Again, as it is now: it may be another request's response.
+      authorize @response
       @errors = @submission.assign_answers(params.dig(:form_response, :answers)&.to_unsafe_h || {}, access)
       raise ActiveRecord::Rollback if @errors.any?
 
       @submission.save!
       @response.sync_status!
+      @submit_errors = @submission.submit!(current_person, access) if params[:submit].present?
     end
-    return redirect_already_submitted if @already_submitted
+    return redirect_changed(loaded, "your answers weren't saved") unless @submission
     return render_edit_with_errors if @errors.any?
 
     if params[:submit].present?
-      @errors = @submission.submit!(current_person, access)
+      @errors = @submit_errors
       return render_edit_with_errors if @errors.any?
 
       redirect_to form_response_path(@form, @subject), notice: submitted_notice, status: :see_other
@@ -56,15 +60,20 @@ class FormResponsesController < InternalController
     @errors = @submission.submit!(current_person, access)
     if @errors.any?
       redirect_to edit_form_response_path(@form, @subject), alert: "Some required questions need an answer first.", status: :see_other
-    else
+    elsif @submission.pending? || @submission.active?
       redirect_to form_response_path(@form, @subject), notice: submitted_notice, status: :see_other
+    else
+      redirect_to form_response_path(@form, @subject), alert: changed_alert("it wasn't submitted"), status: :see_other
     end
   end
 
   # POST /forms/1/responses/:subject_id/discard
   def discard
     authorize @response
-    @response.open_submission.discard!(by: current_person)
+    unless @response.open_submission.discard!(by: current_person)
+      return redirect_to form_response_path(@form, @subject), alert: changed_alert("nothing was discarded"), status: :see_other
+    end
+
     notice = @response.active_submission ? "The unsubmitted update was discarded. The submitted answers are unchanged." : "The draft was discarded."
     redirect_to form_response_path(@form, @subject), notice: notice, status: :see_other
   end
@@ -72,7 +81,10 @@ class FormResponsesController < InternalController
   # POST /forms/1/responses/:subject_id/withdraw
   def withdraw
     authorize @response
-    @response.active_submission.withdraw!(by: current_person)
+    unless @response.active_submission.withdraw!(by: current_person)
+      return redirect_to form_response_path(@form, @subject), alert: changed_alert("it wasn't withdrawn"), status: :see_other
+    end
+
     redirect_to form_response_path(@form, @subject), notice: "The response was withdrawn. Fill in the form again to replace it; it starts from the withdrawn answers.", status: :see_other
   end
 
@@ -97,6 +109,15 @@ class FormResponsesController < InternalController
     end
   end
 
+  # What a response looked like when the request loaded it.
+  Loaded = Data.define(:open_id, :open_submitted_at, :active_id, :submitted_at) do
+    def self.from(response)
+      open = response.open_submission
+      new(open_id: open&.id, open_submitted_at: open&.submitted_at, active_id: response.active_submission_id,
+        submitted_at: response.form_submissions.filter_map(&:submitted_at).max)
+    end
+  end
+
   private
     def set_response
       @form = Form.find(params[:form_id])
@@ -113,21 +134,40 @@ class FormResponsesController < InternalController
     end
 
     # Another request may be saving the same first response; if so, use that
-    # one. The savepoint keeps the surrounding transaction usable.
+    # one (#update authorizes it again). The savepoint keeps the surrounding
+    # transaction usable.
     def save_new_response
       FormResponse.transaction(requires_new: true) { @response.save! }
     rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid
-      @response = FormResponse.uncached { @form.form_responses.includes(:form_submissions).find_by(subject: @subject) } || raise
+      @response = FormResponse.uncached { @form.form_responses.find_by(subject: @subject) } || raise
     end
 
-    # A Submit pressed twice: the other request got there first.
-    def submitted_by_another_request?
-      params[:submit].present? && @response.submitted_since?(@last_submitted_at)
+    # With the response locked and re-read, the submission to save into: the
+    # open one this request loaded, or a new draft. A draft another request
+    # has just started (and not submitted) is shared. nil when another
+    # request submitted, discarded or withdrew in between.
+    def submission_to_save(loaded)
+      open = @response.open_submission
+      if loaded.open_id
+        open if open&.id == loaded.open_id && open.submitted_at == loaded.open_submitted_at
+      elsif @response.active_submission_id == loaded.active_id
+        open ? (open unless open.submitted_at) : @response.start_submission!(current_person)
+      end
     end
 
-    def redirect_already_submitted
-      @submission = @response.form_submissions.reload.select(&:submitted_at).max_by(&:submitted_at)
-      redirect_to form_response_path(@form, @subject), notice: submitted_notice, status: :see_other
+    # Nothing was saved because another request changed the response first.
+    # When that request submitted it (a Submit pressed twice), say so.
+    def redirect_changed(loaded, outcome)
+      @submission = @response.form_submissions.select(&:submitted_at).max_by(&:submitted_at)
+      if (@submission&.pending? || @submission&.active?) && (loaded.submitted_at.nil? || @submission.submitted_at > loaded.submitted_at)
+        redirect_to form_response_path(@form, @subject), notice: submitted_notice, status: :see_other
+      else
+        redirect_to form_response_path(@form, @subject), alert: changed_alert(outcome), status: :see_other
+      end
+    end
+
+    def changed_alert(outcome)
+      "This response changed while you had it open, so #{outcome}."
     end
 
     def submitted_notice

@@ -72,8 +72,134 @@ class FormResponsesConcurrencyTest < ActionDispatch::IntegrationTest
 
     hooks = count_hooks do
       at_once do |session, after_load|
-        session.post submit_form_response_path(@form, @subject), env: { "test.after_load" => after_load }
+        post_submit(session, after_load)
       end.each { |session| assert_submitted session }
+    end
+
+    assert_equal once_each(started: false), hooks
+    assert_one_submission "active"
+  end
+
+  test "two submits at once with different answers on a waiting version submit one of them" do
+    draft = @form.form_responses.create!(subject: @subject).start_submission!(@subject)
+    draft.update!(answers: { @question.key => "Slim 1" }, status: :pending, submitted_at: 1.hour.ago, submitted_by: @subject)
+    answers = [ "Slim 4", "Big John" ]
+
+    hooks = count_hooks do
+      # The second one reaches the submission while the first is activating it.
+      locks_first(->(session, _) { submit(session, nil, answer: answers.first) }, ->(session, after_load) { submit(session, after_load, answer: answers.last) },
+        at: "form_submissions - activated").each { |session| assert_submitted session }
+    end
+
+    assert_equal once_each(started: false), hooks
+    submission = draft.reload
+    assert submission.active?, "never back to a draft"
+    assert_includes [ "Slim 4", "Big John" ], submission.answers[@question.key]
+    assert_equal submission, draft.form_response.reload.active_submission
+  end
+
+  test "a save that loaded before a submit finished doesn't change the submitted answers" do
+    @form.form_responses.create!(subject: @subject).start_submission!(@subject)
+
+    hooks = count_hooks do
+      slow, fast = overtaken do |session, after_load|
+        after_load ? save(session, after_load, answer: "Big John") : submit(session, after_load)
+      end
+      assert_submitted fast
+      assert_equal 303, slow.response.status
+    end
+
+    assert_equal once_each(started: false), hooks
+    assert_one_submission "active"
+  end
+
+  test "a first save that loaded before a first submit finished starts no update when updates aren't allowed" do
+    @form.update!(allow_updates: false)
+    users(:one).update!(admin: false)
+
+    slow, fast = overtaken { |session, after_load| after_load ? save(session, after_load, answer: "Big John") : submit(session, after_load) }
+
+    assert_submitted fast
+    assert_equal 303, slow.response.status
+    assert_one_submission "active"
+  end
+
+  test "a submit that loaded before a signature finished doesn't submit again" do
+    signature = @form.form_questions.create!(kind: :signature, label: "Consent", signer: "subject")
+    draft = @form.form_responses.create!(subject: @subject).start_submission!(@subject)
+    draft.update!(answers: { @question.key => "Slim 4" })
+    draft.submit!(@subject, FormAccess.new(@subject, @subject, @form))
+
+    hooks = count_hooks do
+      slow, fast = overtaken do |session, after_load|
+        if after_load
+          post_submit(session, after_load)
+        else
+          session.post sign_form_response_path(@form, @subject), params: { question_id: signature.id, typed_name: "Alice Anderson" }
+        end
+      end
+      assert_equal "Thank you. It's signed, and the response is complete.", fast.flash[:notice]
+      assert_submitted slow
+    end
+
+    assert_equal({ "form_submissions - activated" => 1, "form_responses - completed" => 1 }, hooks)
+    assert_one_submission "active"
+  end
+
+  test "a submit that loaded before a discard finished doesn't bring the draft back" do
+    draft = @form.form_responses.create!(subject: @subject).start_submission!(@subject)
+    draft.update!(answers: { @question.key => "Slim 4" })
+
+    hooks = count_hooks do
+      slow, _fast = overtaken do |session, after_load|
+        if after_load
+          post_submit(session, after_load)
+        else
+          session.post discard_form_response_path(@form, @subject)
+        end
+      end
+      assert_equal 303, slow.response.status
+    end
+
+    assert_equal({}, hooks)
+    assert_one_submission "discarded"
+  end
+
+  # Under the old lock order a submit locked the submission, then the
+  # response, while a save locked the response, then the submission.
+  test "a save and a submit at once don't deadlock when the submit locks first" do
+    @form.form_responses.create!(subject: @subject)
+
+    hooks = count_hooks do
+      sessions = locks_first(->(session, _) { submit(session, nil) }, ->(session, after_load) { save(session, after_load, answer: "Big John") },
+        at: "form_submissions - submitted")
+      sessions.each { |session| assert_equal 303, session.response.status }
+    end
+
+    assert_equal once_each, hooks
+    assert_one_submission "active"
+  end
+
+  test "a save and the response page's Submit button at once don't deadlock when the submit locks first" do
+    @form.form_responses.create!(subject: @subject).start_submission!(@subject).update!(answers: { @question.key => "Slim 4" })
+
+    hooks = count_hooks do
+      sessions = locks_first(->(session, _) { post_submit(session, nil) }, ->(session, after_load) { save(session, after_load, answer: "Big John") },
+        at: "form_submissions - submitted")
+      sessions.each { |session| assert_equal 303, session.response.status }
+    end
+
+    assert_equal once_each(started: false), hooks
+    assert_one_submission "active"
+  end
+
+  test "a save and a submit at once don't deadlock when the save locks first" do
+    @form.form_responses.create!(subject: @subject).start_submission!(@subject)
+
+    hooks = count_hooks do
+      sessions = locks_first(->(session, _) { save(session, nil) }, ->(session, after_load) { post_submit(session, after_load) },
+        at: "form_submissions - update")
+      sessions.each { |session| assert_equal 303, session.response.status }
     end
 
     assert_equal once_each(started: false), hooks
@@ -82,17 +208,41 @@ class FormResponsesConcurrencyTest < ActionDispatch::IntegrationTest
 
   private
 
-  def save(session, after_load)
-    patch_answers(session, after_load, save: "Save for later")
+  def save(session, after_load, answer: "Slim 4")
+    patch_answers(session, after_load, { save: "Save for later" }, answer)
   end
 
-  def submit(session, after_load)
-    patch_answers(session, after_load, submit: "Submit")
+  def submit(session, after_load, answer: "Slim 4")
+    patch_answers(session, after_load, { submit: "Submit" }, answer)
   end
 
-  def patch_answers(session, after_load, button)
+  def patch_answers(session, after_load, button, answer)
     session.patch form_response_path(@form, @subject), env: { "test.after_load" => after_load },
-      params: { form_response: { answers: { @question.key => "Slim 4" } } }.merge(button)
+      params: { form_response: { answers: { @question.key => answer } } }.merge(button)
+  end
+
+  # The response page's Submit button.
+  def post_submit(session, after_load)
+    session.post submit_form_response_path(@form, @subject), env: { "test.after_load" => after_load }
+  end
+
+  # The other request loads the response and waits; the first one runs
+  # until the hook `at`, holding the locks it has by then, and stays there
+  # until the other one is waiting on a lock. Each request is a block taking
+  # (session, after_load). Returns their sessions, first first.
+  def locks_first(first, other, at:)
+    first_session, other_session = signed_in_session, signed_in_session
+    other_loaded, go, paused = Queue.new, Queue.new, Queue.new
+    other_thread = in_thread { other.call(other_session, -> { other_loaded << true; go.pop(timeout: 10) }) }
+    assert other_loaded.pop(timeout: 10), "the other request didn't get as far as loading the response"
+    first_thread = in_thread do
+      pause_at(at, paused)
+      first.call(first_session, nil)
+    end
+    assert paused.pop(timeout: 10), "the first request didn't reach #{at}"
+    go << true
+    [ first_thread, other_thread ].each(&:value)
+    [ first_session, other_session ]
   end
 
   def signed_in_session

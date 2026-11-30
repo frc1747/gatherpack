@@ -12,7 +12,7 @@ class FormResponseTest < ActiveSupport::TestCase
 
   test "losing the race to start a draft returns the open submission" do
     draft = @response.start_submission!(person(:a1))
-    hide_open_submission(2)
+    hide_open_submission(1)
 
     FormResponse.transaction do
       assert_equal draft, @response.start_submission!(person(:parent_a1))
