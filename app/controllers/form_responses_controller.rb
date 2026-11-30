@@ -22,16 +22,21 @@ class FormResponsesController < InternalController
   def update
     authorize @response
     @errors = {}
+    # What had been submitted when this request loaded the response.
+    @last_submitted_at = @response.form_submissions.filter_map(&:submitted_at).max
 
     FormResponse.transaction do
-      @response.save! if @response.new_record?
-      @submission = @response.start_submission!(current_person)
+      save_new_response if @response.new_record?
+      @submission = @response.start_submission!(current_person) { submitted_by_another_request? }
+      raise ActiveRecord::Rollback if (@already_submitted = submitted_by_another_request?)
+
       @errors = @submission.assign_answers(params.dig(:form_response, :answers)&.to_unsafe_h || {}, access)
       raise ActiveRecord::Rollback if @errors.any?
 
       @submission.save!
       @response.sync_status!
     end
+    return redirect_already_submitted if @already_submitted
     return render_edit_with_errors if @errors.any?
 
     if params[:submit].present?
@@ -105,6 +110,24 @@ class FormResponsesController < InternalController
 
     def access
       @access ||= FormAccess.new(current_person, @subject, @form)
+    end
+
+    # Another request may be saving the same first response; if so, use that
+    # one. The savepoint keeps the surrounding transaction usable.
+    def save_new_response
+      FormResponse.transaction(requires_new: true) { @response.save! }
+    rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid
+      @response = FormResponse.uncached { @form.form_responses.includes(:form_submissions).find_by(subject: @subject) } || raise
+    end
+
+    # A Submit pressed twice: the other request got there first.
+    def submitted_by_another_request?
+      params[:submit].present? && @response.submitted_since?(@last_submitted_at)
+    end
+
+    def redirect_already_submitted
+      @submission = @response.form_submissions.reload.select(&:submitted_at).max_by(&:submitted_at)
+      redirect_to form_response_path(@form, @subject), notice: submitted_notice, status: :see_other
     end
 
     def submitted_notice

@@ -34,14 +34,21 @@ class FormResponse < ApplicationRecord
   end
 
   # The open submission, or a new draft started from the active one. Starts
-  # at the same time take turns on a row lock, so they share one draft.
+  # at the same time take turns on a row lock, so they share one draft. A
+  # block can call off a new draft (returning nil); it's asked under the lock.
   def start_submission!(acting)
     open_submission || with_lock(requires_new: true) do
-      open_submission || create_draft!(acting)
+      open_submission || (create_draft!(acting) unless block_given? && yield)
     end
   rescue ActiveRecord::RecordNotUnique
     form_submissions.reload
     open_submission || raise
+  end
+
+  # Whether a version has been submitted since `time`, the latest submission
+  # time seen earlier (nil when none had been).
+  def submitted_since?(time)
+    FormSubmission.uncached { FormSubmission.where(form_response_id: id).maximum(:submitted_at) } != time
   end
 
   # A new version starts from the active answers (or, after a withdrawal,

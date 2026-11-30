@@ -166,18 +166,25 @@ class FormSubmission < ApplicationRecord
 
   # Submits for `acting`. Required questions the actor can answer must be
   # answered; others are left for someone who can, and the submission waits.
-  # Returns { key => error } when it can't be submitted.
+  # Returns { key => error } when it can't be submitted. When someone else
+  # submitted it after it was loaded, it's reloaded and nothing else happens.
   def submit!(acting, access)
-    errors = missing_questions.select { |question| access.question_writable?(question) }.to_h { |question| [ question.key, question.acknowledgment? ? "must be ticked" : "can't be blank" ] }
-    return errors if errors.any?
-
     transaction do
+      # Submits at the same time take turns on the row lock.
+      if FormSubmission.where(id: id).lock.pick(:submitted_at) != submitted_at_in_database
+        reload
+        next {}
+      end
+
+      errors = missing_questions.select { |question| access.question_writable?(question) }.to_h { |question| [ question.key, question.acknowledgment? ? "must be ticked" : "can't be blank" ] }
+      next errors if errors.any?
+
       update!(status: :pending, submitted_by: acting, submitted_at: Time.current, form_version: form.content_version, content: current_content,
         entered_late: !form.open?)
       run_domain_hooks("form_submissions - submitted")
       ready? ? activate! : form_response.sync_status!
+      {}
     end
-    {}
   end
 
   # Ready to become active: every required question is answered and every
