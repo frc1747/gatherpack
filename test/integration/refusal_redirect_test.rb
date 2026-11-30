@@ -43,6 +43,40 @@ class RefusalRedirectTest < ActionDispatch::IntegrationTest
     assert_refused_to_root
   end
 
+  test "a refused HEAD request that is its own referer goes to the root" do
+    sign_in @member.user
+    path = edit_person_path(@teammate)
+
+    head path, headers: { "Referer" => "http://localhost#{path}" }
+
+    assert_redirected_to root_path
+  end
+
+  test "a refused change goes back to its own address when it came from there" do
+    sign_in @member.user
+    referer = "http://localhost#{person_path(@teammate)}"
+
+    patch person_path(@teammate), params: { person: { first_name: "Changed" } }, headers: { "Referer" => referer }
+    assert_refused_back_to referer
+
+    assert_no_difference "Person.count" do
+      delete person_path(@teammate), headers: { "Referer" => referer }
+    end
+    assert_refused_back_to referer
+    assert_equal "Tess", @teammate.reload.first_name
+  end
+
+  test "a refused post goes back to its own address when it came from there" do
+    sign_in @member.user
+    referer = "http://localhost#{people_path}"
+
+    assert_no_difference "Person.count" do
+      post people_path, params: { person: { first_name: "New", last_name: "Person" } }, headers: { "Referer" => referer }
+    end
+
+    assert_refused_back_to referer
+  end
+
   test "a refused page goes back to another page it came from" do
     sign_in @member.user
     referer = "http://localhost#{person_path(@teammate, tab: "bio")}"
@@ -70,13 +104,14 @@ class RefusalRedirectTest < ActionDispatch::IntegrationTest
     assert_refused_to_root
   end
 
-  test "starting an impersonation from its own address goes to the root" do
+  test "starting an impersonation from its own address goes back to it" do
     sign_in @admin.user
 
-    post impersonate_person_path(@member),
-      headers: { "Referer" => "http://localhost#{impersonate_person_path(@member)}" }
+    referer = "http://localhost#{impersonate_person_path(@member)}"
 
-    assert_redirected_to root_path
+    post impersonate_person_path(@member), headers: { "Referer" => referer }
+
+    assert_redirected_to referer
   end
 
   test "starting an impersonation goes back to the page it came from" do
@@ -88,14 +123,15 @@ class RefusalRedirectTest < ActionDispatch::IntegrationTest
     assert_redirected_to referer
   end
 
-  test "stopping an impersonation from its own address goes to the root" do
+  test "stopping an impersonation from its own address goes back to it" do
     sign_in @admin.user
     post impersonate_person_path(@member)
 
-    post stop_impersonating_people_path,
-      headers: { "Referer" => "http://localhost#{stop_impersonating_people_path}" }
+    referer = "http://localhost#{stop_impersonating_people_path}"
 
-    assert_redirected_to root_path
+    post stop_impersonating_people_path, headers: { "Referer" => referer }
+
+    assert_redirected_to referer
   end
 
   test "stopping an impersonation goes back to the page it came from" do
@@ -115,6 +151,13 @@ class RefusalRedirectTest < ActionDispatch::IntegrationTest
     follow_redirect!
     assert_response :success
     assert_select ".alert", text: /#{NOTICE}/
+  end
+
+  # Not followed: the integration session would follow with the same referer,
+  # and these addresses don't all answer a GET with a page.
+  def assert_refused_back_to(referer)
+    assert_redirected_to referer
+    assert_equal NOTICE, flash[:notice]
   end
 
   def create_person(email, first, last, admin: false)

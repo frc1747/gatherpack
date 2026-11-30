@@ -101,12 +101,14 @@ class ApplicationController < ActionController::Base
     redirect_to safe_back_location, notice: "You are not allowed to do that"
   end
 
-  # The page the request came from, if it is another page on this site, and
-  # the root otherwise. Paths are compared without their query strings: going
-  # back to a refused page would only be refused again, in a loop.
+  # The page the request came from, if it is on this site, and the root
+  # otherwise. A GET or HEAD never goes back to its own path (query strings
+  # aside): it would only be refused again, in a loop. Forms send other methods
+  # as a POST, whose redirect is followed with a GET, so those may go back.
   def safe_back_location
     referer = url_from(request.referer)
-    return root_path if referer.nil? || URI(referer).path == request.path
+    return root_path if referer.nil?
+    return root_path if (request.get? || request.head?) && URI(referer).path == request.path
 
     referer
   end
