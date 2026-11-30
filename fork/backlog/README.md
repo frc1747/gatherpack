@@ -94,7 +94,7 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-087](BL-087-bad-input-server-errors.md) | Malformed or racing requests give a server error instead of a refusal (calendar notes, calendar feed dates, profile photo, form answers, list filters, time clock summary, relationships) | upstream bug + fork bug (forms) | low | not started | 2026-11-25 |
 | [BL-088](BL-088-enforce-csp.md) | Turn the Content-Security-Policy from report-only to enforced | fork-only (security) | medium | not started | 2026-11-25 |
 | [BL-089](BL-089-static-files-nosniff.md) | Static files skip the security headers Rails pages send (nosniff, Permissions-Policy, framing, cross-origin) | upstream bug (hardening) | low | not started (nosniff covered by Cloudflare) | 2026-11-25 |
-| [BL-090](BL-090-trix-dompurify.md) | The rich-text editor bundles a DOMPurify with known advisories | upstream dependency (security) | medium | not started | 2026-11-25 |
+| [BL-090](BL-090-trix-dompurify.md) | The rich-text editor bundles a DOMPurify with known advisories | upstream dependency (security) | medium | waiting on a Trix release | 2026-11-25 |
 | [BL-091](BL-091-refusal-redirect-loop.md) | A refused page can redirect to itself forever ("too many redirects") | upstream bug | low | not started | 2026-11-27 |
 | [BL-092](BL-092-shortcuts-sort-error.md) | Sorting or searching the Shortcuts list shows an error page | upstream bug | medium | not started | 2026-11-28 |
 

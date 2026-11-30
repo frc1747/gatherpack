@@ -4,7 +4,7 @@
 |---|---|
 | Kind | upstream dependency |
 | Priority | medium |
-| Status | not started (waiting on a Trix release) |
+| Status | waiting on a Trix release (checked 2026-11-29: none bundles a fixed DOMPurify) |
 | Added | 2026-11-25 |
 | Upstream base checked | `3d5ce8f96` |
 | Planned branch | none until a fixed `action_text-trix` exists; then `feature/trix-bump` (from `upstream/main`) |
@@ -29,6 +29,19 @@ ZAP's Retire.js check flags `/assets/trix-*.js` (High, medium confidence): Trix 
 
 - Existing Action Text / rich-text system specs pass.
 - A ZAP passive scan of the served `trix-*.js` no longer reports Vulnerable JS Library.
+
+## Check (2026-11-29)
+
+- RubyGems: `action_text-trix` 2.1.19 (2026-05-09) is the latest; the fork's `Gemfile.lock` already has it.
+- npm: `trix` 2.1.19 is the latest; every 2.1.x declares `dompurify ^3.2.5` and the gem's bundle carries 3.4.2. DOMPurify itself is at 3.5.0.
+- So step 1 has nothing to update to. The release isn't held for it (security lead's call): an enforced CSP (BL-088) limits what the advisories allow, and stored rich text is sanitized again on the server.
+- Recheck at each weekly sync (`fork-sync`).
+
+## Issue draft for basecamp/trix (not opened: Corey decides)
+
+> **Bundled DOMPurify 3.4.2 has known advisories; please bump to 3.4.17 or later**
+>
+> Trix 2.1.19 (npm and the `action_text-trix` gem) bundles DOMPurify 3.4.2. DOMPurify 3.4.12 through 3.4.17 fixed 13 advisories, including GHSA-gvmj-g25r-r7wr, GHSA-c2j3-45gr-mqc4 and GHSA-r47g-fvhr-h676. Trix runs DOMPurify on pasted and loaded HTML, so these apply inside the editor. Scanners (Retire.js, ZAP) flag the served `trix-*.js` as a vulnerable library. Could the next release rebuild with DOMPurify 3.4.17+ (3.5.0 is current) and publish matching npm and gem versions?
 
 ## Fork strategy notes
 
