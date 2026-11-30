@@ -162,6 +162,30 @@ class WidgetsTest < ApplicationSystemTestCase
     assert_empty messages.grep(/Content Security Policy/)
   end
 
+  test "a widget that goes away while its code loads logs nothing" do
+    visit root_path
+    assert_selector "[data-widget='#{@scoped.neat_id}'] .widget-ran"
+
+    execute_script(<<~JS)
+      document.body.insertAdjacentHTML("beforeend", `
+        <div id="gone" data-controller="widget" data-widget-id-value="wdg_gone" data-widget-version-value="1"></div>
+        <div data-controller="widget" data-widget-id-value="wdg_stays" data-widget-version-value="1"></div>`)
+      setTimeout(() => document.getElementById("gone").remove(), 0)
+    JS
+
+    # The one still on the page reports its failed load; the one removed
+    # mid-load (its load failed the same way) says nothing.
+    messages = []
+    wait_for do
+      messages += page.driver.browser.logs.get(:browser).map(&:message)
+      messages.any? { |m| m.include?("(wdg_stays) failed:") } &&
+        evaluate_script("performance.getEntriesByType('resource').some(e => e.name.includes('/widgets/wdg_gone/code.js'))")
+    end
+    sleep 0.3
+    messages += page.driver.browser.logs.get(:browser).map(&:message)
+    assert_empty messages.grep(/\(wdg_gone\) failed/)
+  end
+
   test "in scoped mode root holds only the widget's content" do
     plain = Widget.create!(title: "Plain", placement: "top", content: "Hello", javascript: <<~JS)
       const line = document.createElement("p")

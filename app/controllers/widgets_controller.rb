@@ -1,7 +1,11 @@
 class WidgetsController < InternalController
-  before_action :require_widgets_feature
-  # The code endpoint is meant to be loaded by a script tag; it checks the
-  # request comes from this site's own pages instead.
+  before_action :require_widgets_feature, except: :code
+  # The code endpoint is loaded by a script tag. It answers a 404 itself when
+  # signed out or turned off, since a redirect would leave a notice and make
+  # the script's URL where signing in lands. And it checks the request comes
+  # from this site's own pages instead of Rails' cross-origin check, which a
+  # script tag never passes.
+  skip_before_action :check_for_user, only: :code
   skip_after_action :verify_same_origin_request, only: :code
   before_action :set_widget, only: %i[ show edit update destroy ]
 
@@ -28,8 +32,10 @@ class WidgetsController < InternalController
   # version the body asked for. A 404 for widgets the viewer can't see or
   # that have no JavaScript, and for requests from other sites' pages.
   def code
-    widget = Widget.find(params[:id])
     skip_authorization
+    return head :not_found unless current_user && GatherPack::Features.enabled?(:widgets)
+
+    widget = Widget.find(params[:id])
     return head :not_found unless same_site_request? && widget.javascript.present? && policy(widget).body?
 
     key = "#{widget.neat_id}:#{params[:v].to_s.gsub(/\D/, "")}"

@@ -34,6 +34,8 @@ export default class extends Controller {
       const cleanup = code(root, widget)
       if (typeof cleanup === "function") this.cleanup = cleanup
     } catch (error) {
+      if (this.connection !== connection) return
+
       console.error(`Widget "${this.titleValue}" (${this.idValue}) failed:`, error)
     }
   }

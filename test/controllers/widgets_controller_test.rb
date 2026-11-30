@@ -181,14 +181,45 @@ class WidgetsControllerTest < ActionDispatch::IntegrationTest
   test "the code endpoint doesn't serve code signed out or to another site's page" do
     with_feature do
       widget = Widget.create!(title: "Shop hours", javascript: "secret()")
-      get code_widget_path(widget, format: :js)
-      assert_not_equal 200, response.status
+      get code_widget_path(widget, format: :js, v: "1")
+      assert_response :not_found
       assert_no_match "secret", response.body
+      # A script load mustn't become where signing in lands, or leave a notice.
+      assert_nil session[:user_return_to]
+      assert_empty flash
 
       sign_in @member
       get code_widget_path(widget, format: :js), headers: { "Sec-Fetch-Site" => "cross-site" }
       assert_response :not_found
       assert_no_match "secret", response.body
+    end
+  end
+
+  test "the code endpoint is a 404 with no notice when widgets are off" do
+    widget = Widget.create!(title: "Shop hours", javascript: "secret()")
+    sign_in @member
+    with_settings(feature_widgets: "false") do
+      get code_widget_path(widget, format: :js)
+      assert_response :not_found
+      assert_empty flash
+    end
+  end
+
+  test "the code endpoint loads as a script with forgery protection on" do
+    with_feature do
+      widget = Widget.create!(title: "Shop hours", javascript: "root.append('hi')")
+      sign_in @member
+      original = ActionController::Base.allow_forgery_protection
+      begin
+        ActionController::Base.allow_forgery_protection = true
+        # A script tag's request: a plain GET, not XHR.
+        get code_widget_path(widget, format: :js, v: "1"), headers: { "Sec-Fetch-Site" => "same-origin" }
+      ensure
+        ActionController::Base.allow_forgery_protection = original
+      end
+      assert_response :success
+      assert_equal "text/javascript", response.media_type
+      assert_match "root.append('hi')", response.body
     end
   end
 
