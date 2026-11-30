@@ -22,6 +22,14 @@ class Shortcut < ApplicationRecord
     self.class.safe_target?(target)
   end
 
+  def self.ransackable_attributes(auth_object = nil)
+    [ "name", "target", "created_at", "updated_at" ]
+  end
+
+  def self.ransackable_associations(auth_object = nil)
+    []
+  end
+
   private
     def target_must_be_a_web_link
       errors.add(:target, "must be an http(s) URL or a path starting with /") unless safe_target?
