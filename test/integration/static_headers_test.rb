@@ -41,13 +41,6 @@ class StaticHeadersTest < ActionDispatch::IntegrationTest
     assert_equal "public, max-age=#{1.hour.to_i}", response.headers["Cache-Control"]
   end
 
-  test "pages open in their own browsing context group" do
-    get new_user_session_path
-
-    assert_response :success
-    assert_equal "same-origin", response.headers["Cross-Origin-Opener-Policy"]
-  end
-
   private
 
   def page_permissions_policy

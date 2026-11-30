@@ -23,6 +23,6 @@ Rails.application.config.action_dispatch.default_headers["Permissions-Policy"] =
 Rails.application.config.public_file_server.headers =
   Rails.application.config.public_file_server.headers.to_h.merge("Permissions-Policy" => permissions_policy)
 
-# Pages from other sites can't keep a handle on this app's windows. Sign-ins and
-# Stripe Checkout are full-page redirects, so none of them needs one.
-Rails.application.config.action_dispatch.default_headers["Cross-Origin-Opener-Policy"] = "same-origin"
+# No Cross-Origin-Opener-Policy: apps that connect over OAuth (MCP clients) open
+# the sign-in and consent pages in a popup, and "same-origin" would cut the popup
+# off from the window that opened it.
