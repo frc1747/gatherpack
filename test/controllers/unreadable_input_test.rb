@@ -266,9 +266,11 @@ class UnreadableInputTest < ActionDispatch::IntegrationTest
   end
 
   test "a list search sent as text or a list is no server error" do
+    period = TimeClockPeriod.create!(name: "Fall", start_time: 1.month.ago, end_time: 1.month.from_now, team: @robotics)
     sign_in @admin_user
 
-    [ "/questions?q=bogus", "/questions?q[]=a", "/shortcuts?q=bogus", "/shortcuts?q[]=a", "/time_clock_punches?q=bogus" ].each do |path|
+    [ "/questions?q=bogus", "/questions?q[]=a", "/shortcuts?q=bogus", "/shortcuts?q[]=a", "/time_clock_punches?q=bogus",
+      "/time_clock_periods/#{period.to_param}?q=bogus" ].each do |path|
       get path
       assert_response :success, "#{path} was not listed"
     end
