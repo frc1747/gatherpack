@@ -542,14 +542,15 @@ class FormResponsesConcurrencyTest < ActionDispatch::IntegrationTest
   # Runs the request in the block (returning its session), which was allowed
   # when it loaded the response, and checks it was refused as it would have
   # been then, with no hooks run and no response, submission or signature
-  # changed.
+  # changed. The refusal is a redirect: 302 here, 303 for refused changes
+  # where feature/security-series is merged.
   def refused
     audited = -> { AuditLog.where(item_type: %w[ FormResponse FormSubmission FormSignature ]).count }
     audit_rows = audited.call
     session = nil
     hooks = count_hooks(HOOK_EVENTS + PAUSE_EVENTS) { session = yield }
 
-    assert_equal 302, session.response.status
+    assert session.response.redirect?, "expected a redirect, got #{session.response.status}"
     assert_equal "You are not allowed to do that", session.flash[:notice]
     assert_equal({}, hooks)
     assert_equal audit_rows, audited.call
