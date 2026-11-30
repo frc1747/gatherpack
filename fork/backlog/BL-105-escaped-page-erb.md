@@ -4,7 +4,7 @@
 |---|---|
 | Kind | upstream gap (hardening) + fork (widgets) |
 | Priority | medium |
-| Status | started (`feature/security-series`, `feature/widgets`, setting off by default); fix tracked in `FORK.md` |
+| Status | shipped hbr.57 (`feature/security-series`, `feature/widgets`, setting off by default); fix tracked in `FORK.md` |
 | Added | 2026-11-28 |
 | Code checked | `4d53cddfc` (hbr.56); pages helper same in upstream `3d5ce8f96` |
 | Planned branch | `feature/page-erb-escaping` (from `upstream/main`); widgets on `feature/widgets` |

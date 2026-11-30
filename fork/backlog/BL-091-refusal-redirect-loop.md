@@ -4,7 +4,7 @@
 |---|---|
 | Kind | upstream bug |
 | Priority | low |
-| Status | started (`feature/security-series`); fix tracked in `FORK.md` |
+| Status | shipped hbr.57 (`feature/security-series`); fix tracked in `FORK.md` |
 | Added | 2026-11-27 |
 | Upstream base checked | `3d5ce8f96` |
 | Planned branch | `feature/refusal-redirect-loop` (from `upstream/main`) |

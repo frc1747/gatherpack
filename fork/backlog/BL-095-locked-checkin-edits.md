@@ -4,7 +4,7 @@
 |---|---|
 | Kind | upstream bug |
 | Priority | medium |
-| Status | started (`feature/security-series`); fix tracked in `FORK.md` |
+| Status | shipped hbr.57 (`feature/security-series`); fix tracked in `FORK.md` |
 | Added | 2026-11-28 |
 | Code checked | `4d53cddfc` (hbr.56) |
 | Planned branch | `feature/locked-checkins` (from `upstream/main`) |

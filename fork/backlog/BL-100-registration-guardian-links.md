@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork bug (security, `feature/intake`) |
 | Priority | medium |
-| Status | started (`feature/intake`, `feature/mcp-checklists-intake`); fix tracked in `FORK.md` |
+| Status | shipped hbr.57 (`feature/intake`, `feature/mcp-checklists-intake`); fix tracked in `FORK.md` |
 | Added | 2026-11-28 |
 | Code checked | `4d53cddfc` (hbr.56) |
 | Planned branch | fix on `feature/intake` |
