@@ -1,6 +1,6 @@
 require "test_helper"
 
-class MembershipApplicationsControllerTest < ActionDispatch::IntegrationTest
+class MembershipApplicationRoutesTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
 
   setup do
