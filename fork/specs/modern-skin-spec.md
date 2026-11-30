@@ -47,7 +47,7 @@ The work is finished when:
   - `event_calendar_colors` in `application_helper` hard-codes greige calendar text.
   - `.bg-dark` on the navbar, which is a Bootstrap utility with `!important`.
 - **Dark mode.** Bootstrap's dark styles are compiled, but `_themeSwitcher` is never rendered. The app's later `:root` block also beats Bootstrap's `[data-bs-theme=dark]` block, because their specificity is equal.
-- **Content Security Policy** is active in report-only mode (`config/initializers/content_security_policy.rb`). `style-src` allows inline styles; `script-src` is `self` plus a per-response nonce. Any inline script the skin adds carries the nonce, so it keeps working if the policy is enforced later. Fonts and images the skin loads must come from `self`.
+- **Content Security Policy** is active in report-only mode (`config/initializers/content_security_policy.rb`). `style-src` allows inline styles; `script-src` is `self` plus a nonce that lasts for the session (new after sign-out; `config/initializers/content_security_policy_enforce.rb` on `feature/security-series`). Any inline script the skin adds carries the nonce, so it keeps working if the policy is enforced later. Fonts and images the skin loads must come from `self`.
 
 ## 3. Design in three layers
 
