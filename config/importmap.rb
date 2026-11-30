@@ -9,7 +9,7 @@ pin "@hotwired/stimulus", to: "stimulus.min.js"
 pin "@hotwired/stimulus-loading", to: "stimulus-loading.js"
 pin_all_from "app/javascript/controllers", under: "controllers"
 pin "bootstrap", to: "bootstrap.min.js"
-pin "trix", to: "trix.js" # vendor/javascript/trix.js, see vendor/javascript/TRIX-BUILD.md
+pin "trix", to: "trix-dompurify.js" # vendor/javascript/trix-dompurify.js, see vendor/javascript/TRIX-BUILD.md
 pin "@rails/actiontext", to: "actiontext.esm.js"
 pin "codemirror" # @6.0.1
 pin "@codemirror/autocomplete", to: "@codemirror--autocomplete.js" # @6.17.0

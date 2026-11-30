@@ -4,6 +4,8 @@ class TrixAssetTest < ActionDispatch::IntegrationTest
   test "the trix the importmap serves bundles a DOMPurify with the advisories fixed" do
     asset = Rails.application.assets.load_path.find(Rails.application.importmap.packages["trix"].path)
 
+    assert_equal Rails.root.join("vendor/javascript/trix-dompurify.js"), asset.path
+
     get "/assets/#{asset.digested_path}"
 
     assert_response :success
