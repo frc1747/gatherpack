@@ -114,9 +114,9 @@ class SecurityHeadersTest < ActionDispatch::IntegrationTest
     end
   end
 
-  # Turbo stays in the signed-in document after signing out, and the session's
-  # end (signing out, or Devise's timeout) shouldn't change what it holds to.
-  test "signing out keeps the session's nonce" do
+  # Each person on a shared browser gets their own nonce, so one person can't
+  # read a nonce from the page and have it work in the next person's session.
+  test "signing out gives the session a new nonce" do
     sign_in users(:one)
     get person_path(people(:one))
     signed_in = script_nonce
@@ -125,10 +125,24 @@ class SecurityHeadersTest < ActionDispatch::IntegrationTest
     follow_redirect! while response.redirect?
 
     assert_equal new_user_session_path, path
-    assert_equal signed_in, script_nonce
+    assert script_nonce.present?
+    assert_not_equal signed_in, script_nonce
   end
 
-  test "a session that times out keeps its nonce" do
+  test "people signing in one after another on the same browser get different nonces" do
+    nonces = [ users(:one), users(:two) ].map do |user|
+      user.update!(password: "correct-horse-1", password_confirmation: "correct-horse-1")
+      post user_session_path, params: { user: { email: user.email, password: "correct-horse-1" } }
+      assert_response :redirect
+      get person_path(user.person)
+      assert_response :success
+      script_nonce.tap { delete destroy_user_session_path }
+    end
+
+    assert_not_equal(*nonces)
+  end
+
+  test "a session that times out gets a new nonce" do
     sign_in users(:one)
     get person_path(people(:one))
     signed_in = script_nonce
@@ -139,7 +153,8 @@ class SecurityHeadersTest < ActionDispatch::IntegrationTest
     end
 
     assert_equal new_user_session_path, path
-    assert_equal signed_in, script_nonce
+    assert script_nonce.present?
+    assert_not_equal signed_in, script_nonce
   end
 
   private

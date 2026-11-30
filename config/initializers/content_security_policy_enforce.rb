@@ -27,19 +27,17 @@ Rails.application.config.middleware.insert_after ActionDispatch::ContentSecurity
 # security guide suggests a session-based nonce for this reason).
 #
 # It's kept at sign-in, since a Turbo form that signs someone in (sign-up,
-# password reset) stays in the document it started in, and it's carried over
-# when signing out (or a timeout) clears the session, since the sign-in page
-# that follows is a Turbo visit too. Only a page that puts it in its HTML
+# password reset) stays in the document it started in. It goes when signing
+# out (or a timeout) clears the session, so on a shared browser one person's
+# nonce never works in the next person's session. Only a page that puts it in its HTML
 # stores it, so a response that can't carry the page's scripts (JSON, the
 # health check, a webhook) never starts or loads a session; such a response,
 # and one with no session at all (get_page's render), gets a nonce of its own.
 module ContentSecurityPolicySessionNonce
   SESSION_KEY = :csp_nonce
-  # Holds the nonce while signing out clears the session.
-  SIGNED_OUT_NONCE = "content_security_policy.signed_out_nonce"
 
   def self.call(request)
-    stored(request) || carried_over(request) || SecureRandom.base64(16).tap do |nonce|
+    stored(request) || SecureRandom.base64(16).tap do |nonce|
       request.session[SESSION_KEY] = nonce if rendering_html?(request)
     end
   end
@@ -53,12 +51,6 @@ module ContentSecurityPolicySessionNonce
     return unless session.loaded? || (rendering_html?(request) && request.cookies.key?(session_cookie))
 
     session[SESSION_KEY].presence
-  end
-
-  # The nonce of a session that signing out cleared during this request.
-  def self.carried_over(request)
-    nonce = request.get_header(SIGNED_OUT_NONCE)
-    request.session[SESSION_KEY] = nonce if nonce
   end
 
   # A view asking for the nonce while it renders an HTML page. The policy header
@@ -80,8 +72,3 @@ module ContentSecurityPolicySessionNonce
 end
 
 Rails.application.config.content_security_policy_nonce_generator = ContentSecurityPolicySessionNonce
-
-Warden::Manager.before_logout do |_user, warden, _options|
-  nonce = warden.request.session[ContentSecurityPolicySessionNonce::SESSION_KEY]
-  warden.env[ContentSecurityPolicySessionNonce::SIGNED_OUT_NONCE] ||= nonce if nonce
-end

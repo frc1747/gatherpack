@@ -8,7 +8,8 @@ module PagesHelper
   HTML_ATTRIBUTE = %r{[^ \t\n\f\r/>][^ \t\n\f\r/>=]*+(?:[ \t\n\f\r]*+=[ \t\n\f\r]*+(?:"[^"]*+(?:"|\z)|'[^']*+(?:'|\z)|[^ \t\n\f\r>]++))?}
   HTML_COMMENT = /<!--(?:-?>|.*?(?:--!?>|\z))/m
   # "<!" that doesn't start a comment, "<?", and "</" before something other
-  # than a letter: a browser reads each as a comment up to the next ">".
+  # than a letter: a browser reads each as a comment up to the next ">". In SVG
+  # and MathML, "<![CDATA[" runs to "]]>" instead; it's read the HTML way here.
   HTML_BOGUS_COMMENT = %r{<(?:[!?]|/(?![a-z>]))[^>]*+(?:>|\z)}i
   # A start tag, and an end tag with any attributes it has. One with no ">" runs
   # to the end, as it does in a browser, so a match never fails once "<" and a
@@ -17,8 +18,11 @@ module PagesHelper
   HTML_END_TAG = %r{</[a-z][^ \t\n\f\r/>]*+(?:[ \t\n\f\r/]++|#{HTML_ATTRIBUTE})*+(?:>|\z)}i
   # Elements whose content a browser reads as text up to their end tag.
   HTML_TEXT_ELEMENTS = %w[ iframe noembed noframes noscript script style textarea title xmp ].freeze
-  # Ones that SVG and MathML have too, where "<title/>" has no content. Read
-  # that way here, since only in SVG or MathML would a page close one itself.
+  # Ones that SVG and MathML have too, where "<script/>", "<style/>" and
+  # "<title/>" have no content. Read the SVG way here, since only in SVG or
+  # MathML would a page close one itself. Where either reading (this one or the
+  # CDATA one above) differs from a browser's, it can only add a nonce inside
+  # text or leave a script without one; it never makes a script run.
   SELF_CLOSING_TEXT_ELEMENTS = %w[ script style title ].freeze
   # What changes how a browser reads a script's text: "<!--" starts an escaped
   # section, a "<script" inside one starts a further level that "</script"

@@ -84,9 +84,11 @@ class DynamicPageScriptsTest < ApplicationSystemTestCase
     assert_report_ran_in_same_document
   end
 
-  # Signing out through Turbo keeps the document, and so does signing up from the
-  # sign-in page. (The sign-in form itself loads a new document.)
-  test "a dynamic page's inline script runs after signing out and up again through Turbo" do
+  # Signing out gives a new nonce, but Turbo keeps the signed-in document, and
+  # signing up from the sign-in page through Turbo keeps it too. (The sign-in
+  # form itself loads a new document.) The page's scripts are then blocked until
+  # a reload.
+  test "after signing out and up again through Turbo, a dynamic page's script runs once reloaded" do
     sign_in users(:one)
     visit person_path(people(:one))
     execute_script("window.sameDocument = true")
@@ -105,7 +107,12 @@ class DynamicPageScriptsTest < ApplicationSystemTestCase
     assert_no_current_path new_user_registration_path
     turbo_visit page_path(@page)
 
-    assert_report_ran_in_same_document
+    assert_selector "#report", text: "waiting"
+    assert_not_empty policy_violations
+
+    refresh
+    assert_selector "#report", text: "ran 1"
+    assert_empty policy_violations
   end
 
   test "a password reset request's notice shows on the sign-in page" do
