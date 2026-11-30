@@ -175,10 +175,15 @@ class FormResponsesController < InternalController
     end
 
     # Authorizes `query` again, as the database is now: a new policy (not
-    # the one Pundit cached, which keeps the form as first loaded) and no
-    # cached queries.
+    # the one Pundit cached, which keeps the form as first loaded), no cached
+    # queries, and the viewer re-read, since their person keeps the badges,
+    # teams and admin flag it first loaded. current_person is that re-read
+    # person from then on.
     def authorize_current(response, query)
-      FormResponse.uncached { authorize response, query, policy_class: FormResponsePolicy }
+      FormResponse.uncached do
+        current_user.reload
+        authorize response, query, policy_class: FormResponsePolicy
+      end
     end
 
     # With the response locked and re-read, authorizes `query` again from it

@@ -380,6 +380,41 @@ class FormResponsesConcurrencyTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a signature that loaded before the signer's badge was taken away isn't given" do
+    with_settings(feature_badges: "true") do
+      respond_grant_for(people(:two))
+      signature = @form.form_questions.create!(kind: :signature, label: "Leader check", signer: "leader")
+      draft = active_version
+      assert draft.pending?
+
+      refused do
+        while_loaded(->(session, after_load) { sign(session, after_load, signature, typed_name: "Bob Baker", pause: AUTHORIZED) }, user: users(:two)) do
+          @badge.badge_assignments.destroy_all
+        end
+      end
+
+      assert draft.reload.pending?
+      assert_empty draft.form_signatures
+    end
+  end
+
+  test "a grant holder's submit that loaded before their badge was taken away submits nothing" do
+    with_settings(feature_badges: "true") do
+      respond_grant_for(people(:two))
+      draft = @form.form_responses.create!(subject: @subject).start_submission!(@subject)
+      draft.update!(answers: { @question.key => "Slim 4" })
+
+      refused do
+        while_loaded(->(session, after_load) { post_submit(session, after_load, pause: AUTHORIZED) }, user: users(:two)) do
+          @badge.badge_assignments.destroy_all
+        end
+      end
+
+      assert draft.reload.draft?
+      assert_nil draft.submitted_at
+    end
+  end
+
   test "a signature that loaded before its question's signer changed isn't given" do
     with_settings(feature_badges: "true") do
       respond_grant_for(people(:two))
