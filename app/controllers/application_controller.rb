@@ -1,6 +1,7 @@
 class ApplicationController < ActionController::Base
   include Pundit::Authorization
   include KioskConfinement
+  include UnreadableInput
 
   impersonates :user
 

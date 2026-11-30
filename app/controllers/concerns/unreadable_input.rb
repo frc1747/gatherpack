@@ -1,0 +1,121 @@
+# Input the app can't read gets a refusal, or has the bad part left out,
+# rather than a server error:
+#
+# - a tampered signed id (an Active Storage blob, say) goes back with a message;
+# - NUL bytes are dropped from every param, as Postgres text can't hold them;
+# - list searches (params[:q]) lose the parts Ransack can't build from, and a
+#   search it still can't read goes back to the list without it.
+module UnreadableInput
+  extend ActiveSupport::Concern
+
+  # The params lists build their Ransack searches from.
+  SEARCH_PARAMS = %w[q people_q].freeze
+
+  GROUPING_KEYS = %w[g groupings c conditions].freeze
+  SORT_KEYS = %w[s sorts].freeze
+  ID_PREDICATE = /(?:\A|_)id_(?:not_)?(?:eq|in)\z/
+  UUID = /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/
+  INTEGER = /\A-?\d+\z/
+  BIGINT = (-(2**63)...(2**63))
+
+  # Stands in for an id filter's value that is no id, so the filter still
+  # matches nothing rather than being dropped and matching everything.
+  NO_ID = "00000000-0000-0000-0000-000000000000"
+
+  included do
+    before_action :strip_null_bytes
+    before_action :drop_unreadable_search_params
+
+    rescue_from ActiveSupport::MessageVerifier::InvalidSignature, with: :unreadable_request
+    rescue_from Ransack::InvalidSearchError, with: :unreadable_search
+  end
+
+  private
+
+  def strip_null_bytes
+    without_null_bytes(params)
+  end
+
+  def without_null_bytes(value)
+    case value
+    when String
+      value.include?("\u0000") ? value.delete("\u0000") : value
+    when Array
+      value.map { |item| without_null_bytes(item) }
+    when ActionController::Parameters, Hash
+      value.each_pair { |key, item| value[key] = without_null_bytes(item) }
+      value
+    else
+      value
+    end
+  end
+
+  def drop_unreadable_search_params
+    SEARCH_PARAMS.each do |name|
+      search = params[name]
+      next unless search.is_a?(ActionController::Parameters)
+
+      GROUPING_KEYS.each { |key| search.delete(key) if search.key?(key) && !search_nodes?(search[key]) }
+      SORT_KEYS.each { |key| search.delete(key) if search.key?(key) && !search_sorts?(search[key]) }
+      search.keys.grep(ID_PREDICATE).each { |key| readable_id_filter(search, key) }
+    end
+  end
+
+  # Groupings and conditions are a list of hashes, or a hash of them by index.
+  def search_nodes?(value)
+    nodes = value.is_a?(Array) ? value : (value.values if value.is_a?(ActionController::Parameters))
+    nodes&.all? { |node| node.is_a?(ActionController::Parameters) } || false
+  end
+
+  def search_sorts?(value)
+    value.is_a?(String) || (value.is_a?(Array) && value.all?(String))
+  end
+
+  # An id filter's values must be uuids or integers Postgres can hold.
+  # Exclusions that can't be read are dropped (they exclude nothing); matches
+  # that can't be read match nothing.
+  def readable_id_filter(search, key)
+    values = Array.wrap(search[key])
+    return if values.all? { |value| readable_id?(value) }
+
+    if key.include?("_not_")
+      search.delete(key)
+    elsif key.end_with?("_in")
+      search[key] = values.map { |value| readable_id?(value) ? value : NO_ID }
+    else
+      search[key] = NO_ID
+    end
+  end
+
+  def readable_id?(value)
+    return false unless value.is_a?(String)
+
+    value.blank? || value.match?(UUID) || (value.match?(INTEGER) && BIGINT.cover?(value.to_i))
+  end
+
+  def unreadable_request
+    respond_to do |format|
+      format.html do
+        status = request.get? || request.head? ? :found : :see_other
+        redirect_to safe_back_location, alert: "That request couldn't be read.", status: status
+      end
+      format.any { head :unprocessable_entity }
+    end
+  end
+
+  # A GET goes to the same list without the search, a different URL, so it
+  # can't come back here.
+  def unreadable_search
+    respond_to do |format|
+      format.html do
+        if request.get? || request.head?
+          query = request.query_parameters.except(*SEARCH_PARAMS)
+          redirect_to [ request.path, query.to_query.presence ].compact.join("?"), alert: "That search couldn't be read."
+        else
+          redirect_to safe_back_location, alert: "That search couldn't be read.", status: :see_other
+        end
+      end
+      format.any { head :unprocessable_entity }
+    end
+  end
+end
