@@ -116,16 +116,19 @@ class FormSubmission < ApplicationRecord
 
   # Signs a signature question as `signer`, who must be allowed to
   # (`access.signing_role`). Returns an error message, or nil. The last
-  # required signature activates the submission.
+  # required signature activates the submission. The role is worked out
+  # again under the lock, so pass access built from the form and subject as
+  # they were re-read under it.
   def sign!(question, signer:, typed_name:, access:, ip_address: nil, user_agent: nil)
     return "This version isn't waiting for signatures." unless pending?
     return "This has already been signed." if signature_for(question)
-    role = access.signing_role(question)
-    return "You can't sign this." unless role
+    return "You can't sign this." unless access.can_sign?(question)
     return "Type your full name exactly as it appears on your account: #{signer.first_name} #{signer.last_name}." unless name_matches?(signer, typed_name)
 
     error = while_unchanged(:pending, changed: :changed) do
       next "This has already been signed." if signature_for(question)
+      role = access.signing_role(question)
+      next "You can't sign this." unless role
 
       form_signatures.create!(form_question: question, signer: signer, signer_role: role, typed_name: typed_name.squish,
         signed_at: Time.current, content_digest: content_digest, ip_address: ip_address, user_agent: user_agent.to_s.first(500))

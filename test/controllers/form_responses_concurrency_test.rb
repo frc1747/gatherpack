@@ -28,7 +28,13 @@ class FormResponsesConcurrencyTest < ActionDispatch::IntegrationTest
     users(:one).update!(admin: true)
   end
 
-  teardown { @restore_settings.call }
+  teardown do
+    @restore_settings.call
+    if @badge
+      FormBadgeGrant.where(badge: @badge).destroy_all
+      @badge.destroy!
+    end
+  end
 
   # What's there before the two requests arrive.
   STARTS = {
@@ -323,6 +329,74 @@ class FormResponsesConcurrencyTest < ActionDispatch::IntegrationTest
     assert_empty draft.form_signatures.select(&:standing?)
   end
 
+  # Each action is authorized again once it holds the response's lock, from
+  # the form and subject as they are then. These requests pause once they've
+  # first been authorized.
+  AUTHORIZED = "test.after_authorize"
+
+  test "a submit that loaded before the form closed submits nothing" do
+    draft = @form.form_responses.create!(subject: @subject).start_submission!(@subject)
+    draft.update!(answers: { @question.key => "Slim 4" })
+    users(:one).update!(admin: false)
+
+    refused { while_loaded(->(session, after_load) { post_submit(session, after_load, pause: AUTHORIZED) }) { @form.update!(status: :closed) } }
+
+    assert draft.reload.draft?
+    assert_nil draft.submitted_at
+  end
+
+  test "a discard that loaded before the subject left the form's audience discards nothing" do
+    draft = @form.form_responses.create!(subject: @subject).start_submission!(@subject)
+    users(:one).update!(admin: false)
+
+    refused { while_loaded(->(session, after_load) { post_action(session, after_load, :discard, pause: AUTHORIZED) }) { @form.form_audience_rules.destroy_all } }
+
+    assert draft.reload.draft?
+  end
+
+  test "a withdrawal that loaded before updates were turned off withdraws nothing" do
+    active = active_version
+    users(:one).update!(admin: false)
+
+    refused { while_loaded(->(session, after_load) { post_action(session, after_load, :withdraw, pause: AUTHORIZED) }) { @form.update!(allow_updates: false) } }
+
+    assert active.reload.active?
+    assert_equal active, active.form_response.reload.active_submission
+  end
+
+  test "a signature that loaded before the signing grant was revoked isn't given" do
+    with_settings(feature_badges: "true") do
+      grant = respond_grant_for(people(:two))
+      signature = @form.form_questions.create!(kind: :signature, label: "Leader check", signer: "leader")
+      draft = active_version
+      assert draft.pending?
+
+      refused do
+        while_loaded(->(session, after_load) { sign(session, after_load, signature, typed_name: "Bob Baker", pause: AUTHORIZED) }, user: users(:two)) { grant.destroy! }
+      end
+
+      assert draft.reload.pending?
+      assert_empty draft.form_signatures
+    end
+  end
+
+  test "a save that loaded before a question's level stopped matching the form's doesn't write that question" do
+    with_settings(feature_badges: "true") do
+      respond_grant_for(people(:two))
+      @form.update!(respond_permission: :self)
+      own = @form.form_questions.create!(kind: :input, label: "Shoe size", data_type: :string, write_permission: :self)
+      draft = @form.form_responses.create!(subject: @subject).start_submission!(@subject)
+
+      session = while_loaded(->(session, after_load) {
+        session.patch form_response_path(@form, @subject), env: { AUTHORIZED => after_load },
+          params: { save: "Save for later", form_response: { answers: { @question.key => "Slim 4", own.key => "11" } } }
+      }, user: users(:two)) { @form.update!(respond_permission: :family) }
+
+      assert_redirected(session, edit_form_response_path(@form, @subject))
+      assert_equal({ @question.key => "Slim 4" }, draft.reload.answers)
+    end
+  end
+
   # Under the old lock order a submit locked the submission, then the
   # response, while a save locked the response, then the submission.
   test "a save and a submit at once don't deadlock when the submit locks first" do
@@ -381,18 +455,42 @@ class FormResponsesConcurrencyTest < ActionDispatch::IntegrationTest
   end
 
   # The response page's Submit button.
-  def post_submit(session, after_load)
-    session.post submit_form_response_path(@form, @subject), env: { "test.after_load" => after_load }
+  def post_submit(session, after_load, pause: "test.after_load")
+    session.post submit_form_response_path(@form, @subject), env: { pause => after_load }
   end
 
   # The response page's Withdraw or Discard button.
-  def post_action(session, after_load, action)
-    session.post public_send("#{action}_form_response_path", @form, @subject), env: { "test.after_load" => after_load }
+  def post_action(session, after_load, action, pause: "test.after_load")
+    session.post public_send("#{action}_form_response_path", @form, @subject), env: { pause => after_load }
   end
 
-  def sign(session, after_load, signature)
-    session.post sign_form_response_path(@form, @subject), env: { "test.after_load" => after_load },
-      params: { question_id: signature.id, typed_name: "Alice Anderson" }
+  def sign(session, after_load, signature, typed_name: "Alice Anderson", pause: "test.after_load")
+    session.post sign_form_response_path(@form, @subject), env: { pause => after_load },
+      params: { question_id: signature.id, typed_name: typed_name }
+  end
+
+  # Gives `person` (no admin, and no leader of the subject) a badge whose
+  # grant lets them fill in this form's responses. Returns the grant.
+  def respond_grant_for(person)
+    @badge = Badge.create!(name: "Form helper", short: "FH", color: "#336699", badge_type: badge_types(:one), permission: :added_by_admin)
+    @badge.badge_assignments.create!(person: person)
+    @form.form_badge_grants.create!(badge: @badge, access: :respond)
+  end
+
+  # Runs the request in the block (returning its session), which was allowed
+  # when it loaded the response, and checks it was refused as it would have
+  # been then, with no hooks run and no response, submission or signature
+  # changed.
+  def refused
+    audited = -> { AuditLog.where(item_type: %w[ FormResponse FormSubmission FormSignature ]).count }
+    audit_rows = audited.call
+    session = nil
+    hooks = count_hooks(HOOK_EVENTS + PAUSE_EVENTS) { session = yield }
+
+    assert_equal 302, session.response.status
+    assert_equal "You are not allowed to do that", session.flash[:notice]
+    assert_equal({}, hooks)
+    assert_equal audit_rows, audited.call
   end
 
   # A submitted version waiting for the subject's signature.
@@ -432,10 +530,10 @@ class FormResponsesConcurrencyTest < ActionDispatch::IntegrationTest
     [ first_thread, other_thread ].compact.each { |thread| thread.join(15) }
   end
 
-  def signed_in_session
+  def signed_in_session(user = users(:one))
     open_session.tap do |session|
       session.host! "localhost"
-      sign_in users(:one)
+      sign_in user
       session.get form_response_path(@form, @subject)
     end
   end
@@ -458,8 +556,8 @@ class FormResponsesConcurrencyTest < ActionDispatch::IntegrationTest
 
   # The request (a block taking session and after_load) loads the response,
   # then waits while the block runs. Returns its session.
-  def while_loaded(request)
-    session = signed_in_session
+  def while_loaded(request, user: users(:one))
+    session = signed_in_session(user)
     loaded, finished = Queue.new, Queue.new
     thread = in_thread { request.call(session, -> { loaded << true; finished.pop(timeout: 10) }) }
     assert loaded.pop(timeout: 10), "the request didn't get as far as loading the response"
@@ -469,7 +567,7 @@ class FormResponsesConcurrencyTest < ActionDispatch::IntegrationTest
     session
   ensure
     # On a failure, let the request finish before teardown cleans up.
-    finished << true
+    finished&.push(true)
     thread&.join(15)
   end
 

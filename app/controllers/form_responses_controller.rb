@@ -28,7 +28,7 @@ class FormResponsesController < InternalController
       if @response.new_record?
         # Before anything is inserted, so a refused first save runs no hooks
         # and writes no audit row (the versions database isn't rolled back).
-        authorize_current FormResponse.new(form: Form.uncached { Form.find(@form.id) }, subject: @subject)
+        authorize_current FormResponse.new(form: Form.uncached { Form.find(@form.id) }, subject: @subject), :update?
         save_new_response
       end
       # The lock every change to a response's submissions takes first
@@ -40,7 +40,7 @@ class FormResponsesController < InternalController
       # updates were turned off or the subject left its audience after this
       # request was authorized. It comes before a draft is started, so a
       # refused request runs no hooks.
-      authorize_current @response
+      authorize_locked :update?
       @submission = @response.open_submission || @response.start_submission!(current_person)
 
       @errors = @submission.assign_answers(params.dig(:form_response, :answers)&.to_unsafe_h || {}, access)
@@ -67,7 +67,10 @@ class FormResponsesController < InternalController
   def submit
     authorize @response
     @submission = @response.open_submission
-    @errors = @submission.submit!(current_person, access)
+    loaded = Loaded.from(@response)
+    @errors = while_authorized(:submit?, -> { loaded.open_unchanged?(@response.open_submission) }) do
+      @submission.submit!(current_person, access)
+    end
     if @errors.any?
       redirect_to edit_form_response_path(@form, @subject), alert: "Some required questions need an answer first.", status: :see_other
     elsif @submission.pending? || @submission.active?
@@ -80,7 +83,12 @@ class FormResponsesController < InternalController
   # POST /forms/1/responses/:subject_id/discard
   def discard
     authorize @response
-    unless @response.open_submission.discard!(by: current_person)
+    submission = @response.open_submission
+    loaded = Loaded.from(@response)
+    discarded = while_authorized(:discard?, -> { loaded.open_unchanged?(@response.open_submission) }) do
+      submission.discard!(by: current_person)
+    end
+    unless discarded
       return redirect_to form_response_path(@form, @subject), alert: changed_alert("nothing was discarded"), status: :see_other
     end
 
@@ -93,7 +101,11 @@ class FormResponsesController < InternalController
     authorize @response
     # Another request may have withdrawn it since this one loaded the response.
     submission = @response.active_submission
-    unless submission&.active? && submission.withdraw!(by: current_person)
+    loaded = Loaded.from(@response)
+    withdrawn = while_authorized(:withdraw?, -> { @response.active_submission_id == loaded.active_id && @response.open_submission.nil? }) do
+      submission&.active? && submission.withdraw!(by: current_person)
+    end
+    unless withdrawn
       return redirect_to form_response_path(@form, @subject), alert: changed_alert("it wasn't withdrawn"), status: :see_other
     end
 
@@ -108,8 +120,12 @@ class FormResponsesController < InternalController
     error = if submission.nil? || question.nil?
       "There's nothing to sign."
     else
-      submission.sign!(question, signer: current_person, typed_name: params[:typed_name], access: access,
-        ip_address: request.remote_ip, user_agent: request.user_agent)
+      loaded = Loaded.from(@response)
+      unchanged = -> { loaded.open_unchanged?(@response.open_submission) && !@response.open_submission.signature_for(question) }
+      while_authorized(:sign?, unchanged) do
+        submission.sign!(question, signer: current_person, typed_name: params[:typed_name], access: access,
+          ip_address: request.remote_ip, user_agent: request.user_agent)
+      end
     end
 
     if error
@@ -148,15 +164,42 @@ class FormResponsesController < InternalController
       current_user.person
     end
 
+    # From the form and subject as this request loaded them, until the
+    # response is locked (#authorize_locked): then as they were re-read.
     def access
       @access ||= FormAccess.new(current_person, @subject, @form)
     end
 
-    # Authorizes the update again, as the database is now: a new policy (not
+    # Authorizes `query` again, as the database is now: a new policy (not
     # the one Pundit cached, which keeps the form as first loaded) and no
     # cached queries.
-    def authorize_current(response)
-      FormResponse.uncached { authorize response, :update?, policy_class: FormResponsePolicy }
+    def authorize_current(response, query)
+      FormResponse.uncached { authorize response, query, policy_class: FormResponsePolicy }
+    end
+
+    # With the response locked and re-read, authorizes `query` again from it
+    # and its re-read form and subject, in case the form closed, updates were
+    # turned off, the subject left its audience or a grant was revoked after
+    # this request was authorized. Question permissions and signing roles
+    # follow the same re-read access from then on.
+    def authorize_locked(query)
+      authorize_current @response, query
+      @access = FormAccess.new(current_person, @response.subject, @response.form)
+    end
+
+    # Runs the block holding the response's lock, the one every change to its
+    # submissions takes first (FormSubmission#while_unchanged). While the
+    # response is as this request loaded it (`unchanged`), `query` is
+    # authorized again first (#authorize_locked). Once it has changed the
+    # block's own check finds that and changes nothing, so the request gets
+    # the same "it changed" answer as before. Keep the submission the block
+    # acts on from before: locking re-reads the response's submissions.
+    def while_authorized(query, unchanged)
+      FormResponse.transaction do
+        @response.lock!
+        authorize_locked query if unchanged.call
+        yield
+      end
     end
 
     # Another request may be saving the same first response; if so, use that
