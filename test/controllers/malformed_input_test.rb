@@ -53,6 +53,36 @@ class MalformedInputTest < ActionDispatch::IntegrationTest
     assert_includes response.parsed_body.map { |entry| entry["id"] }, event.id
   end
 
+  test "the calendar feed refuses a year it can't store" do
+    sign_in @admin.user
+
+    [ %w[ 1899-12-01T00:00:00Z 1899-12-31T00:00:00Z ], %w[ 2201-01-01T00:00:00Z 2201-01-31T00:00:00Z ] ].each do |start_time, end_time|
+      post "/calendar/calendar.json", params: { events: "1", start_time: start_time, end_time: end_time }, as: :json
+
+      assert_response :bad_request
+      assert_equal [], response.parsed_body
+    end
+  end
+
+  test "the calendar feed refuses a range longer than 400 days" do
+    sign_in @admin.user
+
+    post "/calendar/calendar.json", params: { events: "1", birthdays: "1", start_time: "2026-01-01T00:00:00Z", end_time: "2027-02-06T00:00:00Z", q: { name_i_cont: "" } }, as: :json
+
+    assert_response :bad_request
+    assert_equal [], response.parsed_body
+  end
+
+  test "the birthday feed answers with no search or a plain-text one" do
+    sign_in @admin.user
+
+    [ {}, { q: "x" } ].each do |query|
+      post "/calendar/calendar.json", params: { birthdays: "1", start_time: "2026-01-01T00:00:00Z", end_time: "2026-12-31T00:00:00Z" }.merge(query), as: :json
+
+      assert_response :success
+    end
+  end
+
   # --- relationships --------------------------------------------------------
 
   test "the new relationship form opens with no type chosen" do
@@ -70,7 +100,7 @@ class MalformedInputTest < ActionDispatch::IntegrationTest
       post person_relationships_path(@member), params: { relationship: { child_id: @teammate.id } }
     end
 
-    assert_response :precondition_required
+    assert_response :unprocessable_entity
     assert_select "form"
     assert_match "Choose who this person is in the relationship", response.body
   end
@@ -82,8 +112,40 @@ class MalformedInputTest < ActionDispatch::IntegrationTest
       post person_relationships_path(@member), params: { relationship: { start_node: "#{relationship_types(:one).id}:x", child_id: @teammate.id } }
     end
 
-    assert_response :precondition_required
+    assert_response :unprocessable_entity
     assert_select "form"
+  end
+
+  test "adding a relationship with both people but no type creates nothing" do
+    sign_in @member.user
+
+    assert_no_difference -> { Relationship.count } do
+      post person_relationships_path(@member), params: { relationship: { parent_id: @member.id, child_id: @teammate.id } }
+    end
+
+    assert_response :unprocessable_entity
+    assert_match "Choose who this person is in the relationship", response.body
+  end
+
+  test "adding a relationship with a type id but no start node is refused" do
+    sign_in @member.user
+
+    assert_no_difference -> { Relationship.count } do
+      post person_relationships_path(@member), params: { relationship: { relationship_type_id: relationship_types(:one).id, parent_id: @member.id, child_id: @teammate.id } }
+    end
+
+    assert_response :unprocessable_entity
+  end
+
+  test "adding a relationship of an unknown type shows the form again" do
+    sign_in @member.user
+
+    assert_no_difference -> { Relationship.count } do
+      post person_relationships_path(@member), params: { relationship: { start_node: "bogus:p", child_id: @teammate.id } }
+    end
+
+    assert_response :unprocessable_entity
+    assert_match "Choose who this person is in the relationship", response.body
   end
 
   test "a relationship with no type or person adds an error instead of raising" do
@@ -99,7 +161,7 @@ class MalformedInputTest < ActionDispatch::IntegrationTest
   test "the team list ignores a value given to the top-level filter" do
     sign_in @admin.user
 
-    [ "1", "ZAP" ].each do |value|
+    [ "1", "ZAP", [ "1", "2" ] ].each do |value|
       get teams_path, params: { q: { top_level: value } }
 
       assert_response :success
@@ -114,6 +176,17 @@ class MalformedInputTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_select ".invalid-feedback, .error", text: /is not included in the list/
     assert_equal "has_account", @team.reload.join_permission
+  end
+
+  test "updating a team with an out-of-range or numeric join permission is refused" do
+    sign_in @admin.user
+
+    [ "2147483648", "1" ].each do |value|
+      patch team_path(@team), params: { team: { join_permission: value } }
+
+      assert_response :unprocessable_entity
+      assert_equal "has_account", @team.reload.join_permission
+    end
   end
 
   test "updating a team with a real join permission still works" do
@@ -139,6 +212,32 @@ class MalformedInputTest < ActionDispatch::IntegrationTest
       assert_select "input[name=starts_at][value=?]", "2026-01-05T00:00"
       assert_select "input[name=ends_at][value=?]", "2026-01-20T00:00"
     end
+  end
+
+  test "the time clock summary falls back to the period's dates for a year it can't store" do
+    period = TimeClockPeriod.create!(name: "Build season", team: @team, permission: "added_by_admin",
+                                     start_time: Time.zone.parse("2026-01-05 09:00"), end_time: Time.zone.parse("2026-01-20 17:00"))
+    sign_in @admin.user
+
+    [ { starts_at: "1899-12-01T00:00", ends_at: "1899-12-31T00:00" }, { starts_at: "2201-01-01T00:00", ends_at: "2201-01-31T00:00" } ].each do |range|
+      get summary_time_clock_period_path(period), params: range
+
+      assert_response :success
+      assert_select "input[name=starts_at][value=?]", "2026-01-05T00:00"
+      assert_select "input[name=ends_at][value=?]", "2026-01-20T00:00"
+    end
+  end
+
+  test "the time clock summary falls back to the period's dates for a span longer than 400 days" do
+    period = TimeClockPeriod.create!(name: "Build season", team: @team, permission: "added_by_admin",
+                                     start_time: Time.zone.parse("2026-01-05 09:00"), end_time: Time.zone.parse("2026-01-20 17:00"))
+    sign_in @admin.user
+
+    get summary_time_clock_period_path(period), params: { starts_at: "2026-01-01T00:00", ends_at: "2027-02-06T00:00" }
+
+    assert_response :success
+    assert_select "input[name=starts_at][value=?]", "2026-01-05T00:00"
+    assert_select "input[name=ends_at][value=?]", "2026-01-20T00:00"
   end
 
   test "the time clock summary still uses a valid range" do

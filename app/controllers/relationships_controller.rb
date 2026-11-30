@@ -17,7 +17,9 @@ class RelationshipsController < InternalController
       policy_scope(Person).find_by(id: id) || related_people.find(id)
     end
     authorize @relationship
-    if @relationship.parent.present? && @relationship.child.present?
+    if @relationship.errors.include?(:start_node)
+      render :new, status: 422
+    elsif @relationship.parent.present? && @relationship.child.present?
       if @relationship.save
         redirect_to @person
       else

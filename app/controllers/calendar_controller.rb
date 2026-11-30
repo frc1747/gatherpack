@@ -1,4 +1,7 @@
 class CalendarController < InternalController
+  # The longest range the feed answers; a calendar view asks for at most a year.
+  MAX_RANGE = 400.days
+
   def index
     # The page itself lists nothing; it loads its entries from #calendar.
     skip_policy_scope
@@ -13,7 +16,7 @@ class CalendarController < InternalController
       format.json do
         start_time = calendar_time(params[:start_time])
         end_time = calendar_time(params[:end_time])
-        next render(json: [], status: :bad_request) unless start_time && end_time
+        next render(json: [], status: :bad_request) unless start_time && end_time && end_time - start_time <= MAX_RANGE
 
         if params[:events]
           ransacked_events = policy_scope(Event).ransack(params[:q]).result(distinct: true)
@@ -28,11 +31,12 @@ class CalendarController < InternalController
           @start_time_year = start_time.year
           @end_time_year = end_time.year
 
+          query = params[:q].is_a?(ActionController::Parameters) ? params[:q] : {}
           ransacked_people = policy_scope(Person).ransack(
-            { display_name_i_cont: params[:q][:name_i_cont] },
+            { display_name_i_cont: query[:name_i_cont] },
             auth_object: current_user
           ).result(distinct: true)
-          ransacked_people = ransacked_people.where(id: Team.find(params[:q][:team_id_eq]).all_people.select(:id)) if params[:q][:team_id_eq].present?
+          ransacked_people = ransacked_people.where(id: Team.find(query[:team_id_eq]).all_people.select(:id)) if query[:team_id_eq].present?
           ransacked_people = ransacked_people.where(id: params[:person_id]) if params[:person_id]
           birthday_field = PersonField.system.find_by(system_source: "birthday")
           ransacked_people = ransacked_people.where(id: birthday_field.readable_subjects_for(current_user.person).select(:id)) if birthday_field
@@ -59,9 +63,10 @@ class CalendarController < InternalController
   private
 
   # The feed's range comes from the calendar as ISO 8601 times; anything else
-  # (missing, malformed, out of range) is nil.
+  # (missing, malformed, a year the database can't compare) is nil.
   def calendar_time(value)
-    Time.zone.iso8601(value) if value.is_a?(String)
+    time = Time.zone.iso8601(value) if value.is_a?(String)
+    time if time&.year&.between?(1900, 2200)
   rescue ArgumentError
     nil
   end

@@ -23,7 +23,7 @@ class Team < ApplicationRecord
   validate :parent_not_below_itself, if: :parent_id_changed?
 
   # Ransack passes the filter's value along; it only switches the scope on.
-  scope :top_level, ->(_ = nil) { where(parent_id: nil) }
+  scope :top_level, ->(*) { where(parent_id: nil) }
 
   def self.ransackable_scopes(auth_object = nil)
     [ :top_level ]

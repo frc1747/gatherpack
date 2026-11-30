@@ -47,12 +47,14 @@ class Relationship < ApplicationRecord
   # and adds an error for the form instead.
   def reify
     type_id, side = start_node.to_s.split(":")
-    unless node_occupant.present? && type_id.present? && side.in?(%w[ p c ])
+    type = RelationshipType.find_by(id: type_id) if type_id.present?
+    unless node_occupant.present? && type && side.in?(%w[ p c ])
+      self.relationship_type = self.parent = self.child = nil
       errors.add(:start_node, "Choose who this person is in the relationship")
       return
     end
 
-    self.relationship_type = RelationshipType.find(type_id)
+    self.relationship_type = type
 
     if side == "p"
       self.parent = node_occupant
@@ -85,6 +87,7 @@ class Relationship < ApplicationRecord
   end
 
   def permission_check
+    return if relationship_type.nil? # belongs_to reports it
     return consent_check if relationship_type.guardianship_consented?
 
     errors.tap do |t|

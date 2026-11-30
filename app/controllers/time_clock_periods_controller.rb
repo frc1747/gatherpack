@@ -2,6 +2,9 @@ class TimeClockPeriodsController < InternalController
   before_action :set_time_clock_period, only: %i[ show summary edit update destroy ]
   before_action :permission_keys, only: %i[ new create edit update ]
 
+  # The longest span the summary lays out day by day.
+  MAX_SUMMARY_SPAN = 400.days
+
   # GET /time_clock_periods
   def index
     @q = policy_scope(TimeClockPeriod).ransack(params[:q])
@@ -29,14 +32,18 @@ class TimeClockPeriodsController < InternalController
       .where(time_clock_period: @time_clock_period)
       .where.not(end_time: nil)
 
-    # A time that doesn't read falls back to the period's own dates.
+    # A time that doesn't read, or a span longer than MAX_SUMMARY_SPAN, falls
+    # back to the period's own dates.
+    period_start = @time_clock_period.start_time.in_time_zone(time_zone)
+    period_end   = @time_clock_period.end_time.in_time_zone(time_zone)
     starts_at = summary_time(params[:starts_at])
     ends_at   = summary_time(params[:ends_at])
+    starts_at = ends_at = nil if (ends_at || period_end) - (starts_at || period_start) > MAX_SUMMARY_SPAN
     @punches = @punches.where("start_time >= ?", starts_at) if starts_at
     @punches = @punches.where("start_time <= ?", ends_at) if ends_at
 
-    @start_date = starts_at&.to_date || @time_clock_period.start_time.in_time_zone(time_zone).to_date
-    @end_date   = ends_at&.to_date || @time_clock_period.end_time.in_time_zone(time_zone).to_date
+    @start_date = (starts_at || period_start).to_date
+    @end_date   = (ends_at || period_end).to_date
 
     @daily_stats = (@start_date..@end_date).each_with_object({}) do |date, h|
       h[date] = { hours: 0.0, people: Set.new }
@@ -125,9 +132,11 @@ class TimeClockPeriodsController < InternalController
     end
 
     # The summary's filter sends ISO 8601 times (datetime-local fields);
-    # anything else (junk, out of range) is nil.
+    # anything else (junk, out of range, a year the database can't compare)
+    # is nil.
     def summary_time(value)
-      Time.zone.iso8601(value) if value.is_a?(String) && value.present?
+      time = Time.zone.iso8601(value) if value.is_a?(String) && value.present?
+      time if time&.year&.between?(1900, 2200)
     rescue ArgumentError
       nil
     end
