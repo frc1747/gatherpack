@@ -72,8 +72,8 @@ class TokensController < InternalController
     # holder's id doesn't match any record.
     def assign_token_params(template)
       @token.assign_attributes(token_params)
-      true
-    rescue ArgumentError, NeatIds::Error
+      return true unless @token.unfound_neat_id_attributes.include?("tokenable_nid")
+
       @token.errors.add(:tokenable_nid, "doesn't match anyone")
       render template, status: :unprocessable_entity
       false
