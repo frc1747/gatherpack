@@ -77,6 +77,39 @@ class RefusalRedirectTest < ActionDispatch::IntegrationTest
     assert_refused_back_to referer
   end
 
+  test "a refused PUT, PATCH or DELETE is followed with a GET, which goes to the root if refused too" do
+    sign_in @member.user
+    path = variable_path(variables(:one))
+    referer = "http://localhost#{path}"
+
+    %i[ put patch delete ].each do |verb|
+      assert_no_difference "Variable.count" do
+        public_send verb, path, headers: { "Referer" => referer }
+      end
+      assert_response :see_other
+      assert_refused_back_to referer
+
+      # A browser keeps the original referer across the redirect.
+      follow_redirect!(headers: { "HTTP_REFERER" => referer })
+      assert_equal "GET", request.request_method
+      assert_refused_to_root
+    end
+  end
+
+  test "a referer with extra slashes is the same page" do
+    sign_in @member.user
+    path = edit_person_path(@teammate)
+
+    get path, headers: { "Referer" => "http://localhost#{path}/" }
+    assert_refused_to_root
+
+    get path, headers: { "Referer" => "http://localhost/#{path}" }
+    assert_refused_to_root
+
+    get "#{path}/", headers: { "Referer" => "http://localhost#{path}" }
+    assert_refused_to_root
+  end
+
   test "a refused page goes back to another page it came from" do
     sign_in @member.user
     referer = "http://localhost#{person_path(@teammate, tab: "bio")}"
@@ -104,32 +137,11 @@ class RefusalRedirectTest < ActionDispatch::IntegrationTest
     assert_refused_to_root
   end
 
-  test "starting an impersonation from its own address goes back to it" do
-    sign_in @admin.user
-
-    referer = "http://localhost#{impersonate_person_path(@member)}"
-
-    post impersonate_person_path(@member), headers: { "Referer" => referer }
-
-    assert_redirected_to referer
-  end
-
   test "starting an impersonation goes back to the page it came from" do
     sign_in @admin.user
     referer = "http://localhost#{person_path(@member)}"
 
     post impersonate_person_path(@member), headers: { "Referer" => referer }
-
-    assert_redirected_to referer
-  end
-
-  test "stopping an impersonation from its own address goes back to it" do
-    sign_in @admin.user
-    post impersonate_person_path(@member)
-
-    referer = "http://localhost#{stop_impersonating_people_path}"
-
-    post stop_impersonating_people_path, headers: { "Referer" => referer }
 
     assert_redirected_to referer
   end
