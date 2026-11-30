@@ -31,8 +31,3 @@ Rails.application.configure do
   # Report violations in the browser console without enforcing the policy.
   config.content_security_policy_report_only = true
 end
-
-# The csp_enforce setting switches controller responses to enforcing it.
-Rails.application.config.to_prepare do
-  ApplicationController.include(ContentSecurityPolicyEnforcement)
-end
