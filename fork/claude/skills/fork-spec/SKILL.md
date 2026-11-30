@@ -11,7 +11,7 @@ description: Write or revise HBR fork specs, pitches, backlog items and task bri
 |---|---|---|
 | Spec | `fork/specs/<feature>-spec.md` | The design a worker builds from. |
 | Pitch | `fork/pitches/NN-<slug>.md` (+ README index) | Feature ideas, built or not. Check the index first: if a pitch covers the idea, say so instead of writing a new one. |
-| Backlog item | `fork/backlog/BL-NNN-<slug>.md` + README index row | Bugs and tasks found but not started, detailed enough to pick up cold: evidence (upstream commit + line numbers), proposed fix, tests, fork notes. Items that would reveal an unreleased security fix go in the local private backlog (`notes/private-backlog/SBL-NNN`) instead. When an item gets a branch, it moves to `FORK.md`; remove shipped items. |
+| Backlog item | `fork/backlog/BL-NNN-<slug>.md` + README index row | Bugs and tasks found but not started, detailed enough to pick up cold: evidence (upstream commit + line numbers), proposed fix, tests, fork notes. Items that would reveal an unreleased security fix go in the local private backlog (`notes/private-backlog/SBL-NNN`) instead. When an item gets a branch, `FORK.md` tracks the branch; the item and its row stay, and only their status changes (never delete an item). |
 | Task brief | `~/dev/gatherpack/tasks/NNN-slug.md` (never committed) | From `fork/claude/task-template.md`. |
 
 All of these except task briefs are pushed straight to `hbr/platform`.

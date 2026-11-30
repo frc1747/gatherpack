@@ -120,9 +120,11 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
   - `waiting`: ready to do, deliberately parked.
   - `blocked`: can't start yet; the item says on what.
   - `started`: has a branch, not yet in production; tracked in `FORK.md`.
-  - `shipped hbr.N`: in our production since release `hbr.N`. Keep the row and its file for one release cycle, then delete both, except `upstream` kinds: keep those, since the file is the write-up for a later upstream issue or PR.
-  - `done`: upstream merged it or fixed it themselves. Keep the row and its file for one release cycle, then delete both.
+  - `shipped hbr.N`: in our production since release `hbr.N`.
+  - `done`: upstream merged it or fixed it themselves.
   - `dropped`: decided against it. Record why in the item file.
+
+Items are never deleted: when one changes, update its status here and in its file.
 
 ## Adding an item
 
