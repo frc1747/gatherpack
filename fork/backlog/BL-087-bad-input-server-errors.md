@@ -35,6 +35,7 @@ The full campaign (2026-11-27/28: student, parent, mentor, student2 and architec
 | A NUL byte in any search box or text field (search, time clock, check-ins, memberships, inventory, orders) | `ArgumentError: string contains null byte` | about 110 |
 | `PATCH /users/:id` with `user[person_id]` | permitted in `users_controller.rb` but `users` has no such column: unknown attribute | not seen in scans (code reading) |
 | Any record id with an unknown prefix | `NeatIds::Error` from `application_record.rb:43` (beyond calendar notes) | 318 |
+| Any list with a malformed `q[g]` (groupings) or a nested `q[s][...]` sort | `Ransack::InvalidSearchError` (a plain `ArgumentError`) from `.ransack(params[:q])`; every list that passes `params[:q]` straight through (found in task 520's review, 2026-11-29) | code reading |
 
 ## Where things are (upstream `3d5ce8f96`)
 

@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (follows `feature/security-series`) |
 | Priority | medium |
-| Status | not started |
+| Status | started (step 3, the setting, is on `feature/security-series`, off by default; steps 1-2 on Ditto after hbr.57) |
 | Added | 2026-11-25 |
 | Upstream base checked | `3d5ce8f96` |
 | Planned branch | on `feature/security-series` |
