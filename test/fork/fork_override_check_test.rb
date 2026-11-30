@@ -22,6 +22,10 @@ class ForkOverrideCheckTest < Minitest::Test
       .merge(%w[ GIT_AUTHOR_EMAIL GIT_COMMITTER_EMAIL ].to_h { |key| [ key, "test@example.com" ] })
     @env.each { |key, value| ENV[key] = value }
     git "init", "--quiet"
+    # No background gc/maintenance: it can still be writing in @dir when
+    # teardown removes it.
+    git "config", "gc.auto", "0"
+    git "config", "maintenance.auto", "false"
     write ORIGINAL, "original\n"
     write OVERRIDE, "replacement\n"
     commit "Start"

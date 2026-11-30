@@ -60,6 +60,10 @@ class ForkChangelogTest < Minitest::Test
     @dir = Dir.mktmpdir("fork-changelog")
     @time = 1_700_000_000
     git "init", "--quiet", "--initial-branch=upstream-main"
+    # No background gc/maintenance: it can still be writing in @dir when
+    # teardown removes it.
+    git "config", "gc.auto", "0"
+    git "config", "maintenance.auto", "false"
     commit "README.md", "upstream\n", "Initial upstream commit"
 
     git "checkout", "--quiet", "-b", "hbr/platform"
