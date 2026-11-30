@@ -120,7 +120,27 @@ class WidgetsControllerTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_select "turbo-frame##{ActionView::RecordIdentifier.dom_id(widget)} .widget-body strong", "team"
       assert_select "style", text: /\[data-widget="#{widget.neat_id}"\] \{\s*strong \{ color: red; \}/
-      assert_select ".widget-body[data-widget-code-value=?]", "return () => {}"
+      assert_select ".widget-body script[type='text/x-widget-code'][data-widget-target=code]", text: "return () => {}"
+    end
+  end
+
+  test "the body's code escapes what would end or hide its script element" do
+    with_feature do
+      widget = Widget.create!(title: "Tricky", content: "Hi", javascript: %(const s = "</SCRIPT><!-- x"))
+      sign_in @member
+      get body_widget_path(widget)
+      assert_includes response.body, %(const s = "<\\/SCRIPT><\\!-- x")
+      assert_not_includes response.body, "</SCRIPT>"
+    end
+  end
+
+  test "a widget without JavaScript renders no script" do
+    with_feature do
+      widget = Widget.create!(title: "Plain", content: "Hi")
+      sign_in @member
+      get body_widget_path(widget)
+      assert_select ".widget-body", 1
+      assert_select "script", 0
     end
   end
 

@@ -50,6 +50,16 @@ module WidgetsHelper
     html.to_s.strip.empty? && (widget.dynamic || widget.javascript.blank?)
   end
 
+  # The widget's JavaScript, for the widget controller to run. The element is
+  # inert (not a JavaScript type), so it never runs by itself and needs no
+  # nonce; "</script" and "<!--" are escaped so the code can't end or hide it.
+  def widget_code_tag(widget)
+    return if widget.javascript.blank?
+
+    code = widget.javascript.gsub(%r{</(script)}i, "<\\/\\1").gsub("<!--", "<\\!--")
+    tag.script(code.html_safe, type: "text/x-widget-code", data: { widget_target: "code" })
+  end
+
   # The widget's stylesheet, applied only inside the widget.
   def scoped_widget_stylesheet(widget)
     return if widget.stylesheet.blank?
