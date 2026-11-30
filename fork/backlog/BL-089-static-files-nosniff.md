@@ -4,10 +4,10 @@
 |---|---|
 | Kind | upstream bug (hardening) |
 | Priority | low (nosniff covered for HBR) |
-| Status | not started (HBR's nosniff covered by a Cloudflare rule since 2026-11-25) |
+| Status | started (`feature/security-series`, task 524; Cross-Origin-Opener-Policy left out, see Result) |
 | Added | 2026-11-25 (widened 2026-11-26) |
 | Upstream base checked | `3d5ce8f96` |
-| Planned branch | `feature/static-headers` (from `upstream/main`) |
+| Planned branch | `feature/security-series` |
 | Upstream issue / PR | none yet |
 
 ## Summary
@@ -47,3 +47,10 @@ The risk is small. `offline.html` and the error pages hold no actions, so framin
 ## Fork strategy notes
 
 Upstream file edit (`production.rb`): add it to `FORK.md` "Upstream files touched". Step 2 is fork-only. Confirm with Corey before any issue or PR. A Cloudflare response-header rule could cover HBR without code, but other GatherPack installs need the code fix.
+
+## Result (task 524)
+
+- Static files now send `x-content-type-options: nosniff`, `x-frame-options: SAMEORIGIN`, `cross-origin-resource-policy: same-origin` and the fork's Permissions-Policy (lowercase names, as Rack 3 requires).
+- Cache-Control is unchanged: the year-long immutable header comes from `feature/local-assets` and covers only digested `/assets/` files; putting it in `public_file_server.headers` would cache `offline.html`, the error pages and icons for a year. Step 1's cache value above is wrong for that reason.
+- Step 3 (Cross-Origin-Opener-Policy) is left out: MCP connector clients run the OAuth consent and sign-in in a popup, and COOP anywhere in that chain cuts the popup off from its opener. The scan rated it Low.
+- There is no Microsoft sign-in in the code (providers: developer, Google, Discord, GitHub).

@@ -4,10 +4,10 @@
 |---|---|
 | Kind | upstream dependency |
 | Priority | medium |
-| Status | waiting on a Trix release (checked 2026-11-29: none bundles a fixed DOMPurify) |
+| Status | started (`feature/security-series`, task 523: Trix 2.1.19 rebuilt with DOMPurify 3.5.0, vendored) |
 | Added | 2026-11-25 |
 | Upstream base checked | `3d5ce8f96` |
-| Planned branch | none until a fixed `action_text-trix` exists; then `feature/trix-bump` (from `upstream/main`) |
+| Planned branch | `feature/security-series` (vendored build until `action_text-trix` bundles DOMPurify 3.4.17+) |
 | Upstream issue / PR | none yet |
 
 ## Summary
@@ -46,3 +46,7 @@ ZAP's Retire.js check flags `/assets/trix-*.js` (High, medium confidence): Trix 
 ## Fork strategy notes
 
 The lockfile is upstream's, so the bump belongs upstream as an issue or PR; confirm with Corey first. Lower priority than BL-088: an enforced CSP blunts most of what these advisories allow.
+
+## Result (task 523)
+
+The fork serves `vendor/javascript/trix.js`: Trix 2.1.19 built with its own rollup build and DOMPurify 3.5.0 (Trix allows `dompurify ^3.2.5`). `config/importmap.rb` pins it; `vendor/javascript/TRIX-BUILD.md` has the exact commands and checksums. A test fails if the served Trix bundles any DOMPurify other than 3.5.0. Drop the vendored file once `action_text-trix` ships DOMPurify 3.4.17+ (check at each sync). The issue draft above is still worth sending upstream: Corey decides.

@@ -4,10 +4,10 @@
 |---|---|
 | Kind | upstream bug (three cases) + fork bug (`feature/forms`, two cases) |
 | Priority | low |
-| Status | not started |
+| Status | started (`feature/security-series`, `feature/forms`, `feature/orders`) |
 | Added | 2026-11-25 (calendar case 2026-11-26; campaign cases 2026-11-28) |
 | Upstream base checked | `3d5ce8f96` |
-| Planned branch | `feature/bad-input-422` (from `upstream/main`) for the upstream cases; the forms cases on `feature/forms` |
+| Planned branch | `feature/security-series` (upstream cases, tasks 525-526), `feature/forms` (concurrent saves and submits, task 527), `feature/orders` (funding source kind, task 528) |
 | Upstream issue / PR | none yet |
 
 ## Summary
@@ -77,3 +77,11 @@ Campaign cases (same branch):
 ## Fork strategy notes
 
 Found by `~/dev/gatherpack-import/jobs/zap/` (authenticated scan, student role). Upstream cases: confirm with Corey before any issue or PR. The forms cases are fork-only and go on `feature/forms`.
+
+## Result (tasks 525-528)
+
+- App-wide (525, `feature/security-series`): unknown neat ids are a validation error; bad signed ids get "That request couldn't be read." (redirect for HTML, 422 otherwise); NUL bytes are stripped from the query string and form-encoded bodies before Warden (middleware; not JSON, multipart, unsized bodies or `/rails/action_mailbox/`) and from every parsed copy in a prepended controller callback (skipped for gateway webhooks, so their rate limit runs first); malformed Ransack params are dropped or answered "That search couldn't be read."; id filters accept only uuids. Text `q` is left alone except on controllers that index into it (`config/initializers/search_param_shapes.rb`).
+- Screens (526): calendar feed dates (year 1900..2200, list-valued filters 400), relationship form without a type (422), `top_level` with any argument, team `join_permission` enum, time clock summary (bad or huge ranges fall back to the period), punch edit with no start time, users' `person_id` permit removed.
+- Forms (527, `feature/forms`): every change to a response's submissions takes the response's row lock first and re-reads the submission; double saves, double submits, save-vs-submit, submit-vs-sign/discard and content changes during a submit no longer error, deadlock or overwrite a submitted version. New notices: "This response changed while you had it open, so your answers weren't saved." (and its submit/discard/withdraw/sign variants).
+- Orders (528, `feature/orders`): funding source `kind` validates.
+- Left open: two Saves with different answers on one draft (last wins, as before); a page opened long ago still overwrites a newer save (needs a version field); `FormResponseMerge` doesn't take the response lock; activation's profile re-sync could in principle lock in the opposite order to a profile edit.
