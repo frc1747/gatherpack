@@ -97,8 +97,29 @@ class ApplicationController < ActionController::Base
     redirect_to root_path, notice: "You are not allowed to do that" unless architect?
   end
 
+  # A 302 leaves a PUT, PATCH or DELETE as it is, so those get a 303, which
+  # is followed with a GET.
   def pundit_not_authorized
-    redirect_back_or_to root_path, notice: "You are not allowed to do that"
+    status = request.get? || request.head? ? :found : :see_other
+    redirect_to safe_back_location, notice: "You are not allowed to do that", status: status
+  end
+
+  # The page the request came from, if it is on this site, and the root
+  # otherwise. A GET or HEAD never goes back to its own path (query strings and
+  # extra slashes aside): it would only be refused again, in a loop. Other
+  # requests may go back, as their redirect is followed with a GET.
+  def safe_back_location
+    referer = url_from(request.referer)
+    return root_path if referer.nil?
+    return root_path if (request.get? || request.head?) && same_path?(URI(referer).path, request.path)
+
+    referer
+  end
+
+  # Compares paths the way the router reads them.
+  def same_path?(path, other)
+    utils = ActionDispatch::Journey::Router::Utils
+    utils.normalize_path(path) == utils.normalize_path(other)
   end
 
   def set_time_zone(&block)
