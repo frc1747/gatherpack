@@ -157,6 +157,46 @@ class Orders::FundingSourcesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a source with an unknown kind is refused and not created" do
+    with_orders(@world) do
+      sign_in @world.funding_manager.user
+
+      [ "x", "" ].each do |kind|
+        assert_no_difference "FundingSource.count" do
+          post orders_funding_sources_url, params: { funding_source: { team_id: @world.robotics.id, name: "Gift", kind: kind } }
+        end
+        assert_response :unprocessable_entity
+        assert_select ".funding_source_kind .invalid-feedback", /is not included in the list/
+      end
+    end
+  end
+
+  test "an update to an unknown kind is refused and changes nothing" do
+    with_orders(@world) do
+      sign_in @world.funding_manager.user
+
+      [ "x", "" ].each do |kind|
+        assert_no_changes -> { @source.reload.attributes } do
+          patch orders_funding_source_url(@source), params: { funding_source: { name: "Changed", kind: kind } }
+        end
+        assert_response :unprocessable_entity
+        assert_select ".funding_source_kind .invalid-feedback", /is not included in the list/
+      end
+    end
+  end
+
+  test "a funding manager can change a source to each real kind" do
+    with_orders(@world) do
+      sign_in @world.funding_manager.user
+
+      FundingSource.kinds.keys.each do |kind|
+        patch orders_funding_source_url(@source), params: { funding_source: { kind: kind } }
+        assert_redirected_to orders_funding_source_url(@source)
+        assert_equal kind, @source.reload.kind
+      end
+    end
+  end
+
   test "a source needs a restriction when it is restricted" do
     with_orders(@world) do
       sign_in @world.funding_manager.user

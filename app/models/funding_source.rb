@@ -12,7 +12,7 @@ class FundingSource < ApplicationRecord
   has_many :direct_order_lines, class_name: "OrderLine", dependent: :restrict_with_error
   has_many_attached :documents
 
-  enum :kind, { general: 0, restricted: 1 }
+  enum :kind, { general: 0, restricted: 1 }, validate: true
 
   monetize :amount_cents, allow_nil: true
   monetize :spent_outside_cents

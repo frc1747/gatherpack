@@ -105,6 +105,13 @@ class FundingSourceTest < ActiveSupport::TestCase
     assert_not FundingSource.new(team: @world.robotics, name: "Dates", starts_on: Date.new(2027, 2, 1), ends_on: Date.new(2027, 1, 1)).valid?
   end
 
+  test "an unknown kind is a validation error" do
+    source = FundingSource.new(team: @world.robotics, name: "Gift", kind: "x")
+
+    assert_not source.valid?
+    assert source.errors.of_kind?(:kind, :inclusion)
+  end
+
   test "usable by its team and the teams below" do
     source = FundingSource.new(team: @world.robotics, name: "Robotics")
 
