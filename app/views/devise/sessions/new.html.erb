@@ -1,3 +1,6 @@
+<%# Signing out ends the session and its CSP nonce; load this page afresh so the browser holds to the new one. %>
+<% content_for :head do %><meta name="turbo-visit-control" content="reload"><% end %>
+
 <%- if Settings[:local_auth] %>
   <div class="col-md-6 m-auto">
     <div class="card">

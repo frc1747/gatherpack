@@ -191,6 +191,27 @@ class PagesHelperTest < ActionView::TestCase
     assert_script_nonce %(<p title="<script>"), %(<p title="<script>")
   end
 
+  test "an attribute quote left open keeps the rest of the output inside the tag" do
+    assert_script_nonce %(<p title="foo ><script>a()</script>), %(<p title="foo ><script>a()</script>)
+    assert_script_nonce %(<script nonce="abc123">a()</script><p title='x><script>b()</script>), %(<script>a()</script><p title='x><script>b()</script>)
+  end
+
+  # A browser reads "<!--" in a script as the start of an escaped section, and a
+  # "<script" inside that as one more level, which its "</script" closes.
+  test "a script's end is found as a browser finds it" do
+    [
+      [ %{<script nonce="abc123">const s = "<!-- <script>x</script> <script>y</script> -->";</script><script nonce="abc123">b()</script>},
+        %{<script>const s = "<!-- <script>x</script> <script>y</script> -->";</script><script>b()</script>} ],
+      [ %{<script nonce="abc123">a("<!--")</script><script nonce="abc123">b()</script>}, %{<script>a("<!--")</script><script>b()</script>} ],
+      [ %{<script nonce="abc123">a("<!-- <script>")</script>"-->")</script><script nonce="abc123">b()</script>},
+        %{<script>a("<!-- <script>")</script>"-->")</script><script>b()</script>} ],
+      [ %{<script nonce="abc123">a("<!--><script>")</script><script nonce="abc123">b()</script>}, %{<script>a("<!--><script>")</script><script>b()</script>} ],
+      [ %{<script nonce="abc123">a("<script>")</script><script nonce="abc123">b()</script>}, %{<script>a("<script>")</script><script>b()</script>} ]
+    ].each do |expected, content|
+      assert_script_nonce expected, content
+    end
+  end
+
   # Text the author printed as html_safe, from a record, can be anything.
   test "output with many tags left open takes linear time" do
     [
@@ -198,7 +219,9 @@ class PagesHelperTest < ActionView::TestCase
       %(<a x="<a" ) * 6_000 + "<",
       %(<a x=<a ) * 7_500,
       "<script " * 7_500,
-      "<!-- " * 12_000
+      "<!-- " * 12_000,
+      "<script><!--" + "<script></script>" * 4_000,
+      "<script><!--<script>" + "</script><script>" * 4_000
     ].each do |text|
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       render_page("<%= raw text %>", nonce: "abc123", locals: { text: text })

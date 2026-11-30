@@ -3,17 +3,16 @@ module PagesHelper
   # quoted value stays part of the value. A quote left open runs to the end, as
   # it does in a browser.
   HTML_ATTRIBUTE = /[^\s\/>][^\s\/>=]*+(?:\s*+=\s*+(?:"[^"]*+(?:"|\z)|'[^']*+(?:'|\z)|[^\s>]++))?/
-  HTML_ATTRIBUTES = /(?<attributes>(?:[\s\/]++|#{HTML_ATTRIBUTE})*+)/
-  # A comment or a start tag. An element whose content a browser reads as text is
-  # matched with its content, so a "<script" written inside isn't taken for a tag.
-  # A tag with no ">" runs to the end, so every match moves past what it read and
-  # the scan takes linear time.
-  HTML_COMMENT_OR_TAG = %r{
-    <!--(?:-?>|.*?(?:--!?>|\z)) |
-    <(?<text_element>script|style|textarea|title|iframe|xmp|noembed|noframes|noscript)(?=[\s/>])
-      #{HTML_ATTRIBUTES}> .*?(?=</\k<text_element>[\s/>]|\z) |
-    <[a-z][^\s/>]*+ #{HTML_ATTRIBUTES} (?:>|\z)
-  }mix
+  HTML_COMMENT = /<!--(?:-?>|.*?(?:--!?>|\z))/m
+  # A start tag. One with no ">" runs to the end, as it does in a browser, so a
+  # match never fails once "<" and a letter are found and the scan stays linear.
+  HTML_START_TAG = /<(?<name>[a-z][^\s\/>]*+)(?<attributes>(?:[\s\/]++|#{HTML_ATTRIBUTE})*+)(?<end>>|\z)/i
+  # Elements whose content a browser reads as text up to their end tag.
+  HTML_TEXT_ELEMENTS = %w[ iframe noembed noframes noscript style textarea title xmp ].freeze
+  # What changes how a browser reads a script's text: "<!--" starts an escaped
+  # section, a "<script" inside one starts a further level that "</script"
+  # closes, and "-->" ends both.
+  SCRIPT_DATA_TOKEN = %r{<!--|-->|</?script(?=[\s/>])}i
 
   def format_page_content(page)
     if page.dynamic
@@ -51,17 +50,68 @@ module PagesHelper
   # Adds the request's content security policy nonce to each <script> tag that has
   # none, so a dynamic page's scripts run when the policy is enforced. Only for
   # escaped output, where a script tag is one the page's author wrote or printed
-  # as html_safe, so it's as trusted as the page's ERB.
+  # as html_safe, so it's as trusted as the page's ERB. Reads the HTML as a
+  # browser does, so a "<script" in a comment, an attribute or a script's text is
+  # left alone.
   def add_script_nonce(html)
     nonce = try(:content_security_policy_nonce)
     return html unless nonce
 
-    String.new(html).gsub(HTML_COMMENT_OR_TAG) do |token|
-      tag = Regexp.last_match
-      next token unless tag[:text_element]&.casecmp?("script")
-      next token if tag[:attributes].scan(HTML_ATTRIBUTE).any? { |attribute| attribute.match?(/\Anonce\s*(=|\z)/i) }
+    scanner = StringScanner.new(String.new(html))
+    output = +""
+    until scanner.eos?
+      if (text = scanner.scan(/[^<]+/) || scanner.scan(HTML_COMMENT))
+        output << text
+      elsif (tag = scanner.scan(HTML_START_TAG))
+        name = scanner[:name].downcase
+        # A tag left open at the end isn't a tag to a browser.
+        closed = scanner[:end] == ">"
+        if name == "script" && closed
+          tag = tag.dup.insert("<script".length, %( nonce="#{nonce}")) unless nonce_attribute?(scanner[:attributes])
+          output << tag << script_text(scanner)
+        else
+          output << tag
+          output << element_text(scanner, name) if closed && HTML_TEXT_ELEMENTS.include?(name)
+        end
+      else
+        output << scanner.getch
+      end
+    end
+    output.html_safe
+  end
 
-      token.dup.insert("<script".length, %( nonce="#{nonce}"))
-    end.html_safe
+  def nonce_attribute?(attributes)
+    attributes.scan(HTML_ATTRIBUTE).any? { |attribute| attribute.match?(/\Anonce\s*(=|\z)/i) }
+  end
+
+  def element_text(scanner, name)
+    scanner.scan(%r{.*?(?=</#{name}[\s/>])}mi) || scanner.rest.tap { scanner.terminate }
+  end
+
+  # A script's text, up to the "</script" that ends it.
+  def script_text(scanner)
+    start = scanner.pos
+    state = :data
+    while scanner.skip_until(SCRIPT_DATA_TOKEN)
+      case scanner.matched.downcase
+      when "<!--"
+        state = :escaped if state == :data
+        # Its dashes can also be the start of "-->".
+        scanner.pos -= 2
+      when "-->"
+        state = :data
+      when "<script"
+        state = :double_escaped if state == :escaped
+      when "</script"
+        if state == :double_escaped
+          state = :escaped
+        else
+          scanner.pos -= scanner.matched.length
+          return scanner.string.byteslice(start...scanner.pos)
+        end
+      end
+    end
+    scanner.terminate
+    scanner.string.byteslice(start..)
   end
 end

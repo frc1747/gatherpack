@@ -20,17 +20,50 @@ end
 
 Rails.application.config.middleware.insert_after ActionDispatch::ContentSecurityPolicy::Middleware, ContentSecurityPolicyEnforce
 
-# One nonce for the whole session, not one per response. Turbo keeps the
-# document it loaded first and the browser holds it to that response's nonce,
-# so a page reached by a Turbo visit must use the same one for its inline
-# scripts to run. Signing in keeps it, since a Turbo form that signs someone in
-# (sign-up, password reset) stays in the document it started in; signing out
-# clears the session and so starts a new one. A request with no session to keep
-# it in (get_page's render) gets one of its own.
-Rails.application.config.content_security_policy_nonce_generator = lambda do |request|
-  session = request.session
-  next SecureRandom.base64(16) if session.respond_to?(:enabled?) && !session.enabled?
+# One nonce for the whole session, not one per response, replacing the
+# generator in content_security_policy.rb. Turbo keeps the document it loaded
+# first and the browser holds it to that response's nonce, so a page reached by
+# a Turbo visit must use the same one for its inline scripts to run (the Rails
+# security guide suggests a session-based nonce for this reason).
+#
+# It's kept at sign-in, since a Turbo form that signs someone in (sign-up,
+# password reset) stays in the document it started in, and it goes when signing
+# out clears the session. Only a page that puts it in its HTML stores it, so a
+# response that can't carry the page's scripts (JSON, the health check, a
+# webhook) never starts a session; such a response, and one with no session at
+# all (get_page's render), gets a nonce of its own.
+module ContentSecurityPolicySessionNonce
+  SESSION_KEY = :csp_nonce
 
-  session[:csp_nonce] = SecureRandom.base64(16) if session[:csp_nonce].blank?
-  session[:csp_nonce]
+  def self.call(request)
+    stored(request) || SecureRandom.base64(16).tap do |nonce|
+      request.session[SESSION_KEY] = nonce if rendering_html?(request)
+    end
+  end
+
+  # Without loading a session the request didn't bring, as loading one sends a
+  # cookie.
+  def self.stored(request)
+    return unless session_enabled?(request)
+
+    session = request.session
+    return unless session.loaded? || request.cookies.key?(request.session_options[:key].to_s)
+
+    session[SESSION_KEY].presence
+  end
+
+  # A view asking for the nonce while it renders an HTML page. The policy header
+  # asks too, but only once the controller has finished.
+  def self.rendering_html?(request)
+    controller = request.controller_instance
+    session_enabled?(request) && controller.is_a?(ActionController::Base) && !controller.performed? &&
+      request.format.html?
+  end
+
+  def self.session_enabled?(request)
+    session = request.session
+    !session.respond_to?(:enabled?) || session.enabled?
+  end
 end
+
+Rails.application.config.content_security_policy_nonce_generator = ContentSecurityPolicySessionNonce

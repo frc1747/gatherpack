@@ -84,6 +84,25 @@ class DynamicPageScriptsTest < ApplicationSystemTestCase
     assert_report_ran_in_same_document
   end
 
+  test "signing out through Turbo loads the sign-in page afresh, and scripts run after signing in again" do
+    users(:one).update!(password: "correct-horse-1", password_confirmation: "correct-horse-1")
+    sign_in users(:one)
+    visit person_path(people(:one))
+    execute_script("window.sameDocument = true")
+
+    click_on "Sign Out"
+    assert_current_path new_user_session_path
+    assert_nil evaluate_script("window.sameDocument"), "Turbo kept the signed-in document"
+
+    fill_in "Email", with: users(:one).email
+    fill_in "Password", with: "correct-horse-1"
+    click_on "Sign in"
+    assert_no_current_path new_user_session_path
+    turbo_visit page_path(@page)
+
+    assert_report_ran_in_same_document
+  end
+
   private
     def turbo_visit(path)
       execute_script("window.sameDocument = window.sameDocument ?? true; Turbo.visit(arguments[0])", path)

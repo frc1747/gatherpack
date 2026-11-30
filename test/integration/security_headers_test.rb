@@ -66,6 +66,36 @@ class SecurityHeadersTest < ActionDispatch::IntegrationTest
     assert_equal signed_out, script_nonce
   end
 
+  test "signing in again from the remember-me cookie keeps the session's nonce" do
+    get new_user_session_path
+    signed_out = script_nonce
+
+    cookies["remember_user_token"] = remember_me_cookie(users(:one))
+    get person_path(people(:one))
+
+    assert_response :success
+    assert_equal signed_out, script_nonce
+  end
+
+  test "a response that can't carry the page's scripts doesn't start a session" do
+    host! "localhost"
+    gateway = gateway_stripe_gateways(:with_secret)
+    {
+      "GET /up" => -> { get rails_health_check_path },
+      "GET /manifest.json" => -> { get pwa_manifest_path(format: :json) },
+      "GET /.well-known/oauth-protected-resource" => -> { get "/.well-known/oauth-protected-resource" },
+      "POST /mcp" => -> { post "/mcp", params: { jsonrpc: "2.0", id: 1, method: "ping" }.to_json, headers: { "Content-Type" => "application/json" } },
+      "POST a webhook" => -> { post "/gateways/#{gateway.to_param}/webhook", params: "{}", headers: { "CONTENT_TYPE" => "application/json" } }
+    }.each do |name, request|
+      reset!
+      host! "localhost"
+      request.call
+
+      assert_nil response.headers["Set-Cookie"], "#{name} (#{response.status}) set a cookie"
+      assert response.headers["Content-Security-Policy-Report-Only"].present?, "#{name} sent no policy"
+    end
+  end
+
   test "signing out gives the session a new nonce" do
     sign_in users(:one)
     get person_path(people(:one))
@@ -106,6 +136,14 @@ class SecurityHeadersTest < ActionDispatch::IntegrationTest
     %w[microphone geolocation usb payment].each do |feature|
       assert_includes permissions, "#{feature}=()"
     end
+  end
+
+  # The cookie Devise sets for "Remember me", for a request with no signed-in user.
+  def remember_me_cookie(user)
+    user.remember_me!
+    jar = ActionDispatch::Request.new(Rails.application.env_config.merge("HTTP_HOST" => "www.example.com")).cookie_jar
+    jar.signed["remember_user_token"] = User.serialize_into_cookie(user)
+    jar["remember_user_token"]
   end
 
   def script_nonce
