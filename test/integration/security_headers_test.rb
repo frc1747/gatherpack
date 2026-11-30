@@ -1,7 +1,14 @@
 require "test_helper"
+require_relative "../support/settings_test_helper"
 
 class SecurityHeadersTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
+  include SettingsTestHelper
+
+  # Report-only is the csp_enforce setting's default, and dev and test share
+  # storage/settings.pstore.
+  setup { @restore_settings = SettingsTestHelper.apply(csp_enforce: "false") }
+  teardown { @restore_settings&.call }
 
   test "the sign-in page sends the security policies" do
     get new_user_session_path
