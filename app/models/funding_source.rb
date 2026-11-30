@@ -18,7 +18,7 @@ class FundingSource < ApplicationRecord
   monetize :spent_outside_cents
 
   validates :name, presence: true
-  validates :restriction, presence: true, if: :restricted?
+  validates :restriction, presence: true, if: -> { kind == "restricted" }
   validate :dates_in_order
 
   scope :active, -> { where(active: true) }

@@ -161,7 +161,7 @@ class Orders::FundingSourcesControllerTest < ActionDispatch::IntegrationTest
     with_orders(@world) do
       sign_in @world.funding_manager.user
 
-      [ "x", "" ].each do |kind|
+      [ "x", "", "2147483648", "99999999999" ].each do |kind|
         assert_no_difference "FundingSource.count" do
           post orders_funding_sources_url, params: { funding_source: { team_id: @world.robotics.id, name: "Gift", kind: kind } }
         end
@@ -175,7 +175,7 @@ class Orders::FundingSourcesControllerTest < ActionDispatch::IntegrationTest
     with_orders(@world) do
       sign_in @world.funding_manager.user
 
-      [ "x", "" ].each do |kind|
+      [ "x", "", "2147483648", "99999999999" ].each do |kind|
         assert_no_changes -> { @source.reload.attributes } do
           patch orders_funding_source_url(@source), params: { funding_source: { name: "Changed", kind: kind } }
         end

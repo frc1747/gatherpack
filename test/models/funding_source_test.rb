@@ -112,6 +112,15 @@ class FundingSourceTest < ActiveSupport::TestCase
     assert source.errors.of_kind?(:kind, :inclusion)
   end
 
+  test "a numeric kind gets only the kind error, however large" do
+    [ "1", "2147483648", "99999999999" ].each do |kind|
+      source = FundingSource.new(team: @world.robotics, name: "Gift", kind: kind, restriction: "")
+
+      assert_not source.valid?, kind
+      assert_equal [ :kind ], source.errors.attribute_names, kind
+    end
+  end
+
   test "usable by its team and the teams below" do
     source = FundingSource.new(team: @world.robotics, name: "Robotics")
 
