@@ -114,6 +114,7 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-104](BL-104-inventory-csv-formulas.md) | Two inventory CSV exports don't guard against spreadsheet formulas | fork bug (`feature/inventory`) | low | started (`feature/inventory`) | 2026-11-28 |
 | [BL-105](BL-105-escaped-page-erb.md) | Dynamic Pages and Widgets don't escape `<%= %>` output | upstream gap (hardening) + fork (widgets) | medium | started (`feature/security-series`, `feature/widgets`, setting off by default) | 2026-11-28 |
 | [BL-106](BL-106-security-checks-to-confirm.md) | Security checks to confirm on Ditto (expected fine) | security (checks) | low | closed (all checks pass) | 2026-11-28 |
+| [BL-107](BL-107-form-permission-recheck-under-lock.md) | Form actions don't re-check permission once they hold the response lock | upstream gap (hardening) | low | open | 2026-11-30 |
 
 ## Fields
 
