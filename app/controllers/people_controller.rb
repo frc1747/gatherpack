@@ -73,14 +73,14 @@ class PeopleController < InternalController
   def impersonate
     user = @person.user
     begin_impersonation(user)
-    redirect_back_or_to root_path
+    redirect_to safe_back_location
   end
 
   # Always allowed: it only returns an impersonating admin to themselves.
   def stop_impersonating
     skip_authorization
     end_impersonation("stopped")
-    redirect_back_or_to root_path
+    redirect_to safe_back_location
   end
 
   def recent_activity

@@ -98,7 +98,17 @@ class ApplicationController < ActionController::Base
   end
 
   def pundit_not_authorized
-    redirect_back_or_to root_path, notice: "You are not allowed to do that"
+    redirect_to safe_back_location, notice: "You are not allowed to do that"
+  end
+
+  # The page the request came from, if it is another page on this site, and
+  # the root otherwise. Paths are compared without their query strings: going
+  # back to a refused page would only be refused again, in a loop.
+  def safe_back_location
+    referer = url_from(request.referer)
+    return root_path if referer.nil? || URI(referer).path == request.path
+
+    referer
   end
 
   def set_time_zone(&block)
