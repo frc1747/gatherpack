@@ -30,6 +30,9 @@ class WidgetsTest < ApplicationSystemTestCase
     @original_store = Settings.instance.store
     Settings.instance.store = PStore.new(@path, true)
     Settings[:feature_widgets] = "true"
+    # Where the csp_enforce setting exists, it picks report-only for each
+    # request, over the env this test sets.
+    Settings[:csp_enforce] = "true" if Settings.get(:csp_enforce)
 
     enforce_content_security_policy
 
