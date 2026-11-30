@@ -8,6 +8,8 @@ class Orders::RecordInLedgerTest < ActiveSupport::TestCase
   include OrdersWorld
   include OrdersLedgerWorld
 
+  PDF = "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n".freeze
+
   setup do
     @world = build_orders_world
     @ledger = orders_ledger(@world)
@@ -20,7 +22,7 @@ class Orders::RecordInLedgerTest < ActiveSupport::TestCase
       order_request = approved_request(@world, lines: [ { description: "Gear", price: 10, quantity: 2 } ])
       order_request.update!(funding_source: source)
       purchase = buy(@world, order_request.order_lines, vendor_order_number: "A-1", shipping_cents: 500, tax_cents: 100)
-      purchase.receipts.attach(io: StringIO.new("receipt"), filename: "receipt.pdf", content_type: "application/pdf")
+      purchase.receipts.attach(io: StringIO.new(PDF), filename: "receipt.pdf", content_type: "application/pdf")
 
       entry = Orders::RecordInLedger.new(purchase, ledger: @ledger, by: @world.manager).call
 
