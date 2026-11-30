@@ -4,7 +4,7 @@
 |---|---|
 | Kind | upstream bug |
 | Priority | low |
-| Status | started (feature/membership-application-person-show) |
+| Status | shipped hbr.60 |
 | Added | 2026-11-30 |
 | Upstream base checked | `3d5ce8f96` |
 | Planned branch | `feature/membership-application-person-show` |

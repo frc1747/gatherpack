@@ -114,8 +114,8 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-104](BL-104-inventory-csv-formulas.md) | Two inventory CSV exports don't guard against spreadsheet formulas | fork bug (`feature/inventory`) | low | shipped hbr.58 (`feature/inventory`) | 2026-11-28 |
 | [BL-105](BL-105-escaped-page-erb.md) | Dynamic Pages and Widgets don't escape `<%= %>` output | upstream gap (hardening) + fork (widgets) | medium | shipped hbr.58 (`feature/security-series`, `feature/widgets`, setting off by default) | 2026-11-28 |
 | [BL-106](BL-106-security-checks-to-confirm.md) | Security checks to confirm on Ditto (expected fine) | security (checks) | low | closed (all checks pass) | 2026-11-28 |
-| [BL-107](BL-107-form-permission-recheck-under-lock.md) | Form actions don't re-check permission once they hold the response lock | upstream gap (hardening) | low | started (feature/forms) | 2026-11-30 |
-| [BL-108](BL-108-person-membership-application-500.md) | A membership application opened under a person gives a server error | upstream bug | low | started (feature/membership-application-person-show) | 2026-11-30 |
+| [BL-107](BL-107-form-permission-recheck-under-lock.md) | Form actions don't re-check permission once they hold the response lock | upstream gap (hardening) | low | shipped hbr.60 | 2026-11-30 |
+| [BL-108](BL-108-person-membership-application-500.md) | A membership application opened under a person gives a server error | upstream bug | low | shipped hbr.60 | 2026-11-30 |
 
 ## Fields
 

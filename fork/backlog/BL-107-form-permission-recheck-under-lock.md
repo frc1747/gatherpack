@@ -4,7 +4,7 @@
 |---|---|
 | Kind | upstream gap (hardening) |
 | Priority | low (needs an admin's change to land within one request) |
-| Status | started (feature/forms) |
+| Status | shipped hbr.60 |
 | Added | 2026-11-30 |
 | Upstream base checked | `3d5ce8f96` |
 | Planned branch | `feature/forms` |
