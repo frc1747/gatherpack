@@ -5,9 +5,10 @@
 # - NUL bytes are dropped from every param, as Postgres text can't hold them
 #   (NullByteParams does the same for the request's own parameter hashes);
 # - list searches (params[:q]) lose the parts Ransack can't build from, and a
-#   search it still can't read goes back to the list without it;
-# - a controller can name params that must be text (`text_params :q`), and a
-#   hash or list sent in one is dropped.
+#   search it still can't read goes back to the list without it. A search
+#   sent as text or a list becomes an empty one;
+# - a controller that reads q as text instead names it (`text_params :q`),
+#   and a hash or list sent in it is dropped.
 module UnreadableInput
   extend ActiveSupport::Concern
 
@@ -25,6 +26,8 @@ module UnreadableInput
   NO_ID = "00000000-0000-0000-0000-000000000000"
 
   included do
+    class_attribute :text_param_names, instance_writer: false, default: [].freeze
+
     before_action :strip_null_bytes
     before_action :drop_unreadable_search_params
 
@@ -34,6 +37,8 @@ module UnreadableInput
 
   class_methods do
     def text_params(*names)
+      names = names.map(&:to_s)
+      self.text_param_names = (text_param_names | names).freeze
       before_action do
         names.each { |name| params.delete(name) if params.key?(name) && !params[name].is_a?(String) }
       end
@@ -61,8 +66,11 @@ module UnreadableInput
   end
 
   def drop_unreadable_search_params
-    SEARCH_PARAMS.each do |name|
+    (SEARCH_PARAMS - text_param_names).each do |name|
+      next unless params.key?(name)
+
       search = params[name]
+      params[name] = ActionController::Parameters.new unless search.is_a?(ActionController::Parameters)
       next unless search.is_a?(ActionController::Parameters)
 
       GROUPING_KEYS.each { |key| search.delete(key) if search.key?(key) && !search_nodes?(search[key]) }
@@ -116,8 +124,9 @@ module UnreadableInput
     if !redirectable_request?
       head :unprocessable_entity
     elsif request.get? || request.head?
+      path = ActionDispatch::Journey::Router::Utils.normalize_path(request.path)
       query = request.query_parameters.except(*SEARCH_PARAMS)
-      redirect_to [ request.path, query.to_query.presence ].compact.join("?"), alert: "That search couldn't be read."
+      redirect_to [ path, query.to_query.presence ].compact.join("?"), alert: "That search couldn't be read."
     else
       redirect_to safe_back_location, alert: "That search couldn't be read.", status: :see_other
     end

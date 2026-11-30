@@ -135,6 +135,30 @@ class UnreadableInputTest < ActionDispatch::IntegrationTest
     assert_equal "ab", @member.reload.bio
   end
 
+  test "a value with a bad encoding beside a NUL in the sign-in email is no server error" do
+    post user_session_path, params: "junk=%FF%00&user[email]=a%00b%40example.com&user[password]=wrong",
+      headers: { "CONTENT_TYPE" => "application/x-www-form-urlencoded" }
+
+    assert_operator response.status, :<, 500
+  end
+
+  test "an inbound email with a NUL byte is stored byte for byte" do
+    raw = "From: someone@example.com\r\nTo: receipts@example.com\r\nSubject: Hi\r\n\r\nA\u0000B\r\n"
+    previous_ingress = ActionMailbox.ingress
+    ActionMailbox.ingress = :postmark
+    previous_password = ENV["RAILS_INBOUND_EMAIL_PASSWORD"]
+    ENV["RAILS_INBOUND_EMAIL_PASSWORD"] = "secret"
+
+    post "/rails/action_mailbox/postmark/inbound_emails", params: { RawEmail: raw },
+      headers: { "Authorization" => ActionController::HttpAuthentication::Basic.encode_credentials("actionmailbox", "secret") }
+
+    assert_response :no_content
+    assert_equal raw.b, ActionMailbox::InboundEmail.last.raw_email.download.b
+  ensure
+    ActionMailbox.ingress = previous_ingress
+    ENV["RAILS_INBOUND_EMAIL_PASSWORD"] = previous_password
+  end
+
   # --- search params ------------------------------------------------------
 
   test "an id filter that is no id lists nothing" do
@@ -230,6 +254,32 @@ class UnreadableInputTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to "/shortcuts?page=2"
     assert_equal "That search couldn't be read.", flash[:alert]
+  end
+
+  test "a search Ransack can't read on a doubled-slash path goes back to the list on this site" do
+    sign_in @admin_user
+
+    get "http://localhost//shortcuts?page=2&q[g][0][g]=x"
+
+    assert_redirected_to "/shortcuts?page=2"
+    assert_equal "/shortcuts?page=2", response.location.delete_prefix("http://localhost")
+  end
+
+  test "a list search that is text, not a hash, is dropped" do
+    sign_in @admin_user
+
+    [ "/questions?q=bogus", "/questions?q[]=a", "/shortcuts?q=bogus" ].each do |path|
+      get path
+      assert_response :success, "#{path} was not listed"
+    end
+  end
+
+  test "a birthday calendar feed with a search that is text is no server error" do
+    sign_in @admin_user
+
+    get "/calendar/calendar.json", params: { birthdays: "1", start_time: "2026-01-01", end_time: "2026-12-31", q: "bogus" }
+
+    assert_response :success
   end
 
   test "a search Ransack can't read in a JSON request is a 422" do
