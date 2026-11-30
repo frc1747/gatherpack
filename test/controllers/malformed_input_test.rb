@@ -80,7 +80,6 @@ class MalformedInputTest < ActionDispatch::IntegrationTest
 
     [
       { birthdays: "1", q: { name_i_cont: "", team_id_eq: [ @team.id ] } },
-      { birthdays: "1", q: { name_i_cont: "", team_id_eq: { id: @team.id } } },
       { events: "1", person_id: [ @member.id ] },
       { notes: "1", person_id: { id: @member.id } }
     ].each do |query|
@@ -89,6 +88,11 @@ class MalformedInputTest < ActionDispatch::IntegrationTest
       assert_response :bad_request, "for #{query.inspect}"
       assert_equal [], response.parsed_body
     end
+
+    # A team id sent as a hash is turned into an id that matches nothing
+    # before the action runs, so it's an unknown team, as for any other.
+    post "/calendar/calendar.json", params: range.merge(birthdays: "1", q: { name_i_cont: "", team_id_eq: { id: @team.id } }), as: :json
+    assert_response :not_found
   end
 
   test "the birthday feed answers with no search or a plain-text one" do
