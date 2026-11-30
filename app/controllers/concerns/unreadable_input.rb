@@ -15,6 +15,16 @@
 module UnreadableInput
   extend ActiveSupport::Concern
 
+  # The request's parsed parameters, as Rack and Rails each cache them. Body
+  # params NullByteParams didn't read (multipart, or a form with no length)
+  # are first parsed here, and Warden and Devise read these copies, not the
+  # controller's params.
+  REQUEST_PARAMETER_CACHES = %w[
+    rack.request.form_hash rack.request.query_hash
+    action_dispatch.request.request_parameters action_dispatch.request.query_parameters
+    action_dispatch.request.parameters
+  ].freeze
+
   # The params lists build their Ransack searches from.
   SEARCH_PARAMS = %w[q people_q].freeze
 
@@ -32,7 +42,8 @@ module UnreadableInput
     class_attribute :text_param_names, instance_writer: false, default: [].freeze
     class_attribute :hash_param_names, instance_writer: false, default: [].freeze
 
-    before_action :strip_null_bytes
+    # First, before anything (Warden, through current_user) reads the params.
+    prepend_before_action :strip_null_bytes
     before_action :drop_unreadable_search_params
 
     rescue_from ActiveSupport::MessageVerifier::InvalidSignature, with: :unreadable_request
@@ -57,6 +68,7 @@ module UnreadableInput
 
   def strip_null_bytes
     without_null_bytes(params)
+    REQUEST_PARAMETER_CACHES.each { |key| NullByteParams.strip(request.get_header(key)) }
   end
 
   def without_null_bytes(value)

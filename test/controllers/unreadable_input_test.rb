@@ -142,6 +142,48 @@ class UnreadableInputTest < ActionDispatch::IntegrationTest
     assert_operator response.status, :<, 500
   end
 
+  test "a NUL byte in a multipart sign-in gets the normal refusal" do
+    refusal = normal_sign_in_refusal
+    boundary = "NorthwindBoundary"
+    body = [ [ "user[email]", "a\u0000b@example.com" ], [ "user[password]", "wrong" ] ].map do |name, value|
+      "--#{boundary}\r\nContent-Disposition: form-data; name=\"#{name}\"\r\n\r\n#{value}\r\n"
+    end.join + "--#{boundary}--\r\n"
+
+    post user_session_path, params: body, headers: { "CONTENT_TYPE" => "multipart/form-data; boundary=#{boundary}" }
+
+    assert_equal refusal, response.status
+    assert_includes response.body, "Invalid"
+  end
+
+  test "a NUL byte in a sign-in form with no length gets the normal refusal" do
+    refusal = normal_sign_in_refusal
+
+    post user_session_path, params: "user[email]=a%00b%40example.com&user[password]=wrong",
+      headers: { "CONTENT_TYPE" => "application/x-www-form-urlencoded", "Transfer-Encoding" => "chunked" },
+      env: { "CONTENT_LENGTH" => nil }
+
+    assert_equal refusal, response.status
+    assert_includes response.body, "Invalid"
+  end
+
+  test "a webhook body is not parsed ahead of the rate limit" do
+    gateway = gateway_stripe_gateways(:with_secret)
+    store = ActiveSupport::Cache::MemoryStore.new
+    limiter = GatewaysController.cache_store
+    limiter.define_singleton_method(:increment) { |*args, **options| store.increment(*args, **options) }
+
+    begin
+      120.times { post webhook_gateway_url(gateway), params: "{}", headers: { "CONTENT_TYPE" => "application/json" } }
+
+      # Unreadable JSON: parsing it first would raise instead of refusing.
+      post webhook_gateway_url(gateway), params: "{", headers: { "CONTENT_TYPE" => "application/json" }
+      assert_response :too_many_requests
+      assert_nil request.get_header("action_dispatch.request.request_parameters")
+    ensure
+      limiter.singleton_class.remove_method(:increment)
+    end
+  end
+
   test "an inbound email with a NUL byte is stored byte for byte" do
     raw = "From: someone@example.com\r\nTo: receipts@example.com\r\nSubject: Hi\r\n\r\nA\u0000B\r\n"
     previous_ingress = ActionMailbox.ingress
@@ -341,6 +383,11 @@ class UnreadableInputTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def normal_sign_in_refusal
+    post user_session_path, params: { user: { email: "nobody@example.com", password: "wrong" } }
+    response.status
+  end
 
   def team_events
     drama = Team.create!(name: "Drama", team_type: team_types(:one))

@@ -32,7 +32,7 @@ class NullByteParams
     parsers += [ -> { rack_request.POST }, -> { request.POST } ] if form_body?(rack_request)
 
     parsers.each do |parsed|
-      strip(parsed.call)
+      self.class.strip(parsed.call)
     rescue StandardError
       # Rails refuses a body or query it can't parse later, as it would anyway.
       next
@@ -43,9 +43,9 @@ class NullByteParams
     rack_request.media_type == FORM && rack_request.content_length.to_i.positive?
   end
 
-  # Works on bytes, so a value that isn't valid UTF-8 is cleaned too (a NUL
-  # byte is never part of a multibyte character).
-  def strip(value)
+  # Strips in place. Works on bytes, so a value that isn't valid UTF-8 is
+  # cleaned too (a NUL byte is never part of a multibyte character).
+  def self.strip(value)
     case value
     when String
       bytes = value.b
