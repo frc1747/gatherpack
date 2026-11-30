@@ -1,18 +1,29 @@
 module PagesHelper
-  # An attribute in an HTML start tag. Possessive, so a ">" or "<script" inside a
+  # HTML's whitespace is " \t\n\f\r"; Ruby's \s also takes a vertical tab, which
+  # a browser reads as part of a tag's name.
+  #
+  # An attribute in an HTML tag. Possessive, so a ">" or "<script" inside a
   # quoted value stays part of the value. A quote left open runs to the end, as
   # it does in a browser.
-  HTML_ATTRIBUTE = /[^\s\/>][^\s\/>=]*+(?:\s*+=\s*+(?:"[^"]*+(?:"|\z)|'[^']*+(?:'|\z)|[^\s>]++))?/
+  HTML_ATTRIBUTE = %r{[^ \t\n\f\r/>][^ \t\n\f\r/>=]*+(?:[ \t\n\f\r]*+=[ \t\n\f\r]*+(?:"[^"]*+(?:"|\z)|'[^']*+(?:'|\z)|[^ \t\n\f\r>]++))?}
   HTML_COMMENT = /<!--(?:-?>|.*?(?:--!?>|\z))/m
-  # A start tag. One with no ">" runs to the end, as it does in a browser, so a
-  # match never fails once "<" and a letter are found and the scan stays linear.
-  HTML_START_TAG = /<(?<name>[a-z][^\s\/>]*+)(?<attributes>(?:[\s\/]++|#{HTML_ATTRIBUTE})*+)(?<end>>|\z)/i
+  # "<!" that doesn't start a comment, "<?", and "</" before something other
+  # than a letter: a browser reads each as a comment up to the next ">".
+  HTML_BOGUS_COMMENT = %r{<(?:[!?]|/(?![a-z>]))[^>]*+(?:>|\z)}i
+  # A start tag, and an end tag with any attributes it has. One with no ">" runs
+  # to the end, as it does in a browser, so a match never fails once "<" and a
+  # letter are found and the scan stays linear.
+  HTML_START_TAG = %r{<(?<name>[a-z][^ \t\n\f\r/>]*+)(?<attributes>(?:[ \t\n\f\r]++|/(?!>)|#{HTML_ATTRIBUTE})*+)(?<end>/?>|\z)}i
+  HTML_END_TAG = %r{</[a-z][^ \t\n\f\r/>]*+(?:[ \t\n\f\r/]++|#{HTML_ATTRIBUTE})*+(?:>|\z)}i
   # Elements whose content a browser reads as text up to their end tag.
-  HTML_TEXT_ELEMENTS = %w[ iframe noembed noframes noscript style textarea title xmp ].freeze
+  HTML_TEXT_ELEMENTS = %w[ iframe noembed noframes noscript script style textarea title xmp ].freeze
+  # Ones that SVG and MathML have too, where "<title/>" has no content. Read
+  # that way here, since only in SVG or MathML would a page close one itself.
+  SELF_CLOSING_TEXT_ELEMENTS = %w[ script style title ].freeze
   # What changes how a browser reads a script's text: "<!--" starts an escaped
   # section, a "<script" inside one starts a further level that "</script"
   # closes, and "-->" ends both.
-  SCRIPT_DATA_TOKEN = %r{<!--|-->|</?script(?=[\s/>])}i
+  SCRIPT_DATA_TOKEN = %r{<!--|-->|</?script(?=[ \t\n\f\r/>])}i
 
   def format_page_content(page)
     if page.dynamic
@@ -60,18 +71,19 @@ module PagesHelper
     scanner = StringScanner.new(String.new(html))
     output = +""
     until scanner.eos?
-      if (text = scanner.scan(/[^<]+/) || scanner.scan(HTML_COMMENT))
+      if (text = scanner.scan(/[^<]+/) || scanner.scan(HTML_COMMENT) || scanner.scan(HTML_BOGUS_COMMENT) ||
+          scanner.scan(HTML_END_TAG))
         output << text
       elsif (tag = scanner.scan(HTML_START_TAG))
         name = scanner[:name].downcase
         # A tag left open at the end isn't a tag to a browser.
-        closed = scanner[:end] == ">"
-        if name == "script" && closed
-          tag = tag.dup.insert("<script".length, %( nonce="#{nonce}")) unless nonce_attribute?(scanner[:attributes])
-          output << tag << script_text(scanner)
-        else
-          output << tag
-          output << element_text(scanner, name) if closed && HTML_TEXT_ELEMENTS.include?(name)
+        closed = scanner[:end].present?
+        if name == "script" && closed && !nonce_attribute?(scanner[:attributes])
+          tag = tag.dup.insert("<script".length, %( nonce="#{nonce}"))
+        end
+        output << tag
+        if closed && HTML_TEXT_ELEMENTS.include?(name) && !(scanner[:end] == "/>" && SELF_CLOSING_TEXT_ELEMENTS.include?(name))
+          output << (name == "script" ? script_text(scanner) : element_text(scanner, name))
         end
       else
         output << scanner.getch
@@ -81,11 +93,11 @@ module PagesHelper
   end
 
   def nonce_attribute?(attributes)
-    attributes.scan(HTML_ATTRIBUTE).any? { |attribute| attribute.match?(/\Anonce\s*(=|\z)/i) }
+    attributes.scan(HTML_ATTRIBUTE).any? { |attribute| attribute.match?(/\Anonce[ \t\n\f\r]*+(=|\z)/i) }
   end
 
   def element_text(scanner, name)
-    scanner.scan(%r{.*?(?=</#{name}[\s/>])}mi) || scanner.rest.tap { scanner.terminate }
+    scanner.scan(%r{.*?(?=</#{name}[ \t\n\f\r/>])}mi) || scanner.rest.tap { scanner.terminate }
   end
 
   # A script's text, up to the "</script" that ends it.

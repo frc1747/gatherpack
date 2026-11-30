@@ -78,34 +78,68 @@ class SecurityHeadersTest < ActionDispatch::IntegrationTest
   end
 
   test "a response that can't carry the page's scripts doesn't start a session" do
-    host! "localhost"
-    gateway = gateway_stripe_gateways(:with_secret)
-    {
-      "GET /up" => -> { get rails_health_check_path },
-      "GET /manifest.json" => -> { get pwa_manifest_path(format: :json) },
-      "GET /.well-known/oauth-protected-resource" => -> { get "/.well-known/oauth-protected-resource" },
-      "POST /mcp" => -> { post "/mcp", params: { jsonrpc: "2.0", id: 1, method: "ping" }.to_json, headers: { "Content-Type" => "application/json" } },
-      "POST a webhook" => -> { post "/gateways/#{gateway.to_param}/webhook", params: "{}", headers: { "CONTENT_TYPE" => "application/json" } }
-    }.each do |name, request|
-      reset!
-      host! "localhost"
-      request.call
-
+    each_stateless_request(before: -> { reset! }) do |name|
       assert_nil response.headers["Set-Cookie"], "#{name} (#{response.status}) set a cookie"
       assert response.headers["Content-Security-Policy-Report-Only"].present?, "#{name} sent no policy"
     end
   end
 
-  test "signing out gives the session a new nonce" do
+  test "a response that can't carry the page's scripts doesn't load the session it was sent" do
+    host! "localhost"
+    get new_user_session_path
+    assert cookies[session_key].present?
+
+    each_stateless_request do |name|
+      # The webhook's controller callbacks read a session they're sent anyway.
+      next if name == "POST a webhook"
+
+      assert_nil response.headers["Set-Cookie"], "#{name} (#{response.status}) set a cookie"
+    end
+  end
+
+  test "a page that asks for the nonce before reading the session gets the session's nonce" do
+    get new_user_session_path
+    signed_out = script_nonce
+    session_cookie = cookies[session_key]
+
+    # with_routing starts a new browser session.
+    with_routing do |routes|
+      routes.draw { get "nonce_first" => "security_headers_test/nonce_first#show" }
+      cookies[session_key] = session_cookie
+      get "/nonce_first"
+
+      assert_response :success
+      assert_equal signed_out, response.body
+      assert_equal signed_out, script_nonce
+    end
+  end
+
+  # Turbo stays in the signed-in document after signing out, and the session's
+  # end (signing out, or Devise's timeout) shouldn't change what it holds to.
+  test "signing out keeps the session's nonce" do
     sign_in users(:one)
     get person_path(people(:one))
     signed_in = script_nonce
 
     delete destroy_user_session_path
-    get new_user_session_path
+    follow_redirect! while response.redirect?
 
-    assert script_nonce.present?
-    assert_not_equal signed_in, script_nonce
+    assert_equal new_user_session_path, path
+    assert_equal signed_in, script_nonce
+  end
+
+  test "a session that times out keeps its nonce" do
+    sign_in users(:one)
+    get person_path(people(:one))
+    signed_in = script_nonce
+
+    travel(users(:one).timeout_in + 1.minute) do
+      get person_path(people(:one))
+      follow_redirect! while response.redirect?
+    end
+
+    assert_equal new_user_session_path, path
+    assert_equal signed_in, script_nonce
   end
 
   private
@@ -138,6 +172,27 @@ class SecurityHeadersTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # Requests to endpoints that answer with data, not a page.
+  def each_stateless_request(before: nil)
+    gateway = gateway_stripe_gateways(:with_secret)
+    {
+      "GET /up" => -> { get rails_health_check_path },
+      "GET /manifest.json" => -> { get pwa_manifest_path(format: :json) },
+      "GET /.well-known/oauth-protected-resource" => -> { get "/.well-known/oauth-protected-resource" },
+      "POST /mcp" => -> { post "/mcp", params: { jsonrpc: "2.0", id: 1, method: "ping" }.to_json, headers: { "Content-Type" => "application/json" } },
+      "POST a webhook" => -> { post "/gateways/#{gateway.to_param}/webhook", params: "{}", headers: { "CONTENT_TYPE" => "application/json" } }
+    }.each do |name, request|
+      before&.call
+      host! "localhost"
+      request.call
+      yield name
+    end
+  end
+
+  def session_key
+    Rails.application.config.session_options[:key]
+  end
+
   # The cookie Devise sets for "Remember me", for a request with no signed-in user.
   def remember_me_cookie(user)
     user.remember_me!
@@ -149,5 +204,12 @@ class SecurityHeadersTest < ActionDispatch::IntegrationTest
   def script_nonce
     policy = response.headers["Content-Security-Policy-Report-Only"].to_s
     policy[/'nonce-([^']+)'/, 1] || css_select("meta[name=csp-nonce]").first&.[]("content")
+  end
+
+  # A page whose view asks for the nonce before anything reads the session.
+  class NonceFirstController < ActionController::Base
+    def show
+      render inline: "<%= content_security_policy_nonce %>", layout: false
+    end
   end
 end

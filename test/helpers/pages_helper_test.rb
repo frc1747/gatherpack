@@ -212,6 +212,48 @@ class PagesHelperTest < ActionView::TestCase
     end
   end
 
+  # HTML's whitespace is space, tab, line feed, form feed and carriage return; a
+  # vertical tab is part of the tag's name.
+  test "only HTML's whitespace ends a script tag's name" do
+    [
+      [ %{<script\v>a()</script><script nonce="abc123">b()</script>}, %{<script\v>a()</script><script>b()</script>} ],
+      [ %{<script nonce="abc123">a("</script\v><script>x")</script><script nonce="abc123">b()</script>},
+        %{<script>a("</script\v><script>x")</script><script>b()</script>} ],
+      [ %(<script nonce="abc123"\fsrc="/a.js"></script>), %(<script\fsrc="/a.js"></script>) ]
+    ].each do |expected, content|
+      assert_script_nonce expected, content
+    end
+  end
+
+  # In SVG and MathML, <title/>, <style/> and <script/> have no content.
+  test "a self-closed title, style or script has no text" do
+    [
+      [ %{<svg><title/></svg><script nonce="abc123">run()</script>}, %{<svg><title/></svg><script>run()</script>} ],
+      [ %{<svg><style/></svg><script nonce="abc123">run()</script>}, %{<svg><style/></svg><script>run()</script>} ],
+      [ %{<svg><script nonce="abc123" href="/a.js"/></svg><script nonce="abc123">run()</script>},
+        %{<svg><script href="/a.js"/></svg><script>run()</script>} ],
+      [ %{<a href=x/><title>a<script>b</title><script nonce="abc123">run()</script>},
+        %{<a href=x/><title>a<script>b</title><script>run()</script>} ]
+    ].each do |expected, content|
+      assert_script_nonce expected, content
+    end
+  end
+
+  # A browser reads "<?", "<!" and "</" before a non-letter as a comment up to the
+  # next ">", and an end tag's attributes as part of it.
+  test "a script tag inside a bogus comment or an end tag is left alone" do
+    [
+      [ %{<?xml <script> ?><script nonce="abc123">run()</script>}, %{<?xml <script> ?><script>run()</script>} ],
+      [ %{<!x <script>><script nonce="abc123">run()</script>}, %{<!x <script>><script>run()</script>} ],
+      [ %{</1 <script>><script nonce="abc123">run()</script>}, %{</1 <script>><script>run()</script>} ],
+      [ %{</div title="<script>"><script nonce="abc123">run()</script>}, %{</div title="<script>"><script>run()</script>} ],
+      [ %{</p a="<script src=x>"><script nonce="abc123">run()</script>}, %{</p a="<script src=x>"><script>run()</script>} ],
+      [ %{<!DOCTYPE html><script nonce="abc123">run()</script>}, %{<!DOCTYPE html><script>run()</script>} ]
+    ].each do |expected, content|
+      assert_script_nonce expected, content
+    end
+  end
+
   # Text the author printed as html_safe, from a record, can be anything.
   test "output with many tags left open takes linear time" do
     [
@@ -220,6 +262,9 @@ class PagesHelperTest < ActionView::TestCase
       %(<a x=<a ) * 7_500,
       "<script " * 7_500,
       "<!-- " * 12_000,
+      "</a " * 15_000,
+      "<!x " * 15_000,
+      "<a/" * 20_000,
       "<script><!--" + "<script></script>" * 4_000,
       "<script><!--<script>" + "</script><script>" * 4_000
     ].each do |text|

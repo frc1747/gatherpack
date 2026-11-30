@@ -6,7 +6,7 @@ class DynamicPageScriptsTest < ApplicationSystemTestCase
   include SettingsTestHelper
 
   setup do
-    @restore_settings = SettingsTestHelper.apply(csp_enforce: "true", pages_escape_output: "true", local_signup: "true")
+    @restore_settings = SettingsTestHelper.apply(csp_enforce: "true", pages_escape_output: "true", local_auth: "true", local_signup: "true")
     content = <<~ERB
       <p id="report">waiting</p>
       <script>
@@ -84,23 +84,37 @@ class DynamicPageScriptsTest < ApplicationSystemTestCase
     assert_report_ran_in_same_document
   end
 
-  test "signing out through Turbo loads the sign-in page afresh, and scripts run after signing in again" do
-    users(:one).update!(password: "correct-horse-1", password_confirmation: "correct-horse-1")
+  # Signing out through Turbo keeps the document, and so does signing up from the
+  # sign-in page. (The sign-in form itself loads a new document.)
+  test "a dynamic page's inline script runs after signing out and up again through Turbo" do
     sign_in users(:one)
     visit person_path(people(:one))
     execute_script("window.sameDocument = true")
 
     click_on "Sign Out"
     assert_current_path new_user_session_path
-    assert_nil evaluate_script("window.sameDocument"), "Turbo kept the signed-in document"
+    # The flash the sign-in page shows after signing out.
+    assert_text "You must be logged in to do that"
+    assert evaluate_script("window.sameDocument"), "Turbo loaded a new document"
 
-    fill_in "Email", with: users(:one).email
+    click_on "Sign Up"
+    fill_in "Email", with: "new-member@example.com"
     fill_in "Password", with: "correct-horse-1"
-    click_on "Sign in"
-    assert_no_current_path new_user_session_path
+    fill_in "Password confirmation", with: "correct-horse-1"
+    click_on "Sign up"
+    assert_no_current_path new_user_registration_path
     turbo_visit page_path(@page)
 
     assert_report_ran_in_same_document
+  end
+
+  test "a password reset request's notice shows on the sign-in page" do
+    visit new_user_password_path
+    fill_in "Email", with: users(:one).email
+    click_on "Send me reset password instructions"
+
+    assert_current_path new_user_session_path
+    assert_text "you will receive a password recovery link"
   end
 
   private
