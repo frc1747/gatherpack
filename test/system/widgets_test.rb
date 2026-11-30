@@ -52,6 +52,14 @@ class WidgetsTest < ApplicationSystemTestCase
   end
 
   test "the policy is enforced" do
+    # Asked from the page's own code: scripts the test driver runs may eval.
+    probe = Widget.create!(title: "Probe", placement: "top", javascript: <<~JS)
+      const line = document.createElement("p")
+      line.className = "widget-ran"
+      try { line.textContent = "new Function ran " + new Function("return 1")() } catch (error) { line.textContent = error.name }
+      root.append(line)
+    JS
+
     visit root_path
     execute_script(<<~JS)
       const script = document.createElement("script")
@@ -59,6 +67,7 @@ class WidgetsTest < ApplicationSystemTestCase
       document.head.append(script)
     JS
     assert_not evaluate_script("window.inlineRan === true")
+    assert_selector "[data-widget='#{probe.neat_id}'] .widget-ran", text: "EvalError"
   end
 
   test "widget code runs on a full page load in scoped and replace mode" do
@@ -170,7 +179,7 @@ class WidgetsTest < ApplicationSystemTestCase
       document.body.insertAdjacentHTML("beforeend", `
         <div id="gone" data-controller="widget" data-widget-id-value="wdg_gone" data-widget-version-value="1"></div>
         <div data-controller="widget" data-widget-id-value="wdg_stays" data-widget-version-value="1"></div>`)
-      setTimeout(() => document.getElementById("gone").remove(), 0)
+      queueMicrotask(() => document.getElementById("gone").remove())
     JS
 
     # The one still on the page reports its failed load; the one removed

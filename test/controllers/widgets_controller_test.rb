@@ -178,6 +178,24 @@ class WidgetsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the code endpoint answers an unknown widget exactly as a hidden one" do
+    with_feature do
+      hidden = Widget.create!(title: "Admins", viewer: "admin", javascript: "secret()")
+      sign_in @member
+
+      answers = [ hidden.neat_id, "wdg_nope" ].map do |id|
+        get code_widget_path(id, format: :js), headers: { "Sec-Fetch-Site" => "same-origin" }
+        [ response.status, response.body, response.media_type ]
+      end
+      assert_equal 404, answers.first.first
+      assert_equal answers.first, answers.last
+
+      # Another site's page doesn't get as far as looking the widget up.
+      get code_widget_path("wdg_nope", format: :js), headers: { "Sec-Fetch-Site" => "cross-site" }
+      assert_equal answers.first, [ response.status, response.body, response.media_type ]
+    end
+  end
+
   test "the code endpoint doesn't serve code signed out or to another site's page" do
     with_feature do
       widget = Widget.create!(title: "Shop hours", javascript: "secret()")

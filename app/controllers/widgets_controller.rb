@@ -33,16 +33,19 @@ class WidgetsController < InternalController
   # that have no JavaScript, and for requests from other sites' pages.
   def code
     skip_authorization
-    return head :not_found unless current_user && GatherPack::Features.enabled?(:widgets)
+    return head :not_found unless current_user && GatherPack::Features.enabled?(:widgets) && same_site_request?
 
     widget = Widget.find(params[:id])
-    return head :not_found unless same_site_request? && widget.javascript.present? && policy(widget).body?
+    return head :not_found unless widget.javascript.present? && policy(widget).body?
 
     key = "#{widget.neat_id}:#{params[:v].to_s.gsub(/\D/, "")}"
     return unless stale?(etag: [ widget, key ])
 
     render body: "(window.GatherPackWidgets ||= {})[#{key.to_json}] = function (root, widget) {\n#{widget.javascript}\n}\n",
       content_type: "text/javascript"
+  rescue ActiveRecord::RecordNotFound
+    # The same empty 404 as a widget the viewer can't see.
+    head :not_found
   end
 
   # GET /widgets/new
