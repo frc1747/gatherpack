@@ -192,6 +192,112 @@ class FormResponsesConcurrencyTest < ActionDispatch::IntegrationTest
     assert_one_submission "discarded"
   end
 
+  # The two ways a waiting version gets back to draft without a new
+  # submitted_at, each racing both Submit buttons.
+  TO_DRAFT = {
+    "a content change" => ->(signature) { FormQuestion.find(signature.id).update!(label: "Parent consent") },
+    "another Save for later" => ->(_) { save(signed_in_session, nil, answer: "Big John") }
+  }.freeze
+  SUBMITS = {
+    "the response page's Submit button" => [ :post_submit, "it wasn't submitted" ],
+    "the fill page's Submit button" => [ :submit, "your answers weren't saved" ]
+  }.freeze
+
+  TO_DRAFT.each do |change_name, change|
+    SUBMITS.each do |submit_name, (press, outcome)|
+      test "#{submit_name} that loaded a waiting version before #{change_name} sent it back to draft submits nothing" do
+        draft, signature = waiting_version
+
+        hooks = count_hooks do
+          session = while_loaded(method(press)) { instance_exec(signature, &change) }
+          assert_equal "This response changed while you had it open, so #{outcome}.", session.flash[:alert]
+        end
+
+        assert_equal({}, hooks)
+        draft.reload
+        assert draft.draft?, "not submitted again"
+        assert_equal @form.reload.content_version, draft.form_version
+      end
+    end
+  end
+
+  test "a save that loaded before updates were turned off starts no update" do
+    active_version
+    users(:one).update!(admin: false)
+
+    hooks = count_hooks do
+      session = while_loaded(->(session, after_load) { save(session, after_load, answer: "Big John") }) { @form.update!(allow_updates: false) }
+      assert_equal "You are not allowed to do that", session.flash[:notice]
+    end
+
+    assert_equal({}, hooks)
+    assert_one_submission "active"
+  end
+
+  test "a first save that loaded before the form closed starts no draft" do
+    @form.form_responses.create!(subject: @subject)
+    users(:one).update!(admin: false)
+
+    hooks = count_hooks do
+      session = while_loaded(->(session, after_load) { save(session, after_load) }) { @form.update!(status: :closed) }
+      assert_equal "You are not allowed to do that", session.flash[:notice]
+    end
+
+    assert_equal({}, hooks)
+    assert_empty FormSubmission.uncached { FormSubmission.where(form_response: @form.form_responses).to_a }
+  end
+
+  test "a withdrawal that loaded before an update was started withdraws nothing" do
+    active = active_version
+
+    session = while_loaded(->(session, after_load) { post_action(session, after_load, :withdraw) }) { save(signed_in_session, nil, answer: "Big John") }
+
+    assert_equal "This response changed while you had it open, so it wasn't withdrawn.", session.flash[:alert]
+    assert active.reload.active?
+    assert_equal active, active.form_response.reload.active_submission
+    assert_equal [ "active", "draft" ], FormSubmission.uncached { active.form_response.form_submissions.map(&:status) }
+  end
+
+  test "a withdrawal that loaded before another one finished does nothing" do
+    active_version
+
+    slow, fast = overtaken { |session, after_load| post_action(session, after_load, :withdraw) }
+
+    assert_match "The response was withdrawn.", fast.flash[:notice]
+    assert_equal "This response changed while you had it open, so it wasn't withdrawn.", slow.flash[:alert]
+    assert_one_submission "withdrawn"
+  end
+
+  test "a discard that loaded before a submit finished discards nothing" do
+    @form.form_responses.create!(subject: @subject).start_submission!(@subject).update!(answers: { @question.key => "Slim 4" })
+
+    slow, fast = overtaken { |session, after_load| after_load ? post_action(session, after_load, :discard) : post_submit(session, nil) }
+
+    assert_submitted fast
+    assert_equal "This response changed while you had it open, so nothing was discarded.", slow.flash[:alert]
+    assert_one_submission "active"
+  end
+
+  test "a signature that loaded before the answers were submitted again isn't given" do
+    draft, signature = waiting_version
+
+    session = while_loaded(->(session, after_load) { sign(session, after_load, signature) }) { post_submit(signed_in_session, nil) }
+
+    assert_equal "These answers were submitted again after you opened them. Please read them again before signing.", session.flash[:alert]
+    assert draft.reload.pending?
+    assert_empty draft.form_signatures
+  end
+
+  test "a signature that loaded before the answers changed isn't given" do
+    draft, signature = waiting_version
+
+    session = while_loaded(->(session, after_load) { sign(session, after_load, signature) }) { save(signed_in_session, nil, answer: "Big John") }
+
+    assert_equal "This version isn't waiting for signatures.", session.flash[:alert]
+    assert draft.reload.draft?
+    assert_empty draft.form_signatures.select(&:standing?)
+  end
+
   # Under the old lock order a submit locked the submission, then the
   # response, while a save locked the response, then the submission.
   test "a save and a submit at once don't deadlock when the submit locks first" do
@@ -253,6 +359,30 @@ class FormResponsesConcurrencyTest < ActionDispatch::IntegrationTest
     session.post submit_form_response_path(@form, @subject), env: { "test.after_load" => after_load }
   end
 
+  # The response page's Withdraw or Discard button.
+  def post_action(session, after_load, action)
+    session.post public_send("#{action}_form_response_path", @form, @subject), env: { "test.after_load" => after_load }
+  end
+
+  def sign(session, after_load, signature)
+    session.post sign_form_response_path(@form, @subject), env: { "test.after_load" => after_load },
+      params: { question_id: signature.id, typed_name: "Alice Anderson" }
+  end
+
+  # A submitted version waiting for the subject's signature.
+  def waiting_version
+    signature = @form.form_questions.create!(kind: :signature, label: "Consent", signer: "subject")
+    [ active_version, signature ]
+  end
+
+  # A submitted version: active, unless the form asks for a signature.
+  def active_version
+    draft = @form.form_responses.create!(subject: @subject).start_submission!(@subject)
+    draft.update!(answers: { @question.key => "Slim 4" })
+    draft.submit!(@subject, FormAccess.new(@subject, @subject, @form))
+    draft.reload
+  end
+
   # The other request loads the response and waits; the first one runs
   # until the hook `at`, holding the locks it has by then, and stays there
   # until the other one is waiting on a lock. Each request is a block taking
@@ -290,15 +420,23 @@ class FormResponsesConcurrencyTest < ActionDispatch::IntegrationTest
 
   # The first request loads the response, then waits while the second one
   # runs from start to finish.
-  def overtaken
-    slow, fast = signed_in_session, signed_in_session
+  def overtaken(&request)
+    fast = signed_in_session
+    slow = while_loaded(request) { request.call(fast, nil) }
+    [ slow, fast ]
+  end
+
+  # The request (a block taking session and after_load) loads the response,
+  # then waits while the block runs. Returns its session.
+  def while_loaded(request)
+    session = signed_in_session
     loaded, finished = Queue.new, Queue.new
-    thread = in_thread { yield slow, -> { loaded << true; finished.pop(timeout: 10) } }
-    assert loaded.pop(timeout: 10), "the first request didn't get as far as loading the response"
-    yield fast, nil
+    thread = in_thread { request.call(session, -> { loaded << true; finished.pop(timeout: 10) }) }
+    assert loaded.pop(timeout: 10), "the request didn't get as far as loading the response"
+    yield
     finished << true
     thread.value
-    [ slow, fast ]
+    session
   end
 
   def assert_redirected(session, path)

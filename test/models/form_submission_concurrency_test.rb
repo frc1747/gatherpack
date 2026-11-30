@@ -53,7 +53,23 @@ class FormSubmissionConcurrencyTest < ActiveSupport::TestCase
     assert_equal({ "form_submissions - submitted" => 2 }, hooks)
   end
 
+  test "a signature given after this copy loaded the signatures isn't given again" do
+    consent = @form.form_questions.create!(kind: :signature, label: "Consent", signer: "subject")
+    @form.form_questions.create!(kind: :signature, label: "Leader check", signer: "leader")
+    submit(FormSubmission.find(@draft.id))
+    stale = FormSubmission.find(@draft.id)
+    assert_nil stale.signature_for(consent)
+
+    assert_nil sign(FormSubmission.find(@draft.id), consent)
+    assert_equal "This has already been signed.", sign(stale, consent)
+    assert_equal 1, FormSignature.where(form_submission_id: @draft.id).count
+  end
+
   private
+
+  def sign(submission, question)
+    submission.sign!(question, signer: @subject, typed_name: "Alice Anderson", access: FormAccess.new(@subject, @subject, submission.form))
+  end
 
   def submit(submission)
     submission.submit!(@subject, FormAccess.new(@subject, @subject, submission.form))

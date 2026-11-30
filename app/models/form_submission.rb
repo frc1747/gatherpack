@@ -210,6 +210,9 @@ class FormSubmission < ApplicationRecord
     raise ArgumentError, "only the active submission can be withdrawn" unless active?
 
     while_unchanged(:active, changed: false) do
+      # Not while an update is in progress (FormResponsePolicy#withdraw?).
+      next false if form_response.open_submission
+
       update!(status: :withdrawn)
       revoke_signatures!("Withdrawn", by: by)
       form_response.update!(active_submission: nil)
@@ -257,18 +260,25 @@ class FormSubmission < ApplicationRecord
   # on each other in opposite orders. It takes the response's row lock
   # first, then re-reads this submission, and runs the block only if the
   # submission is still one of `statuses` and (unless `since_loaded: false`)
-  # hasn't been submitted since it was loaded. Otherwise it returns `changed`.
+  # its status, version and submission time are as they were when it was
+  # loaded. Otherwise it returns `changed`.
   def while_unchanged(*statuses, changed: nil, since_loaded: true)
-    loaded_submitted_at = attribute_in_database(:submitted_at)
+    loaded = loaded_state
     response = form_response
     response.with_lock(requires_new: true) do
       reload
       association(:form_response).target = response
-      statuses.include?(status.to_sym) && (!since_loaded || submitted_at == loaded_submitted_at) ? yield : changed
+      statuses.include?(status.to_sym) && (!since_loaded || loaded_state == loaded) ? yield : changed
     end
   end
 
   private
+
+  # Returning a waiting version to draft keeps its submitted_at, so the
+  # status and version are compared too.
+  def loaded_state
+    %w[ status form_version submitted_at ].map { |name| attribute_in_database(name) }
+  end
 
   def normalize_compared(value)
     case value

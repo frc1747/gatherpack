@@ -29,11 +29,15 @@ class FormResponsesController < InternalController
       # The lock every change to a response's submissions takes first
       # (FormSubmission#while_unchanged). It re-reads the response.
       @response.lock!
-      next unless (@submission = submission_to_save(loaded))
+      next unless unchanged_since?(loaded)
 
-      # Again, in case the form closed or the subject left its audience after
-      # this request was authorized (can_submit?).
-      authorize @response
+      # Again, from the re-read response and form (a new policy, not the one
+      # Pundit cached), in case the form closed, updates were turned off or
+      # the subject left its audience after this request was authorized. It
+      # comes before a draft is started, so a refused request runs no hooks.
+      authorize @response, policy_class: FormResponsePolicy
+      @submission = @response.open_submission || @response.start_submission!(current_person)
+
       @errors = @submission.assign_answers(params.dig(:form_response, :answers)&.to_unsafe_h || {}, access)
       raise ActiveRecord::Rollback if @errors.any?
 
@@ -82,7 +86,9 @@ class FormResponsesController < InternalController
   # POST /forms/1/responses/:subject_id/withdraw
   def withdraw
     authorize @response
-    unless @response.active_submission.withdraw!(by: current_person)
+    # Another request may have withdrawn it since this one loaded the response.
+    submission = @response.active_submission
+    unless submission&.active? && submission.withdraw!(by: current_person)
       return redirect_to form_response_path(@form, @subject), alert: changed_alert("it wasn't withdrawn"), status: :see_other
     end
 
@@ -111,11 +117,18 @@ class FormResponsesController < InternalController
   end
 
   # What a response looked like when the request loaded it.
-  Loaded = Data.define(:open_id, :open_submitted_at, :active_id, :submitted_at) do
+  Loaded = Data.define(:open_id, :open_status, :open_form_version, :open_submitted_at, :active_id, :submitted_at) do
     def self.from(response)
       open = response.open_submission
-      new(open_id: open&.id, open_submitted_at: open&.submitted_at, active_id: response.active_submission_id,
-        submitted_at: response.form_submissions.filter_map(&:submitted_at).max)
+      new(open_id: open&.id, open_status: open&.status, open_form_version: open&.form_version, open_submitted_at: open&.submitted_at,
+        active_id: response.active_submission_id, submitted_at: response.form_submissions.filter_map(&:submitted_at).max)
+    end
+
+    # Whether `submission` is the open one as it was loaded: a waiting
+    # version sent back to draft keeps its submitted_at.
+    def open_unchanged?(submission)
+      submission.present? && [ submission.id, submission.status, submission.form_version, submission.submitted_at ] ==
+        [ open_id, open_status, open_form_version, open_submitted_at ]
     end
   end
 
@@ -143,16 +156,16 @@ class FormResponsesController < InternalController
       @response = FormResponse.uncached { @form.form_responses.find_by(subject: @subject) } || raise
     end
 
-    # With the response locked and re-read, the submission to save into: the
-    # open one this request loaded, or a new draft. A draft another request
-    # has just started (and not submitted) is shared. nil when another
-    # request submitted, discarded or withdrew in between.
-    def submission_to_save(loaded)
+    # With the response locked and re-read, whether it's as this request
+    # loaded it: not when another request submitted, discarded, withdrew or
+    # sent the open one back to draft in between. A draft another request
+    # has just started (and not submitted) is shared.
+    def unchanged_since?(loaded)
       open = @response.open_submission
       if loaded.open_id
-        open if open&.id == loaded.open_id && open.submitted_at == loaded.open_submitted_at
-      elsif @response.active_submission_id == loaded.active_id
-        open ? (open unless open.submitted_at) : @response.start_submission!(current_person)
+        loaded.open_unchanged?(open)
+      else
+        @response.active_submission_id == loaded.active_id && open&.submitted_at.nil?
       end
     end
 
