@@ -31,7 +31,8 @@ class FormResponsesController < InternalController
       @response.lock!
       next unless (@submission = submission_to_save(loaded))
 
-      # Again, as it is now: it may be another request's response.
+      # Again, in case the form closed or the subject left its audience after
+      # this request was authorized (can_submit?).
       authorize @response
       @errors = @submission.assign_answers(params.dig(:form_response, :answers)&.to_unsafe_h || {}, access)
       raise ActiveRecord::Rollback if @errors.any?
@@ -156,10 +157,12 @@ class FormResponsesController < InternalController
     end
 
     # Nothing was saved because another request changed the response first.
-    # When that request submitted it (a Submit pressed twice), say so.
+    # When this was a Submit and the other request submitted it (a Submit
+    # pressed twice), say so.
     def redirect_changed(loaded, outcome)
       @submission = @response.form_submissions.select(&:submitted_at).max_by(&:submitted_at)
-      if (@submission&.pending? || @submission&.active?) && (loaded.submitted_at.nil? || @submission.submitted_at > loaded.submitted_at)
+      if params[:submit].present? && (@submission&.pending? || @submission&.active?) &&
+          (loaded.submitted_at.nil? || @submission.submitted_at > loaded.submitted_at)
         redirect_to form_response_path(@form, @subject), notice: submitted_notice, status: :see_other
       else
         redirect_to form_response_path(@form, @subject), alert: changed_alert(outcome), status: :see_other

@@ -106,7 +106,7 @@ class FormResponsesConcurrencyTest < ActionDispatch::IntegrationTest
         after_load ? save(session, after_load, answer: "Big John") : submit(session, after_load)
       end
       assert_submitted fast
-      assert_equal 303, slow.response.status
+      assert_answers_not_saved slow
     end
 
     assert_equal once_each(started: false), hooks
@@ -120,8 +120,35 @@ class FormResponsesConcurrencyTest < ActionDispatch::IntegrationTest
     slow, fast = overtaken { |session, after_load| after_load ? save(session, after_load, answer: "Big John") : submit(session, after_load) }
 
     assert_submitted fast
-    assert_equal 303, slow.response.status
+    assert_answers_not_saved slow
     assert_one_submission "active"
+  end
+
+  test "a content change that reaches a draft while it's being submitted sends it back to draft at the new version" do
+    signature = @form.form_questions.create!(kind: :signature, label: "Consent", signer: "subject")
+    # Someone else's submitted answers, so the change starts a new content version.
+    other = people(:two)
+    @form.form_audience_rules.create!(effect: :include, target_type: :person, person: other)
+    other_draft = @form.form_responses.create!(subject: other).start_submission!(other)
+    other_draft.update!(status: :pending, submitted_at: 1.hour.ago, answers: { @question.key => "Slim 1" })
+    draft = @form.form_responses.create!(subject: @subject).start_submission!(@subject)
+    old_version = @form.reload.content_version
+
+    change = lambda do |_, after_load|
+      ActiveRecord::Base.connection_pool.with_connection do
+        after_load.call
+        FormQuestion.find(signature.id).update!(label: "Parent consent")
+      end
+    end
+    first, _ = locks_first(->(session, _) { submit(session, nil) }, change, at: "form_submissions - submitted")
+
+    assert_equal 303, first.response.status
+    new_version = @form.reload.content_version
+    assert_operator new_version, :>, old_version
+    draft.reload
+    assert draft.draft?, "it was submitted against the old text, so it goes back to draft"
+    assert_equal new_version, draft.form_version
+    assert_equal "Slim 4", draft.answers[@question.key]
   end
 
   test "a submit that loaded before a signature finished doesn't submit again" do
@@ -282,6 +309,11 @@ class FormResponsesConcurrencyTest < ActionDispatch::IntegrationTest
     assert_equal 303, session.response.status
     assert_redirected(session, form_response_path(@form, @subject))
     assert_equal "Thank you. Your response was submitted.", session.flash[:notice]
+  end
+
+  def assert_answers_not_saved(session)
+    assert_equal 303, session.response.status
+    assert_equal "This response changed while you had it open, so your answers weren't saved.", session.flash[:alert]
   end
 
   def assert_one_submission(status)

@@ -232,9 +232,12 @@ class FormSubmission < ApplicationRecord
 
   # Moves a draft or pending submission to a new form content version. A
   # pending one goes back to draft, and its signatures are revoked, because
-  # the text it was signed against changed.
+  # the text it was signed against changed. It acts on the submission as it
+  # is now, even one submitted since it was loaded.
   def move_to_version!(version)
-    while_unchanged(:draft, :pending) do
+    while_unchanged(:draft, :pending, since_loaded: false) do
+      next if form_version >= version
+
       if pending?
         revoke_signatures!("The form changed after signing")
         update!(status: :draft, form_version: version)
@@ -253,15 +256,15 @@ class FormSubmission < ApplicationRecord
   # lock, as FormResponse#start_submission! does), so two requests never wait
   # on each other in opposite orders. It takes the response's row lock
   # first, then re-reads this submission, and runs the block only if the
-  # submission is still one of `statuses` and hasn't been submitted since it
-  # was loaded. Otherwise it returns `changed`.
-  def while_unchanged(*statuses, changed: nil)
+  # submission is still one of `statuses` and (unless `since_loaded: false`)
+  # hasn't been submitted since it was loaded. Otherwise it returns `changed`.
+  def while_unchanged(*statuses, changed: nil, since_loaded: true)
     loaded_submitted_at = attribute_in_database(:submitted_at)
     response = form_response
     response.with_lock(requires_new: true) do
       reload
       association(:form_response).target = response
-      statuses.include?(status.to_sym) && submitted_at == loaded_submitted_at ? yield : changed
+      statuses.include?(status.to_sym) && (!since_loaded || submitted_at == loaded_submitted_at) ? yield : changed
     end
   end
 
