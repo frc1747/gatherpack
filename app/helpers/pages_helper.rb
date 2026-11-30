@@ -1,15 +1,18 @@
 module PagesHelper
   # An attribute in an HTML start tag. Possessive, so a ">" or "<script" inside a
-  # quoted value stays part of the value.
-  HTML_ATTRIBUTE = /[^\s\/>][^\s\/>=]*+(?:\s*+=\s*+(?:"[^"]*"|'[^']*'|[^\s>]++))?/
+  # quoted value stays part of the value. A quote left open runs to the end, as
+  # it does in a browser.
+  HTML_ATTRIBUTE = /[^\s\/>][^\s\/>=]*+(?:\s*+=\s*+(?:"[^"]*+(?:"|\z)|'[^']*+(?:'|\z)|[^\s>]++))?/
   HTML_ATTRIBUTES = /(?<attributes>(?:[\s\/]++|#{HTML_ATTRIBUTE})*+)/
   # A comment or a start tag. An element whose content a browser reads as text is
   # matched with its content, so a "<script" written inside isn't taken for a tag.
+  # A tag with no ">" runs to the end, so every match moves past what it read and
+  # the scan takes linear time.
   HTML_COMMENT_OR_TAG = %r{
     <!--(?:-?>|.*?(?:--!?>|\z)) |
     <(?<text_element>script|style|textarea|title|iframe|xmp|noembed|noframes|noscript)(?=[\s/>])
       #{HTML_ATTRIBUTES}> .*?(?=</\k<text_element>[\s/>]|\z) |
-    <[a-z][^\s/>]*+ #{HTML_ATTRIBUTES}>
+    <[a-z][^\s/>]*+ #{HTML_ATTRIBUTES} (?:>|\z)
   }mix
 
   def format_page_content(page)

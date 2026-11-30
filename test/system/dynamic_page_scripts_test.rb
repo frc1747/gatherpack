@@ -6,7 +6,7 @@ class DynamicPageScriptsTest < ApplicationSystemTestCase
   include SettingsTestHelper
 
   setup do
-    @restore_settings = SettingsTestHelper.apply(csp_enforce: "true", pages_escape_output: "true")
+    @restore_settings = SettingsTestHelper.apply(csp_enforce: "true", pages_escape_output: "true", local_signup: "true")
     content = <<~ERB
       <p id="report">waiting</p>
       <script>
@@ -15,15 +15,15 @@ class DynamicPageScriptsTest < ApplicationSystemTestCase
       </script>
     ERB
     @page = Page.create!(title: "Report", content: content, viewer: "user", editor: "admin", dynamic: true)
-    sign_in users(:one)
     # The browser's log lasts the whole run; start from an empty one.
-    visit person_path(people(:one))
+    visit new_user_session_path
     policy_violations
   end
 
   teardown { @restore_settings&.call }
 
   test "a dynamic page's inline script runs with the policy enforced" do
+    sign_in users(:one)
     visit page_path(@page)
 
     assert_selector "#report", text: "ran 1"
@@ -31,15 +31,15 @@ class DynamicPageScriptsTest < ApplicationSystemTestCase
   end
 
   test "a dynamic page's inline script runs after a Turbo visit" do
+    sign_in users(:one)
     visit person_path(people(:one))
-    execute_script("window.sameDocument = true; Turbo.visit(arguments[0])", page_path(@page))
+    turbo_visit page_path(@page)
 
-    assert_selector "#report", text: "ran 1"
-    assert evaluate_script("window.sameDocument"), "Turbo loaded a new document"
-    assert_empty policy_violations
+    assert_report_ran_in_same_document
   end
 
   test "a dynamic page's inline script runs again when Turbo restores it" do
+    sign_in users(:one)
     visit page_path(@page)
     assert_selector "#report", text: "ran 1"
     execute_script("window.sameDocument = true; Turbo.visit(arguments[0])", person_path(people(:one)))
@@ -56,7 +56,46 @@ class DynamicPageScriptsTest < ApplicationSystemTestCase
     assert_empty policy_violations
   end
 
+  test "a dynamic page's inline script runs after signing up through Turbo" do
+    visit new_user_registration_path
+    execute_script("window.sameDocument = true")
+    fill_in "Email", with: "new-member@example.com"
+    fill_in "Password", with: "correct-horse-1"
+    fill_in "Password confirmation", with: "correct-horse-1"
+    click_on "Sign up"
+    assert_no_current_path new_user_registration_path
+
+    turbo_visit page_path(@page)
+
+    assert_report_ran_in_same_document
+  end
+
+  test "a dynamic page's inline script runs after resetting a password through Turbo" do
+    token = users(:one).send(:set_reset_password_token)
+    visit edit_user_password_path(reset_password_token: token)
+    execute_script("window.sameDocument = true")
+    fill_in "New password", with: "correct-horse-1"
+    fill_in "Confirm new password", with: "correct-horse-1"
+    click_on "Change my password"
+    assert_no_current_path edit_user_password_path, ignore_query: true
+
+    turbo_visit page_path(@page)
+
+    assert_report_ran_in_same_document
+  end
+
   private
+    def turbo_visit(path)
+      execute_script("window.sameDocument = window.sameDocument ?? true; Turbo.visit(arguments[0])", path)
+      assert_current_path path
+    end
+
+    def assert_report_ran_in_same_document
+      assert_selector "#report", text: "ran 1"
+      assert evaluate_script("window.sameDocument"), "Turbo loaded a new document"
+      assert_empty policy_violations
+    end
+
     def policy_violations
       page.driver.browser.logs.get(:browser).map(&:message).grep(/Content Security Policy/i)
     end

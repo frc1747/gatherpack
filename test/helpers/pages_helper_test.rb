@@ -186,6 +186,27 @@ class PagesHelperTest < ActionView::TestCase
     end
   end
 
+  test "a tag left open at the end is left alone" do
+    assert_script_nonce %(<script nonce="abc123">a()</script><p>b</p><script src="/c.js"), %(<script>a()</script><p>b</p><script src="/c.js")
+    assert_script_nonce %(<p title="<script>"), %(<p title="<script>")
+  end
+
+  # Text the author printed as html_safe, from a record, can be anything.
+  test "output with many tags left open takes linear time" do
+    [
+      "<a " * 20_000,
+      %(<a x="<a" ) * 6_000 + "<",
+      %(<a x=<a ) * 7_500,
+      "<script " * 7_500,
+      "<!-- " * 12_000
+    ].each do |text|
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      render_page("<%= raw text %>", nonce: "abc123", locals: { text: text })
+
+      assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 0.5, "Slow on #{text.first(20).inspect} * n"
+    end
+  end
+
   test "with no nonce, scripts are left as written" do
     [ true, false ].each do |escape|
       assert_equal "<script>a()</script>", render_page("<script>a()</script>", escape: escape)
@@ -221,9 +242,10 @@ class PagesHelperTest < ActionView::TestCase
     assert html.html_safe?
   end
 
-  def render_page(content, escape: true, nonce: nil)
+  def render_page(content, escape: true, nonce: nil, locals: {})
     @nonce = nonce
     page = Page.new(title: "Roster", content: content, dynamic: true)
+    locals.each { |name, value| define_singleton_method(name) { value } }
     with_settings(pages_escape_output: escape.to_s) { format_page_content(page) }
   end
 end

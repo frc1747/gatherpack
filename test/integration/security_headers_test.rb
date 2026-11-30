@@ -51,17 +51,19 @@ class SecurityHeadersTest < ActionDispatch::IntegrationTest
     assert_not_equal first, script_nonce
   end
 
-  test "signing in gives the session a new nonce" do
+  # A Turbo form that signs someone in (sign-up, password reset) stays in the
+  # document it started in, which holds to the signed-out nonce.
+  test "signing in keeps the session's nonce" do
+    users(:one).update!(password: "correct-horse-1", password_confirmation: "correct-horse-1")
     get new_user_session_path
     signed_out = script_nonce
 
-    sign_in users(:one)
+    post user_session_path, params: { user: { email: users(:one).email, password: "correct-horse-1" } }
+    assert_response :redirect
     get person_path(people(:one))
-    signed_in = script_nonce
 
-    assert_not_equal signed_out, signed_in
-    get person_path(people(:one))
-    assert_equal signed_in, script_nonce
+    assert_response :success
+    assert_equal signed_out, script_nonce
   end
 
   test "signing out gives the session a new nonce" do
