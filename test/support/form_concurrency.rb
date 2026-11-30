@@ -5,8 +5,8 @@ module FormConcurrency
   extend ActiveSupport::Concern
 
   HOOK_EVENTS = [ "form_submissions - create", "form_submissions - submitted", "form_submissions - activated", "form_responses - completed" ].freeze
-  # Hooks a test can pause a request at (#pause_at), as well as the counted ones.
-  PAUSE_EVENTS = [ "form_submissions - update" ].freeze
+  # Other hooks a test can pause a request at (#pause_at) or count.
+  PAUSE_EVENTS = [ "form_submissions - update", "form_responses - create" ].freeze
 
   included do
     self.use_transactional_tests = false
@@ -41,11 +41,11 @@ module FormConcurrency
 
   private
 
-  # Runs the block and returns how often each hook event ran during it.
-  def count_hooks(&block)
+  # Runs the block and returns how often each of `counted` ran during it.
+  def count_hooks(counted = HOOK_EVENTS, &block)
     events = Concurrent::Array.new
     ActiveSupport::Notifications.subscribed(->(*, payload) { events << payload[:event] }, "form_hook.test", &block)
-    events.select { |event| HOOK_EVENTS.include?(event) }.tally
+    events.select { |event| counted.include?(event) }.tally
   end
 
   # Makes this thread stop at the event's hook (holding whatever locks it has

@@ -7,8 +7,13 @@ class FormResponsesConcurrencyTest < ActionDispatch::IntegrationTest
   include SettingsTestHelper
   include FormConcurrency
 
-  # Lets a test pause a request once it has loaded the response.
+  # Lets a test pause a request once it has loaded the response, or once it
+  # has first been authorized.
   module AfterLoad
+    def authorize(...)
+      super.tap { request.env.delete("test.after_authorize")&.call }
+    end
+
     private
 
     def set_response
@@ -247,6 +252,26 @@ class FormResponsesConcurrencyTest < ActionDispatch::IntegrationTest
     assert_empty FormSubmission.uncached { FormSubmission.where(form_response: @form.form_responses).to_a }
   end
 
+  # Nothing is inserted for a refused first save, so no hook or audit row
+  # outlives the rolled-back transaction.
+  {
+    "the subject left the audience" => [ true, -> { FormAudienceRule.where(form: @form).destroy_all } ],
+    "the form closed" => [ false, -> { @form.update!(status: :closed) } ]
+  }.each do |name, (admin, change)|
+    test "a first save authorized before #{name} starts no response" do
+      users(:one).update!(admin: admin)
+
+      hooks = count_hooks(HOOK_EVENTS + PAUSE_EVENTS) do
+        session = while_loaded(->(session, after_authorize) { save(session, after_authorize, pause: "test.after_authorize") }) { instance_exec(&change) }
+        assert_equal "You are not allowed to do that", session.flash[:notice]
+      end
+
+      assert_equal({}, hooks)
+      assert_empty FormResponse.uncached { FormResponse.where(form_id: @form.id).to_a }
+      assert_empty AuditLog.where(item_type: "FormResponse", created_at: @started_at..)
+    end
+  end
+
   test "a withdrawal that loaded before an update was started withdraws nothing" do
     active = active_version
 
@@ -341,16 +366,17 @@ class FormResponsesConcurrencyTest < ActionDispatch::IntegrationTest
 
   private
 
-  def save(session, after_load, answer: "Slim 4")
-    patch_answers(session, after_load, { save: "Save for later" }, answer)
+  def save(session, after_load, answer: "Slim 4", pause: "test.after_load")
+    patch_answers(session, after_load, { save: "Save for later" }, answer, pause)
   end
 
   def submit(session, after_load, answer: "Slim 4")
     patch_answers(session, after_load, { submit: "Submit" }, answer)
   end
 
-  def patch_answers(session, after_load, button, answer)
-    session.patch form_response_path(@form, @subject), env: { "test.after_load" => after_load },
+  # `pause` is where after_load is called: test.after_load or test.after_authorize.
+  def patch_answers(session, after_load, button, answer, pause = "test.after_load")
+    session.patch form_response_path(@form, @subject), env: { pause => after_load },
       params: { form_response: { answers: { @question.key => answer } } }.merge(button)
   end
 
@@ -400,6 +426,10 @@ class FormResponsesConcurrencyTest < ActionDispatch::IntegrationTest
     go << true
     [ first_thread, other_thread ].each(&:value)
     [ first_session, other_session ]
+  ensure
+    # On a failure, let the requests finish before teardown cleans up.
+    go << true
+    [ first_thread, other_thread ].compact.each { |thread| thread.join(15) }
   end
 
   def signed_in_session
@@ -437,6 +467,10 @@ class FormResponsesConcurrencyTest < ActionDispatch::IntegrationTest
     finished << true
     thread.value
     session
+  ensure
+    # On a failure, let the request finish before teardown cleans up.
+    finished << true
+    thread&.join(15)
   end
 
   def assert_redirected(session, path)

@@ -25,17 +25,22 @@ class FormResponsesController < InternalController
     loaded = Loaded.from(@response)
 
     FormResponse.transaction do
-      save_new_response if @response.new_record?
+      if @response.new_record?
+        # Before anything is inserted, so a refused first save runs no hooks
+        # and writes no audit row (the versions database isn't rolled back).
+        authorize_current FormResponse.new(form: Form.uncached { Form.find(@form.id) }, subject: @subject)
+        save_new_response
+      end
       # The lock every change to a response's submissions takes first
       # (FormSubmission#while_unchanged). It re-reads the response.
       @response.lock!
       next unless unchanged_since?(loaded)
 
-      # Again, from the re-read response and form (a new policy, not the one
-      # Pundit cached), in case the form closed, updates were turned off or
-      # the subject left its audience after this request was authorized. It
-      # comes before a draft is started, so a refused request runs no hooks.
-      authorize @response, policy_class: FormResponsePolicy
+      # Again, from the re-read response and form, in case the form closed,
+      # updates were turned off or the subject left its audience after this
+      # request was authorized. It comes before a draft is started, so a
+      # refused request runs no hooks.
+      authorize_current @response
       @submission = @response.open_submission || @response.start_submission!(current_person)
 
       @errors = @submission.assign_answers(params.dig(:form_response, :answers)&.to_unsafe_h || {}, access)
@@ -145,6 +150,13 @@ class FormResponsesController < InternalController
 
     def access
       @access ||= FormAccess.new(current_person, @subject, @form)
+    end
+
+    # Authorizes the update again, as the database is now: a new policy (not
+    # the one Pundit cached, which keeps the form as first loaded) and no
+    # cached queries.
+    def authorize_current(response)
+      FormResponse.uncached { authorize response, :update?, policy_class: FormResponsePolicy }
     end
 
     # Another request may be saving the same first response; if so, use that
