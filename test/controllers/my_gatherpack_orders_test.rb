@@ -241,10 +241,15 @@ class MyGatherpackOrdersTest < ActionDispatch::IntegrationTest
       lines = [ { description: "Gear", price: 5 }, { description: "Nut", price: 1 } ]
       3.times { |index| submitted_request(@world, title: "First #{index}", lines: lines) }
       sign_in @world.mentor.user
+      # Each count follows a warm-up request: the first request after sign_in
+      # gets the user from the test helper, and new requests expire cached
+      # parts of the layout, neither of which grows with the requests listed.
+      get root_path
       few = count_queries { get root_path }
       assert_equal 3, row_titles.size
 
       12.times { |index| submitted_request(@world, title: "More #{index}", lines: lines) }
+      get root_path
       many = count_queries { get root_path }
       assert_equal 15, row_titles.size
 
