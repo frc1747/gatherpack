@@ -1,4 +1,7 @@
 class MembershipApplication < ApplicationRecord
+  # Raised by approve! and deny! when the application is no longer pending.
+  class AlreadyDecided < StandardError; end
+
   has_neat_id :ma
   include CanBeHooked
 
@@ -20,14 +23,16 @@ class MembershipApplication < ApplicationRecord
   scope :pending, -> { where(status: :pending) }
 
   def approve!
-    transaction do
+    while_pending do
       Membership.create!(person: person, team: team, manager: false)
       update!(status: :approved, reviewed_at: Time.current)
     end
   end
 
   def deny!
-    update!(status: :denied, reviewed_at: Time.current)
+    while_pending do
+      update!(status: :denied, reviewed_at: Time.current)
+    end
   end
 
   def self.ransackable_attributes(auth_object = nil)
@@ -39,6 +44,17 @@ class MembershipApplication < ApplicationRecord
   end
 
   private
+
+  # Runs the decision with the application's row locked, so only one decision
+  # can be made on it. The row is locked by its own query rather than lock!,
+  # which would reload the record and refuses one with unsaved changes.
+  def while_pending
+    transaction do
+      raise AlreadyDecided unless self.class.pending.lock.find_by(id: id)
+
+      yield
+    end
+  end
 
   def team_requires_approval
     return if team&.requires_approval?
