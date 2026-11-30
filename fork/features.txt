@@ -104,3 +104,4 @@ feature/email-log
 feature/email-log-orders
 feature/accounting
 feature/my-gatherpack-accounting
+feature/membership-application-person-show

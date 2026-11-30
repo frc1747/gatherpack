@@ -1210,3 +1210,11 @@ feature/my-gatherpack-accounting:
     - name: Accounting and My GatherPack both on
       key: feature_accounting, feature_my_gatherpack
       default: "off"
+
+feature/membership-application-person-show:
+  title: Membership applications open from a person's page
+  emoji: "📝"
+  description: >-
+    A membership application opened from a person's page now loads, with
+    Approve and Deny for those who can review it, instead of an error page.
+  audience: Admins and team managers
