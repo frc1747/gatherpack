@@ -60,7 +60,9 @@ class TimeClockPunch < ApplicationRecord
   end
 
   def identifier_name
-    if end_time.present?
+    if start_time.nil?
+      "#{person.nil? ? 'Unknown' : person.display_name} - (No start time)"
+    elsif end_time.present?
       "#{person.nil? ? 'Unknown' : person.display_name} - #{start_time.strftime('%m/%d/%Y %I:%M%p')} to #{end_time.strftime('%m/%d/%Y %I:%M%p')}"
     else
       "#{person.nil? ? 'Unknown' : person.display_name} - #{start_time.strftime('%m/%d/%Y %I:%M%p')} (Still clocked in)"
@@ -118,6 +120,8 @@ class TimeClockPunch < ApplicationRecord
   end
 
   def valid_times
+    return if start_time.blank? # the presence validation reports it
+
     errors.add(:start_time, "cannot start before period start time") if time_clock_period.present? && start_time.before?(time_clock_period.start_time.beginning_of_day)
     if end_time.present?
       if end_time.before? start_time

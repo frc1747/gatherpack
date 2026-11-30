@@ -61,7 +61,7 @@ class UsersController < InternalController
     end
 
     def user_params
-      fields = [ :email, :password, :password_confirmation, :person_id, :old_password ]
+      fields = [ :email, :password, :password_confirmation, :old_password ]
       fields += [ :admin, :kiosk ] if current_user.admin?
       fields << :architect if current_user.architect?
       params.require(:user).permit(*fields)
