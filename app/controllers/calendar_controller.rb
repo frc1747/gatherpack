@@ -11,8 +11,9 @@ class CalendarController < InternalController
     respond_to do |format|
       format.html { redirect_to calendar_index_path }
       format.json do
-        start_time = params[:start_time]
-        end_time = params[:end_time]
+        start_time = calendar_time(params[:start_time])
+        end_time = calendar_time(params[:end_time])
+        next render(json: [], status: :bad_request) unless start_time && end_time
 
         if params[:events]
           ransacked_events = policy_scope(Event).ransack(params[:q]).result(distinct: true)
@@ -22,10 +23,10 @@ class CalendarController < InternalController
         end
 
         if params[:birthdays]
-          @start_time_doy = Date.parse(start_time).yday
-          @end_time_doy = Date.parse(end_time).yday
-          @start_time_year = Date.parse(start_time).year
-          @end_time_year = Date.parse(end_time).year
+          @start_time_doy = start_time.to_date.yday
+          @end_time_doy = end_time.to_date.yday
+          @start_time_year = start_time.year
+          @end_time_year = end_time.year
 
           ransacked_people = policy_scope(Person).ransack(
             { display_name_i_cont: params[:q][:name_i_cont] },
@@ -53,5 +54,15 @@ class CalendarController < InternalController
         end
       end
     end
+  end
+
+  private
+
+  # The feed's range comes from the calendar as ISO 8601 times; anything else
+  # (missing, malformed, out of range) is nil.
+  def calendar_time(value)
+    Time.zone.iso8601(value) if value.is_a?(String)
+  rescue ArgumentError
+    nil
   end
 end

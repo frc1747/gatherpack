@@ -29,21 +29,14 @@ class TimeClockPeriodsController < InternalController
       .where(time_clock_period: @time_clock_period)
       .where.not(end_time: nil)
 
-    starts_at = params[:starts_at].presence || @time_clock_period.start_time.in_time_zone(time_zone).to_date.beginning_of_day.iso8601
-    ends_at   = params[:ends_at].presence || @time_clock_period.end_time.in_time_zone(time_zone).to_date.end_of_day.iso8601
+    # A time that doesn't read falls back to the period's own dates.
+    starts_at = summary_time(params[:starts_at])
+    ends_at   = summary_time(params[:ends_at])
+    @punches = @punches.where("start_time >= ?", starts_at) if starts_at
+    @punches = @punches.where("start_time <= ?", ends_at) if ends_at
 
-    if params[:starts_at].present?
-      starts_at = Time.zone.parse(params[:starts_at])
-      @punches = @punches.where("start_time >= ?", starts_at)
-    end
-
-    if params[:ends_at].present?
-      ends_at = Time.zone.parse(params[:ends_at])
-      @punches = @punches.where("start_time <= ?", ends_at)
-    end
-
-    @start_date = starts_at.to_date
-    @end_date   = ends_at.to_date
+    @start_date = starts_at&.to_date || @time_clock_period.start_time.in_time_zone(time_zone).to_date
+    @end_date   = ends_at&.to_date || @time_clock_period.end_time.in_time_zone(time_zone).to_date
 
     @daily_stats = (@start_date..@end_date).each_with_object({}) do |date, h|
       h[date] = { hours: 0.0, people: Set.new }
@@ -129,5 +122,13 @@ class TimeClockPeriodsController < InternalController
     # Only allow a list of trusted parameters through.
     def time_clock_period_params
       params.require(:time_clock_period).permit(:name, :start_time, :end_time, :permission, :team_id)
+    end
+
+    # The summary's filter sends ISO 8601 times (datetime-local fields);
+    # anything else (junk, out of range) is nil.
+    def summary_time(value)
+      Time.zone.iso8601(value) if value.is_a?(String) && value.present?
+    rescue ArgumentError
+      nil
     end
 end

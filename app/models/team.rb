@@ -17,13 +17,13 @@ class Team < ApplicationRecord
   has_many :children, class_name: "Team", foreign_key: :parent_id, dependent: :nullify
   has_many :calendar_notes, as: :noteable
   has_many :questions
-  enum :join_permission, { added_by_admin: 0, added_by_manager: 1, added_by_current_member: 2, has_account: 3, requires_approval: 4 }
+  enum :join_permission, { added_by_admin: 0, added_by_manager: 1, added_by_current_member: 2, has_account: 3, requires_approval: 4 }, validate: true
 
   validates :name, presence: true
-  validates :join_permission, inclusion: { in: join_permissions.keys }
   validate :parent_not_below_itself, if: :parent_id_changed?
 
-  scope :top_level, -> { where(parent_id: nil) }
+  # Ransack passes the filter's value along; it only switches the scope on.
+  scope :top_level, ->(_ = nil) { where(parent_id: nil) }
 
   def self.ransackable_scopes(auth_object = nil)
     [ :top_level ]
