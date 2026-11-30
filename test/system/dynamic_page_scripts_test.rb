@@ -95,8 +95,9 @@ class DynamicPageScriptsTest < ApplicationSystemTestCase
 
     click_on "Sign Out"
     assert_current_path new_user_session_path
-    # The flash the sign-in page shows after signing out.
-    assert_text "You must be logged in to do that"
+    # The sign-in page still shows the sign-out flash. Which message depends
+    # on what else is merged (Devise's own, or the sign-in requirement's).
+    assert_selector ".alert", text: /Signed out successfully|You must be logged in to do that/
     assert evaluate_script("window.sameDocument"), "Turbo loaded a new document"
 
     click_on "Sign Up"
