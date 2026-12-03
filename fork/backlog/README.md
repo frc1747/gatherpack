@@ -116,6 +116,7 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-106](BL-106-security-checks-to-confirm.md) | Security checks to confirm on Ditto (expected fine) | security (checks) | low | closed (all checks pass) | 2026-11-28 |
 | [BL-107](BL-107-form-permission-recheck-under-lock.md) | Form actions don't re-check permission once they hold the response lock | upstream gap (hardening) | low | shipped hbr.60 | 2026-11-30 |
 | [BL-108](BL-108-person-membership-application-500.md) | A membership application opened under a person gives a server error | upstream bug | low | shipped hbr.60 | 2026-11-30 |
+| [BL-109](BL-109-login-without-password-and-form-buttons.md) | Admins can't give someone a sign-in email without a password; the button for it sits mid-form instead of with Cancel and Save | fork-only (bug) | medium | not started | 2026-12-03 |
 
 ## Fields
 
