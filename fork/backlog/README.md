@@ -119,6 +119,7 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-109](BL-109-login-without-password-and-form-buttons.md) | Admins can't give someone a sign-in email without a password; the button for it sits mid-form instead of with Cancel and Save | fork-only (bug) | medium | not started | 2026-12-03 |
 | [BL-110](BL-110-form-creators-event-optional.md) | Form creators must pick an event; forms not tied to an event should be allowed | fork-only (change) | medium | not started | 2026-12-03 |
 | [BL-111](BL-111-form-link-for-everyone.md) | A form's own link (/forms/:id) refuses the people it asks; make it the one link for everyone | fork-only (change) | high | not started | 2026-12-03 |
+| [BL-112](BL-112-orders-show-requester.md) | The To buy list and the pages after it show the team, not who asked for the item | fork-only (change) | medium | not started | 2026-12-03 |
 
 ## Fields
 
