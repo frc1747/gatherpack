@@ -21,6 +21,18 @@ class SignupSheetScreensTest < ActionDispatch::IntegrationTest
     @restore_settings&.call
   end
 
+  test "the sheet page lists a sign-up made for someone else under that person's name" do
+    @sheet.on_behalf_of_anyone!
+    Signup.place!(slot: slot_for(@cashier), person: person(:student2), signed_up_by: person(:student2))
+    Signup.place!(slot: slot_for(@cashier), person: person(:student2), signed_up_by: person(:student2), on_behalf_of: person(:student))
+    sign_in person(:worker).user
+
+    get signup_sheet_path(@sheet)
+    assert_select "##{ActionView::RecordIdentifier.dom_id(slot_for(@cashier))} li", 2
+    assert_select "li", text: /\AStudentTwo World\s*\z/
+    assert_select "li", text: /Student World\s*\(signed up by StudentTwo World\)/
+  end
+
   test "each Taking sign-ups choice sets the status, and the sheet page says it in words" do
     sign_in person(:worker).user
 

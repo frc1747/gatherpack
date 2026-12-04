@@ -18,7 +18,13 @@
     <% if @names_visible && counted.any? %>
       <ul class="list-unstyled small mb-0">
         <% counted.each do |signup| %>
-          <li><%= signup.person.identifier_name %> <%= render "sheet_signup_details", signup: signup %></li>
+          <% holder = signup.on_behalf_of || signup.person %>
+          <li>
+            <%= holder.identifier_name %> <%= render "sheet_signup_details", signup: signup %>
+            <% if holder.id != signup.person_id %>
+              <span class="text-body-secondary">(signed up by <%= signup.person.identifier_name %>)</span>
+            <% end %>
+          </li>
         <% end %>
       </ul>
     <% end %>
