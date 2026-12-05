@@ -724,9 +724,9 @@ opens it:
    too, its action row adds **Fill in yours** (or **Fill in for <name>** per
    ward) while that response can be filled in.
 2. **Answers for one person the form asks**: people in its audience the
-   viewer can respond for (`respondable_subjects_for`), or whose submitted
-   answers wait for the viewer's signature (`FormResponsePolicy#sign?`, a
-   guardian signing what a student filled in). Goes to their response's fill
+   viewer can respond for (`respondable_subjects_for`), or whose response
+   the viewer signs on one of its signature questions (`FormAccess#can_sign?`,
+   a guardian signing what a student filled in), before and after signing. Goes to their response's fill
    page, or its own page when it can't be filled in or updated now, or waits
    for their signature.
 3. **Answers for more than one**: "Who are you answering for?", each person

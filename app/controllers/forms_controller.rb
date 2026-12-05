@@ -47,12 +47,17 @@ class FormsController < InternalController
     return show_to_asked(viewer) if request.format.html? && params[:frame].blank? && !policy(@form).show?
 
     authorize @form
-    # Fill in (or Sign) yours, and for each ward the form asks, while there's
-    # something there for the viewer to do.
-    @fill_in = asked_subjects(viewer).where(id: [ viewer.id ] + viewer.wards.ids).order(:first_name).to_a
-      .map { |subject| [ subject, response_job(subject) ] }
-      .select { |_subject, (label, _path)| FILL_IN_JOBS.include?(label) }
-      .map { |subject, (label, path)| [ subject, label, path ] }
+    # Fill in (or Sign) yours, and for each ward the form asks, while the
+    # form takes answers or signatures and there's something there for the
+    # viewer to do. An admin login with no person has none.
+    @fill_in = if viewer && (@form.open? || @form.closed?)
+      asked_subjects(viewer).where(id: [ viewer.id ] + viewer.wards.ids).order(:first_name).to_a
+        .map { |subject| [ subject, response_job(subject) ] }
+        .select { |_subject, (label, _path)| FILL_IN_JOBS.include?(label) }
+        .map { |subject, (label, path)| [ subject, label, path ] }
+    else
+      []
+    end
     @teams = helpers.form_team_choices(@form)
     @team = @teams.detect { |team| team.id == params[:team_id] }
     @status = FormReport::STATUSES.include?(params[:status]) ? params[:status] : nil
@@ -276,21 +281,26 @@ class FormsController < InternalController
       render :choose
     end
 
-    # The people the form asks now whom the viewer answers for, or whose
-    # submitted answers wait for the viewer's signature (a guardian signing
-    # what a student filled in).
+    # The people the form asks now whom the viewer answers for or signs for
+    # (a guardian signing what a student filled in), before and after they
+    # sign.
     def asked_subjects(viewer)
-      Person.where(id: @form.respondable_subjects_for(viewer).select(:id)).or(Person.where(id: signable_subject_ids(viewer)))
+      Person.where(id: @form.respondable_subjects_for(viewer).select(:id)).or(Person.where(id: signer_subject_ids(viewer)))
         .where(id: @form.audience.select(:id))
     end
 
-    # Signers are the subject, a guardian, or a leader who can already
-    # respond (FormAccess#signing_role), so only the viewer and their wards
-    # can be waiting for the viewer's signature alone (FormResponsePolicy#sign?).
-    def signable_subject_ids(viewer)
-      @form.form_responses.where(subject_id: [ viewer.id ] + viewer.wards.ids)
-        .where(id: FormSubmission.pending.select(:form_response_id))
-        .select { |response| FormResponsePolicy.new(current_user, response).sign? }.map(&:subject_id)
+    # The people whose response the viewer may sign on one of the form's
+    # signature questions (FormAccess#can_sign?). Signers are the subject, a
+    # guardian, or a leader who can already respond (FormAccess#signing_role),
+    # so only the viewer and their wards need checking.
+    def signer_subject_ids(viewer)
+      questions = @form.signature_questions
+      return [] if questions.empty?
+
+      Person.where(id: [ viewer.id ] + viewer.wards.ids).select do |subject|
+        access = FormAccess.new(viewer, subject, @form)
+        questions.any? { |question| access.can_sign?(question) }
+      end.map(&:id)
     end
 
     # A subject's response, as [label, path] for its button: the response

@@ -152,7 +152,7 @@ class FormLinkTest < ActionDispatch::IntegrationTest
     with_feature do
       as(:a1) do
         get form_path(slip)
-        assert_select "p", text: "This form isn't for you.", message: "a guardian fills it in first"
+        assert_redirected_to form_response_path(slip, person(:a1)), "theirs to sign, once a guardian fills it in"
       end
 
       respond(slip, :a1, as: :parent_a1, answers: { "bus" => "Yes" })
@@ -184,27 +184,68 @@ class FormLinkTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "a guardian who only signs goes to the response once it waits for them" do
+  test "a guardian who only signs is sent to the response before, while and after it waits for them" do
     slip = create_world_form("Trip Slip", respond: "self", read: "family")
     add_choice(slip, "Bus", [ "Yes", "No" ])
     add_signature(slip, "Parent", signer: "guardian")
     with_feature do
       as(:parent_a1) do
         get form_path(slip)
-        assert_select "p", text: "This form isn't for you.", message: "nothing to sign yet"
+        assert_redirected_to form_response_path(slip, person(:a1)), "nothing to sign yet: they read it"
       end
 
       respond(slip, :a1, as: :a1, answers: { "bus" => "Yes" })
       as(:parent_a1) do
         get form_path(slip)
-        assert_redirected_to form_response_path(slip, person(:a1))
+        assert_redirected_to form_response_path(slip, person(:a1)), "to sign"
       end
 
       sign(slip, :a1, as: :parent_a1)
       as(:parent_a1) do
         get form_path(slip)
-        assert_select "p", text: "This form isn't for you.", message: "signed: nothing left for them"
+        assert_redirected_to form_response_path(slip, person(:a1)), "signed: they can check it went through"
+        follow_redirect!
+        assert_response :success
       end
+    end
+  end
+
+  test "an archived or draft form offers no Sign or Fill in, even to someone who sees results" do
+    slip = create_world_form("Trip Slip", respond: "self", read: "family")
+    add_choice(slip, "Bus", [ "Yes", "No" ])
+    add_signature(slip, "Parent", signer: "guardian")
+    relate_world(:den_a_leader, :a2, @parent_of)
+    respond(slip, :a2, as: :a2, answers: { "bus" => "No" })
+    with_feature do
+      as(:den_a_leader) do
+        get form_path(slip)
+        assert_select "#actions a", text: "Sign for #{person(:a2).identifier_name}"
+      end
+      %i[ archived draft ].each do |status|
+        slip.update_columns(status: Form.statuses[status])
+        as(:den_a_leader) do
+          get form_path(slip)
+          assert_select "tr#person_#{person(:a2).id}", msg: "the results page"
+          assert_select "#actions a", text: /\A(Sign|Fill in)/, count: 0, message: status.to_s
+        end
+      end
+    end
+  end
+
+  # The page itself needs a person for the sidebar (layouts/_sidebar), so
+  # the CSV and the Who to include frame, which have no layout, show that
+  # the form's own part gets by without one.
+  test "an admin login with no person gets the results, with nothing to fill in" do
+    user = User.create!(email: "lone-admin@example.com", password: "Password1!", admin: true)
+    assert_nil user.person
+    with_feature do
+      sign_in user
+      get form_path(@form, format: :csv)
+      assert_response :success
+      assert_equal "text/csv", response.media_type
+      get form_path(@form, frame: "who_to_include")
+      assert_response :success
+      sign_out :user
     end
   end
 
