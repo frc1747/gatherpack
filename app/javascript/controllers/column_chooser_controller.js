@@ -11,12 +11,13 @@ import { Controller } from "@hotwired/stimulus"
 // else just above the table.
 // A heading's name in the list: the text of an element inside it marked
 // data-column-chooser-label (for headings that also hold controls, such as a
-// filter menu), else all its text but a table-filter funnel menu's.
+// filter menu), else all its text but a table-filter funnel menu's and
+// sort arrow's (a tie-breaker's arrow holds its number).
 function headingText(cell) {
   const label = cell.querySelector("[data-column-chooser-label]")
   if (label) return label.textContent.trim()
   return [ ...cell.childNodes ]
-    .filter((node) => !(node.nodeType === Node.ELEMENT_NODE && node.matches("[data-table-filter-menu]")))
+    .filter((node) => !(node.nodeType === Node.ELEMENT_NODE && node.matches("[data-table-filter-menu], [data-table-filter-arrow]")))
     .map((node) => node.textContent).join("").trim()
 }
 
@@ -135,7 +136,7 @@ export default class extends Controller {
       const anchor = this.table.closest(".table-responsive") || this.table
       if (anchor.previousElementSibling?.hasAttribute("data-column-chooser-menu")) anchor.previousElementSibling.remove()
       const row = document.createElement("div")
-      row.className = "d-flex justify-content-end mb-2 no-print"
+      row.className = "d-flex flex-wrap justify-content-end mb-2 no-print"
       row.setAttribute("data-column-chooser-menu", "")
       row.append(this.menu)
       anchor.before(row)
