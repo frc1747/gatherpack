@@ -2,7 +2,8 @@
 # with a guardian signature (complete, waiting for a guardian, and needing
 # re-confirmation after a profile change), an event form with an intent
 # question, an event form for one team of a whole-community event, and a
-# closed form with answers still missing. Responses go
+# closed form with answers still missing, and Chloe's Fundraiser Helpers
+# poll (a form creator's form with no event). Responses go
 # through the same steps as the fill page, so statuses and signatures are
 # what real use produces. Needs the person fields layer (guardians, fields).
 Hbr::SampleData.feature "feature/forms" do |s|
@@ -128,11 +129,24 @@ Hbr::SampleData.feature "feature/forms" do |s|
   people.call(s.team(:operations)).first(6).each_with_index { |person, i| respond.call(shirts, person, admin, { "size" => sizes[i % 4] }) }
   shirts.update!(status: "closed")
 
-  # Form creators: Chloe (Youth Program lead) can make event polls for her team.
+  # Form creators: Chloe (Youth Program lead) can make polls for her team, with or without an event.
   creator = s.upsert!(Badge, { name: "Form Creator" },
     badge_type: BadgeType.find_by!(name: "Certification"), team: nil, permission: "added_by_admin", color: "#613583", short: "pen")
   BadgeAssignment.find_or_create_by!(badge: creator, person: s.person("Chloe"))
   s.setting :forms_creator_badge, "Form Creator"
+
+  # A poll Chloe made for her own team that isn't about any one event (BL-110).
+  chloe = s.person("Chloe")
+  helpers_poll = form.call("fundraiser_helpers", {
+    title: "Fundraiser Helpers", team: s.team(:youth), status: "open", created_by: chloe, event: nil,
+    description: "Who can help with the spring fundraiser?",
+    opens_at: s.clock.days_ago(2), closes_at: s.clock.days_from_now(10, hour: 23, min: 59)
+  }, [ s.team(:youth) ])
+  question.call(helpers_poll, "can_help", 0, kind: "input", label: "Can you help?", data_type: "select", required: true,
+    options: { "choices" => [ "Yes", "Maybe", "No" ] })
+  s.expect("Chloe's Fundraiser Helpers poll has no event and is hers to run") do
+    helpers_poll.reload.event.nil? && helpers_poll.run_by_creator?(chloe)
+  end
 
   s.report "#{Form.count} forms, #{FormResponse.count} responses; Parent Consent: Grace complete, Kate waiting for a guardian, Olive needs re-confirmation"
   status = ->(record, person) { record.form_responses.find_by!(subject: person).reload.status }
