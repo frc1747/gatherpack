@@ -6,10 +6,10 @@
     <% if @person_field_groups.empty? %>
       <%= render "shared/empty_state", text: "No sections yet." %>
     <% else %>
-      <div class="table-responsive">
+      <div class="table-responsive" <%= tag.attributes(data: column_chooser_data("person-field-groups-list")) %>>
       <table class="table table-striped align-middle">
         <thead>
-          <tr><th>Name</th><th>Fields</th><th></th></tr>
+          <tr><th data-column-chooser-fixed>Name</th><th>Fields</th><th></th></tr>
         </thead>
         <tbody>
           <% @person_field_groups.each do |group| %>

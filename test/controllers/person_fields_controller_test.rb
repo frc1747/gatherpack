@@ -221,6 +221,30 @@ class PersonFieldsControllerTest < ActionDispatch::IntegrationTest
     assert_not PersonFieldGroup.exists?(name: "Medical")
   end
 
+  test "the fields list has Columns and sorting in its headings" do
+    with_feature do
+      as(:admin) { get person_fields_path }
+
+      assert_select "[data-controller~='column-chooser'][data-controller~='table-filter'][data-column-chooser-key-value='person-fields-list']" do
+        assert_select "[data-column-chooser-target='slot']"
+        assert_select "th[data-column-chooser-fixed]", text: "Name"
+        assert_select "tr#person_field_#{@allergies.id} td[data-filter-value='Food Allergies']"
+      end
+    end
+  end
+
+  test "the sections list has Columns and sorting in its headings" do
+    PersonFieldGroup.create!(name: "Medical")
+
+    with_feature do
+      as(:admin) { get person_field_groups_path }
+
+      assert_select "[data-controller~='column-chooser'][data-controller~='table-filter'][data-column-chooser-key-value='person-field-groups-list']" do
+        assert_select "th[data-column-chooser-fixed]", text: "Name"
+      end
+    end
+  end
+
   private
 
   def with_feature(&block)

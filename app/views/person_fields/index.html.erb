@@ -2,7 +2,7 @@
 
 <div class="card">
   <%= render "shared/page_header", title: "Person Fields" %>
-  <div class="card-body">
+  <div class="card-body" <%= tag.attributes(data: column_chooser_data("person-fields-list")) %>>
     <% guardian_levels = %w[ guardians family team ] %>
     <% if !@guardianship_configured && @person_fields.any? { |field| guardian_levels.include?(field.read_permission) || guardian_levels.include?(field.write_permission) } %>
       <div class="alert alert-warning">
@@ -21,7 +21,7 @@
         <table class="table table-striped align-middle">
           <thead>
             <tr>
-              <th>Name</th>
+              <th data-column-chooser-fixed>Name</th>
               <th>Type</th>
               <th>Applies to</th>
               <th>Who can see</th>
@@ -39,7 +39,7 @@
               </tr>
               <% fields.each do |field| %>
                 <tr id="<%= dom_id field %>">
-                  <td>
+                  <td data-filter-value="<%= field.name %>">
                     <%= link_to field.name, edit_person_field_path(field) %><br>
                     <small class="text-muted"><%= field.key %></small>
                   </td>
