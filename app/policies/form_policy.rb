@@ -8,6 +8,8 @@ class FormPolicy < ApplicationPolicy
   # can read responses beyond their own and their wards' (a teammates read
   # level, for example).
   def show?
+    # A login with no person reads results only as an admin.
+    return user.admin if person.nil?
     manage? || record.readable_subjects_for(person).where.not(id: own_subject_ids).exists?
   end
 
@@ -15,11 +17,11 @@ class FormPolicy < ApplicationPolicy
     show?
   end
 
-  # The form's own link (/forms/:id) opens for any signed-in member: it shows
+  # The form's own link (/forms/:id) opens for any signed-in login: it shows
   # results, their response, a chooser or "This form isn't for you.", as
   # FormsController#show decides. (#open? is the Open action.)
   def link?
-    person.present?
+    user.present?
   end
 
   # Also people the form shares its totals with, without the answers.

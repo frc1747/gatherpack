@@ -270,7 +270,8 @@ class FormsController < InternalController
     # shows on that last page.
     def show_to_asked(viewer)
       authorize @form, :link?
-      subjects = (@form.open? || @form.closed?) ? asked_subjects(viewer).order(:first_name, :last_name).to_a : []
+      # A login with no person answers for nobody.
+      subjects = viewer && (@form.open? || @form.closed?) ? asked_subjects(viewer).order(:first_name, :last_name).to_a : []
       return render :not_for_you if subjects.empty?
       return redirect_to response_job(subjects.first).last if subjects.one?
 

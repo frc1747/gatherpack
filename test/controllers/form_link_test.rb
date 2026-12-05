@@ -130,18 +130,54 @@ class FormLinkTest < ActionDispatch::IntegrationTest
   test "the chooser offers View for a response waiting on someone else, Sign for one waiting on them" do
     slip = create_world_form("Trip Slip", respond: "family", read: "family")
     add_choice(slip, "Bus", [ "Yes", "No" ])
-    add_signature(slip, "Student", signer: "subject")
+    student = add_signature(slip, "Student", signer: "subject")
+    guardian = add_signature(slip, "Parent", signer: "guardian")
     relate_world(:parent_a1, :a2, @parent_of)
+    relate_world(:parent_a1, :b1, @parent_of)
+    # A1's: filled in and signed by the guardian, waiting for A1 to sign.
     respond(slip, :a1, as: :parent_a1, answers: { "bus" => "Yes" })
+    sign(slip, :a1, as: :parent_a1, question: guardian)
+    # A2's: filled in and signed by A2, waiting for the guardian to sign.
+    respond(slip, :a2, as: :a2, answers: { "bus" => "No" })
+    sign(slip, :a2, as: :a2, question: student)
     with_feature do
       as(:parent_a1) do
         get form_path(slip)
+        assert_select ".list-group-item", count: 3
         assert_select ".list-group-item#person_#{person(:a1).id}" do
           assert_select ".badge", text: "Waiting"
           assert_select "a.btn-outline-secondary[href=?]", form_response_path(slip, person(:a1)), text: "View"
         end
-        assert_select ".list-group-item#person_#{person(:a2).id} a[href=?]", edit_form_response_path(slip, person(:a2)), text: "Fill in"
+        assert_select ".list-group-item#person_#{person(:a2).id}" do
+          assert_select ".badge", text: "Waiting"
+          assert_select "a.btn-primary[href=?]", form_response_path(slip, person(:a2)), text: "Sign"
+        end
+        assert_select ".list-group-item#person_#{person(:b1).id} a.btn-primary[href=?]", edit_form_response_path(slip, person(:b1)), text: "Fill in"
       end
+    end
+  end
+
+  test "a signed-in login with no person is told the form isn't for them" do
+    user = User.create!(email: "no-person@example.com", password: "Password1!")
+    assert_nil user.person
+    templates = []
+    record = ->(_name, _start, _finish, _id, payload) { templates << payload[:identifier].to_s }
+    with_feature do
+      sign_in user
+      # The page itself can't draw without a person: the sidebar
+      # (layouts/_sidebar) shows the signed-in person. The form's part
+      # chooses "This form isn't for you." without running into it.
+      ActiveSupport::Notifications.subscribed(record, "render_template.action_view") do
+        error = assert_raises(ActionView::Template::Error) { get form_path(@form) }
+        assert_match "avatar", error.message
+      end
+      assert templates.any? { |path| path.end_with?("forms/not_for_you.html.erb") }, templates.inspect
+
+      get form_path(@form, format: :csv)
+      assert_response :redirect
+      get form_path(@form, frame: "who_to_include")
+      assert_response :redirect
+      sign_out :user
     end
   end
 

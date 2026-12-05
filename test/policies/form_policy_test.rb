@@ -27,5 +27,11 @@ class FormPolicyTest < ActiveSupport::TestCase
     assert FormPolicy.new(person(:outsider).user, form).link?
     assert_not FormPolicy.new(person(:outsider).user, form).show?
     assert FormPolicy.new(person(:pack_leader).user, form).show?
+
+    lone = User.create!(email: "no-person@example.com", password: "Password1!")
+    assert FormPolicy.new(lone, form).link?
+    assert_not FormPolicy.new(lone, form).show?, "a login with no person"
+    lone.update!(admin: true)
+    assert FormPolicy.new(lone, form).show?, "an admin login with no person"
   end
 end
