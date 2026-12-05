@@ -128,11 +128,16 @@ class TableFilterParamsTest < ActiveSupport::TestCase
     assert_equal %w[B A], four.map(&:name)
   end
 
-  test "a sort key holding a comma is found whole" do
-    columns = { "Name" => ->(row) { row.name }, "Team, then squad" => ->(row) { row.team } }
+  test "a sort key's escaped commas and percent signs are read back" do
+    columns = { "Name" => ->(row) { row.name }, "Team, 100%" => ->(row) { row.team } }
     rows = [ Row.new("Ben", "Code"), Row.new("ana", "Build"), Row.new("Abe", "Code") ]
-    carried = TableFilterParams.new(nil, sort: "Team, then squad,Name", dir: "desc,asc")
+    carried = TableFilterParams.new(nil, sort: "Team%2C 100%25,Name", dir: "desc,asc")
     assert_equal %w[Abe Ben ana], carried.apply(rows, columns).map(&:name)
+  end
+
+  test "an escaped key the columns don't name keeps the next keys' directions in place" do
+    assert_equal %w[Dev Cleo Ben ana], names(sort: "Paid%2C or owed,Name", dir: "asc,desc")
+    assert_equal %w[Dev Cleo Ben ana], names(sort: "Paid,Name", dir: "asc,desc")
   end
 
   test "reads request parameters as the carry sends them" do

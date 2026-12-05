@@ -125,15 +125,38 @@ class TableFilterTest < ApplicationSystemTestCase
     assert_equal %w[Abe Bea Ben Cleo ana Dev], shown.map(&:first)
   end
 
+  test "a heading with a comma or a percent sign is carried escaped, and the server reads it back" do
+    filter = ApplicationController.render(partial: "shared/filter_bar", locals: {
+      url: badge_types_path, status: nil,
+      table_actions: [ ScreenKit::Action.new(label: "Print", path: badge_types_path, style: :dark, data: { table_filter_carry: true }) ]
+    })
+    rows = [ [ "Cleo", "Yes, 50%" ], [ "ana", "No" ], [ "Ben", "Yes, 50%" ] ]
+    add_sort_table before: filter, headings: [ "Name", "Paid, 50%" ], rows: rows
+    within "#kit-sort" do
+      click_heading "Name"
+      click_heading "Paid, 50%"
+      click_heading "Paid, 50%"
+      assert_equal %w[Ben Cleo ana], first_cells
+      click_on "Print"
+    end
+
+    assert_current_path(/tf_sort=/)
+    query = Rack::Utils.parse_nested_query(URI.parse(current_url).query)
+    assert_equal({ "tf_sort" => "Paid%2C 50%25,Name", "tf_dir" => "desc,asc" }, query)
+    columns = { "Name" => ->(row) { row[0] }, "Paid, 50%" => ->(row) { row[1] } }
+    shown = TableFilterParams.new(nil, sort: query["tf_sort"], dir: query["tf_dir"]).apply(rows, columns)
+    assert_equal %w[Ben Cleo ana], shown.map(&:first)
+  end
+
   private
 
-  # ROWS under HEADINGS in a wrapper with the Columns chooser (and so the
+  # ROWS under HEADINGS (or the given ones) in a wrapper with the Columns chooser (and so the
   # table filter), added to the top of the badge types page; before: HTML
   # in the wrapper ahead of the table.
-  def add_sort_table(before: "")
+  def add_sort_table(before: "", headings: HEADINGS, rows: ROWS)
     helpers = ApplicationController.helpers
-    head = helpers.tag.thead(helpers.tag.tr(helpers.safe_join(HEADINGS.map { |heading| helpers.tag.th(heading) })))
-    body = helpers.tag.tbody(helpers.safe_join(ROWS.map { |row| helpers.tag.tr(helpers.safe_join(row.map { |cell| helpers.tag.td(cell) })) }))
+    head = helpers.tag.thead(helpers.tag.tr(helpers.safe_join(headings.map { |heading| helpers.tag.th(heading) })))
+    body = helpers.tag.tbody(helpers.safe_join(rows.map { |row| helpers.tag.tr(helpers.safe_join(row.map { |cell| helpers.tag.td(cell) })) }))
     table = helpers.tag.div(helpers.tag.table(head + body, class: "table"), class: "table-responsive")
     html = helpers.tag.div(before.html_safe + table, id: "kit-sort", data: helpers.column_chooser_data("kit-sort"))
     visit badge_types_path

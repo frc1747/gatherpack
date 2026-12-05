@@ -28,13 +28,19 @@ import { Controller } from "@hotwired/stimulus"
 // here, so change both together): tf[<key>]=<value> for one ticked value,
 // tf[<key>][]=<value> for each of several, then tf_sort=<key>,<key> and
 // tf_dir=asc,desc (one direction per key, first sort first). <key> is the
-// heading's data-column-key, else its text.
+// heading's data-column-key, else its text; in tf_sort, its % is written
+// %25 and its commas %2C.
 // A link gets them in its URL; a button, as hidden fields in its form.
 const SEARCH_AFTER = 12
 const MAX_SORTS = 3
 const FIELDS = "input:not([type=hidden]), select, textarea"
 const CONTROLS = "a, button, .dropdown, " + FIELDS
 const CARRIED = /^tf(\[|_sort$|_dir$)/
+
+// A key in the tf_sort list: % then , escaped, so a comma in it stays put.
+function escapeKey(key) {
+  return key.replace(/%/g, "%25").replace(/,/g, "%2C")
+}
 
 // As the Columns chooser reads it: the labelled element's text, else the
 // heading's text without the funnel menu or the sort arrow.
@@ -131,7 +137,7 @@ export default class extends Controller {
       else for (const value of ticked) pairs.push([ `tf[${key}][]`, value ])
     }
     if (this.sorts.length > 0) {
-      pairs.push([ "tf_sort", this.sorts.map(({ text }) => this.columns.get(text).key).join(",") ],
+      pairs.push([ "tf_sort", this.sorts.map(({ text }) => escapeKey(this.columns.get(text).key)).join(",") ],
         [ "tf_dir", this.sorts.map(({ ascending }) => (ascending ? "asc" : "desc")).join(",") ])
     }
     return pairs
@@ -406,14 +412,14 @@ export default class extends Controller {
     })
 
     const note = this.sortNote = document.createElement("span")
-    note.className = "ms-2 align-self-center text-nowrap no-print"
+    note.className = "ms-2 align-self-center no-print"
     note.hidden = true
     note.setAttribute("data-table-filter-sorted", "")
     const line = document.createElement("span")
     line.setAttribute("data-table-filter-sort-line", "")
     const clearSort = document.createElement("a")
     clearSort.href = "#"
-    clearSort.className = "ms-2"
+    clearSort.className = "ms-2 text-nowrap"
     clearSort.textContent = "Clear sort"
     clearSort.setAttribute("role", "button")
     clearSort.addEventListener("click", (event) => {

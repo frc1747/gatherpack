@@ -27,15 +27,16 @@ class TableFilterParams
   attr_reader :filters
 
   # filters: { key => value or [values] } (params[:tf]); sort: keys joined
-  # by commas, first sort first; dir: a direction per key in the same order,
-  # "desc" for descending, else (or missing) ascending. Anything else, such
-  # as a hand-edited ?tf=x, counts as nothing carried.
+  # by commas, first sort first, each with % and , escaped as %25 and %2C;
+  # dir: a direction per key in the same order, "desc" for descending, else
+  # (or missing) ascending. Anything else, such as a hand-edited ?tf=x,
+  # counts as nothing carried.
   def initialize(filters, sort: nil, dir: nil)
     filters = filters.to_unsafe_h if filters.respond_to?(:to_unsafe_h)
     filters = {} unless filters.is_a?(Hash)
     @filters = filters.to_h { |key, values| [ key.to_s, Array(values).map { |value| clean(value) }.to_set ] }
       .reject { |_, values| values.empty? }
-    @sort = sort.is_a?(String) ? sort.split(",", -1) : []
+    @sort = sort.is_a?(String) ? sort.split(",", -1).map { |key| unescape_key(key) } : []
     @dirs = dir.is_a?(String) ? dir.split(",") : []
   end
 
@@ -60,25 +61,21 @@ class TableFilterParams
 
   private
 
+  # The controller writes a key's % as %25 and its commas as %2C.
+  def unescape_key(key)
+    key.gsub(/%2C|%25/, "%2C" => ",", "%25" => "%")
+  end
+
   def clean(value)
     value.to_s.gsub(/\s+/, " ").strip
   end
 
   # [[key, descending], ...] for the keys the columns name, first sort first.
-  # A key holding a comma is found by joining the pieces back up to the
-  # longest one the columns name; each key carried, known or not, has its
-  # own direction.
+  # Each carried key, known or not, has the direction in its place.
   def sorts(columns)
-    found = []
-    index = position = 0
-    while index < @sort.size
-      length = (@sort.size - index).downto(1).find { |size| columns.key?(@sort[index, size].join(",")) }
-      key = @sort[index, length].join(",") if length
-      found << [ key, @dirs[position] == "desc" ] if key && found.none? { |(seen, _)| seen == key }
-      index += length || 1
-      position += 1
-    end
-    found.first(MAX_SORTS)
+    @sort.each_with_index
+      .filter_map { |key, index| [ key, @dirs[index] == "desc" ] if columns.key?(key) }
+      .uniq(&:first).first(MAX_SORTS)
   end
 
   def by_keys(keys, a, b)
