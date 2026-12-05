@@ -31,7 +31,8 @@
         </fieldset>
       <% end %>
 
-      <%= tag.div class: "table-responsive mb-3", data: column_chooser_data("orders-purchase-new") do %>
+      <%# No heading filters: they would drop the prices typed in rows they hide. %>
+      <%= tag.div class: "table-responsive mb-3", data: column_chooser_data("orders-purchase-new", table_filter: "off") do %>
         <table class="table table-sm align-middle">
           <thead>
             <tr>
@@ -40,7 +41,7 @@
               <th scope="col">Requested by</th>
               <th scope="col" class="text-end">Qty</th>
               <th scope="col" class="text-end">Estimate each</th>
-              <th scope="col" style="min-width: 9rem;">Price each</th>
+              <th scope="col" style="min-width: 9rem;" data-column-chooser-fixed>Price each</th>
             </tr>
           </thead>
           <tbody>

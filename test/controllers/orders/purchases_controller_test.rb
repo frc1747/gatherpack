@@ -393,25 +393,79 @@ class Orders::PurchasesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "To buy looks up no person per row" do
+  test "To buy runs the same queries for one requester as for four" do
     with_orders(@world) do
-      approved_request(@world)
+      requests = Array.new(4) { approved_request(@world) }
       sign_in @world.buyer.user
       get to_buy_orders_purchases_url
 
       count = lambda do
         ActiveRecord::Base.clear_query_caches_for_current_thread
         queries = 0
-        counter = ->(*, payload) { queries += 1 if payload[:sql].match?(/FROM "people"/) && !payload[:cached] }
+        counter = ->(*, payload) { queries += 1 unless payload[:cached] }
         ActiveSupport::Notifications.subscribed(counter, "sql.active_record") { get to_buy_orders_purchases_url }
         queries
       end
       before = count.call
-      [ @world.teammate, @world.mentor, @world.manager ].each do |person|
-        approved_request(@world, by: person, approver: @world.admin)
-      end
+      others = [ @world.teammate, @world.mentor, @world.manager ]
+      requests.drop(1).zip(others).each { |order_request, person| order_request.update_columns(requested_by_id: person.id) }
       assert_equal before, count.call
-      assert_select "tbody tr", 4
+      others.each { |person| assert_select "td a[href=?]", person_path(person) }
+    end
+  end
+
+  test "requester links follow who may see the profile" do
+    with_orders(@world) do
+      people = [ @world.requester, @world.builder, @world.outsider, @world.manager, @world.buyer ]
+      parent_manager = orders_person("Lead", teams: { @world.club => true })
+      people << parent_manager
+      requests = people.map { approved_request(@world) }
+      requests.zip(people).each { |order_request, person| order_request.update_columns(requested_by_id: person.id) }
+      sign_in @world.buyer.user
+
+      get to_buy_orders_purchases_url
+      people.each do |person|
+        allowed = PersonPolicy.new(@world.buyer.user, person).show?
+        assert_select "td a[href=?]", person_path(person), { count: allowed ? 1 : 0 }, person.identifier_name
+      end
+    end
+  end
+
+  test "To buy ignores a Requested by who has nothing waiting" do
+    with_orders(@world) do
+      approved_request(@world)
+      sign_in @world.buyer.user
+
+      get to_buy_orders_purchases_url(requested_by_id: @world.teammate.id)
+      assert_select "td", text: /Gear/
+      assert_select "select[name=requested_by_id] option[selected]", 0
+    end
+  end
+
+  test "recording a purchase keeps Price each and has no heading filters" do
+    with_orders(@world) do
+      order_request = approved_request(@world)
+      sign_in @world.buyer.user
+
+      get new_orders_purchase_url(line_ids: order_request.order_lines.map(&:id))
+      assert_select "[data-column-chooser-key-value=orders-purchase-new][data-table-filter=off]"
+      assert_select "th[data-column-chooser-fixed]", "Price each"
+    end
+  end
+
+  test "the purchase page footer has a cell for every heading, with amounts under Cost" do
+    with_orders(@world) do
+      order_request = approved_request(@world)
+      purchase = buy(@world, order_request.order_lines.to_a, vendor: @world.preferred_vendor)
+      sign_in @world.buyer.user
+
+      get orders_purchase_url(purchase)
+      headings = css_select("#purchase_lines thead th").map { |cell| cell.text.strip }
+      css_select("#purchase_lines tfoot tr").each do |row|
+        cells = row.css("td")
+        assert_equal headings.size, cells.size
+        assert_match "$", cells[headings.index("Cost")].text
+      end
     end
   end
 end

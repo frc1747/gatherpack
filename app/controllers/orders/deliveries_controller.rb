@@ -2,6 +2,8 @@ module Orders
   # Receiving: the To receive list, the delivery dialog and Mark all
   # received (spec §3.6).
   class DeliveriesController < BaseController
+    include RequesterLinks
+
     before_action :set_line, only: %i[new create]
 
     # GET /orders/deliveries
@@ -11,10 +13,12 @@ module Orders
       authorize OrderRequest
       @mine = params[:mine].present? || params[:status] == "mine"
       @receiving = Orders::Receiving.new(current_user, policy_scope(OrderRequest).includes(:requested_by), mine: @mine)
+      link_requesters(@receiving.lines.map { |line| line.order_request.requested_by_id })
     end
 
     # GET /orders/requests/1/lines/2/deliveries/new
     def new
+      link_requesters([ @order_request.requested_by_id ])
       Orders::Lists.seed_delivery_problem_kinds!
       @delivery = OrderDelivery.new(order_line: @line, quantity: [ @line.to_come_quantity, 1 ].max,
         received_on: Date.current)
@@ -32,6 +36,7 @@ module Orders
     rescue ActiveRecord::RecordInvalid, ArgumentError => error
       @delivery.errors.add(:base, error.message) if error.is_a?(ArgumentError)
       @delivery.errors.merge!(error.record.errors) if error.respond_to?(:record)
+      link_requesters([ @order_request.requested_by_id ])
       render :new, status: :unprocessable_entity
     end
 

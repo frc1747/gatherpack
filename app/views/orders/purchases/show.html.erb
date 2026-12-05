@@ -105,11 +105,32 @@
         <% end %>
       </tbody>
       <% if @full %>
+        <%# One cell per heading, so hiding a column keeps the totals under Cost. %>
         <tfoot>
-          <tr><td colspan="5" class="text-end">Items</td><td class="text-end"><%= orders_money(@purchase.lines_cost_cents) %></td><td colspan="2"></td></tr>
-          <tr><td colspan="5" class="text-end">Shipping</td><td class="text-end"><%= orders_money(@purchase.shipping_cents) %></td><td colspan="2"></td></tr>
-          <tr><td colspan="5" class="text-end">Tax</td><td class="text-end"><%= orders_money(@purchase.tax_cents) %></td><td colspan="2"></td></tr>
-          <tr class="fw-bold"><td colspan="5" class="text-end">Total</td><td class="text-end"><%= orders_money(@purchase.total_cents) %></td><td colspan="2"></td></tr>
+          <tr>
+            <td></td><td></td><td></td><td></td>
+            <td class="text-end">Items</td>
+            <td class="text-end"><%= orders_money(@purchase.lines_cost_cents) %></td>
+            <td></td><td></td>
+          </tr>
+          <tr>
+            <td></td><td></td><td></td><td></td>
+            <td class="text-end">Shipping</td>
+            <td class="text-end"><%= orders_money(@purchase.shipping_cents) %></td>
+            <td></td><td></td>
+          </tr>
+          <tr>
+            <td></td><td></td><td></td><td></td>
+            <td class="text-end">Tax</td>
+            <td class="text-end"><%= orders_money(@purchase.tax_cents) %></td>
+            <td></td><td></td>
+          </tr>
+          <tr class="fw-bold">
+            <td></td><td></td><td></td><td></td>
+            <td class="text-end">Total</td>
+            <td class="text-end"><%= orders_money(@purchase.total_cents) %></td>
+            <td></td><td></td>
+          </tr>
         </tfoot>
       <% end %>
     </table>

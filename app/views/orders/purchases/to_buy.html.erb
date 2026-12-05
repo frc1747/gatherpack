@@ -21,9 +21,7 @@
     </div>
   <% end %>
   <% if @groups.empty? %>
-    <div class="card-body text-muted">
-      <%= @requesters.any? ? "Nothing from that person is waiting to be bought." : "Nothing is waiting to be bought." %>
-    </div>
+    <div class="card-body text-muted">Nothing is waiting to be bought.</div>
   <% end %>
 </div>
 

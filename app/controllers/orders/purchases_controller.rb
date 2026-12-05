@@ -4,6 +4,8 @@ module Orders
   # only through one of its requests gets its vendor, date and status, and
   # their own items.
   class PurchasesController < BaseController
+    include RequesterLinks
+
     PURCHASE_FIELDS = %i[vendor_order_number ordered_on expected_on tracking_url shipping tax payment_method_id note].freeze
 
     before_action :set_purchase, only: %i[show edit update make_vendor]
@@ -26,6 +28,7 @@ module Orders
       purchase_policy = policy(@purchase)
       @full = purchase_policy.full?
       @lines = purchase_policy.visible_lines.sort_by { |line| [ line.order_request.display_title, line.position.to_i ] }
+      link_line_requesters(@lines)
     end
 
     # GET /orders/purchases/to_buy
@@ -35,7 +38,8 @@ module Orders
       queue = Orders::ToBuy.new(current_user.person)
       @requesters = queue.lines.map { |line| line.order_request.requested_by }.uniq
         .sort_by { |person| person.identifier_name.downcase }
-      @requested_by_id = params[:requested_by_id].presence
+      @requested_by_id = params[:requested_by_id].presence_in(@requesters.map(&:id))
+      link_requesters(@requesters.map(&:id))
       @groups = requested_by(queue.groups, @requested_by_id)
     end
 
@@ -43,6 +47,7 @@ module Orders
     def new
       authorize Purchase, :create?
       @group = Orders::ToBuy.new(current_user.person).selection(params[:line_ids])
+      link_line_requesters(@group.lines)
       Orders::Lists.seed!
       @purchase = Purchase.new(ordered_on: Date.current, payment_method: PaymentMethod.active.ordered.first)
     end
@@ -71,6 +76,7 @@ module Orders
     rescue ActiveRecord::RecordInvalid => e
       prefix = e.record.is_a?(OrderLine) ? "#{e.record.display_name}: " : ""
       @errors = e.record.errors.full_messages.map { |message| prefix + message }
+      link_line_requesters(@group.lines)
       render :new, status: :unprocessable_content
     end
 
@@ -106,6 +112,10 @@ module Orders
         lines = group.lines.select { |line| line.order_request.requested_by_id == person_id }
         Orders::ToBuy::Group.new(**group.to_h.merge(lines: lines)) if lines.any?
       end
+    end
+
+    def link_line_requesters(lines)
+      link_requesters(lines.map { |line| line.order_request.requested_by_id })
     end
 
     def purchases_filter
