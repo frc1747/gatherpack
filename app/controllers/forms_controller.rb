@@ -66,14 +66,16 @@ class FormsController < InternalController
     @totals_hidden = params[:totals] == "hidden"
 
     # "Who to include" offers every form the viewer can see results for;
-    # that list is only built when it's chosen from, or for the lazy frame
-    # under More choices.
+    # that list is only built when the other-form choice is on (or a link
+    # with no who picks a question or event), or for the lazy frame that
+    # opens when it's picked. The bar sends who with every Show, so
+    # who=asked, even with the hidden pickers' question, doesn't build it.
     if params[:frame] == "who_to_include"
       load_population_choices
       @population = FormPopulation.new(source: "asked", viewer: viewer, form: @form)
       return render "who_to_include", layout: false
     end
-    if POPULATION_PARAMS.any? { |key| params[key].present? }
+    if params[:who] == "answered" || (params[:who].blank? && POPULATION_PARAMS.any? { |key| params[key].present? })
       load_population_choices
       @population = FormPopulation.from_params(params, viewer: viewer, form: @form, forms: @source_forms, events: policy_scope(Event))
     else
@@ -121,8 +123,9 @@ class FormsController < InternalController
   EDIT_TABS = %w[ details questions audience permissions responses ].freeze
   # The "Taking answers" choices on the Responses tab.
   TAKING_ANSWERS = %w[ draft open closed ].freeze
-  # Params that pick people under "Who to include" (FormPopulation).
-  POPULATION_PARAMS = %i[ who question_id event_id ].freeze
+  # Params that pick people under "Who to include" (FormPopulation) on a
+  # link with no who; who=answered always does.
+  POPULATION_PARAMS = %i[ question_id event_id ].freeze
 
   # GET /forms/1/edit?tab=questions
   def edit

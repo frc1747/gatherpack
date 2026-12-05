@@ -93,7 +93,58 @@ class FormResultsFiltersSystemTest < ApplicationSystemTestCase
     assert_equal [ "B1" ], CSV.parse(csv).drop(1).map { |row| row[1] }, "the CSV holds the people on screen"
   end
 
+  test "A form page Print carries both sorts: it prints the table and labels in the on-screen order" do
+    visit form_path(@form)
+    person_heading = find("#responses th", text: "Person", match: :first)
+    2.times { person_heading.find("[data-table-filter-label]").click }
+    assert_selector "#responses th[aria-sort=descending]", text: "Person"
+    find("#responses th[data-column-key='#{@sandwich.id}'] [data-table-filter-label]").click
+    assert_selector "[data-table-filter-sorted]", text: "Sorted by Sandwich, then Person"
+    on_screen = shown_rows
+    answered = %i[ b1 a2 a1 ].map { |name| "person_#{person(name).id}" }
+    assert_equal answered, on_screen & answered, "Big John before Slim 4, then by name, Z to A (not the loaded order)"
+
+    execute_script(<<~JS)
+      window.print = () => {
+        window.printedRows = [ ...document.querySelectorAll("#responses tbody tr[id]") ].filter((row) => !row.hidden).map((row) => row.id)
+        window.printedLabels = [ ...document.querySelectorAll("#labels [data-form-results-target=label]") ].filter((label) => !label.hidden).map((label) => label.dataset.person)
+      }
+    JS
+    click_button "Print"
+    assert_equal on_screen, evaluate_script("window.printedRows")
+    assert_equal on_screen, evaluate_script("window.printedLabels"), "labels print in the table's order"
+    assert_equal answered, evaluate_script("window.printedRows") & answered
+    assert_equal answered, evaluate_script("window.printedLabels") & answered
+  end
+
+  test "Who to include opens its pickers in the bar, and the state line says who is counted" do
+    visit form_path(@form)
+    assert_no_selector "select#question_form_id"
+    choose "Only people who answered another form"
+    find("select#question_form_id").select "Lunch"
+    find("select#question_id_#{@form.id}").select "Sandwich"
+    within("[data-form-population-target=answers]:not([hidden])") { check "Slim 4" }
+    click_button "Show", match: :first
+
+    assert_selector ".screen-state-line", text: "Only people who answered \"Sandwich\" on Lunch: Slim 4. · Change"
+    assert_equal({ "Slim 4" => "2", "Big John" => "0" }, totals.slice("Slim 4", "Big John"))
+    choose "Everyone the form asks"
+    assert_no_selector "select#question_form_id"
+    assert_selector "select#question_form_id[disabled]", visible: :hidden
+    assert_selector "input[name='answers[#{@sandwich.id}][]'][disabled]", visible: :hidden, count: 3
+    click_button "Show", match: :first
+    assert_no_selector ".screen-state-line", text: "Only people who answered"
+    query = Rack::Utils.parse_nested_query(URI(current_url).query)
+    assert_equal "asked", query["who"]
+    assert_nil query["question_id"], "the pickers' fields aren't sent"
+    assert_nil query["answers"]
+  end
+
   private
+
+  def shown_rows
+    evaluate_script('[ ...document.querySelectorAll("#responses tbody tr[id]") ].filter((row) => !row.hidden).map((row) => row.id)')
+  end
 
   def totals
     all("#totals tr").to_h { |row| row.all("td").map(&:text) }
