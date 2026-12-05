@@ -68,6 +68,7 @@ class Orders::ColumnChoosersTest < ActionDispatch::IntegrationTest
       get to_buy_orders_purchases_url
       assert_select "#{wrapper}:not([data-table-filter=off]) table", "orders-to-buy"
       assert_select "thead th:last-child", ""
+      assert_select "td[data-filter-value=?] a", order_request.display_title
 
       get new_orders_purchase_url(line_ids: [ belt.id ])
       assert_select "#{wrapper}[data-table-filter=off] table", "orders-purchase-new"
@@ -75,6 +76,8 @@ class Orders::ColumnChoosersTest < ActionDispatch::IntegrationTest
       get orders_purchase_url(purchase)
       assert_select "#{wrapper}:not([data-table-filter=off]) table#purchase_lines", "orders-purchase"
       assert_select "#purchase_lines thead th:last-child", ""
+      assert_select "#purchase_lines th[data-column-chooser-fixed]", "Price each"
+      assert_select "#purchase_lines td[data-filter-value=?] a", order_request.display_title
 
       get orders_request_url(order_request)
       assert_select "#buyer_line_actions #{wrapper}:not([data-table-filter=off]) table", "orders-request-purchase"

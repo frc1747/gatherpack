@@ -79,7 +79,7 @@
                 <% if line.unit.present? %><small class="text-muted"><%= line.unit %><%= " of #{line.units_per}" if line.units_per %></small><% end %>
               </td>
               <td class="text-end"><%= orders_money(line.estimated_unit_price_cents && line.cost_cents) %></td>
-              <td>
+              <td data-filter-value="<%= line.order_request.display_title %>">
                 <%= link_to line.order_request.display_title, orders_request_path(line.order_request) %>
                 <br><small class="text-muted"><%= line.order_request.team.name %></small>
               </td>

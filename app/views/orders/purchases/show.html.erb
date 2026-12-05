@@ -69,7 +69,7 @@
           <th scope="col">Requested by</th>
           <th scope="col" class="text-end">Qty</th>
           <% if @full %>
-            <th scope="col" class="text-end">Price each</th>
+            <th scope="col" class="text-end" data-column-chooser-fixed>Price each</th>
             <th scope="col" class="text-end">Cost</th>
           <% end %>
           <th scope="col">Status</th>
@@ -80,7 +80,7 @@
         <% @lines.each do |line| %>
           <tr id="<%= dom_id(line) %>">
             <td><%= orders_external_link(line.display_name, line.url) %></td>
-            <td>
+            <td data-filter-value="<%= line.order_request.display_title %>">
               <%= link_to line.order_request.display_title, orders_request_path(line.order_request) %>
               <br><small class="text-muted"><%= line.order_request.team.name %></small>
             </td>
