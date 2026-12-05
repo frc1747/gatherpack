@@ -4,10 +4,10 @@
 |---|---|
 | Kind | fork-only (bug) |
 | Priority | medium |
-| Status | not started |
+| Status | started (`feature/security-series`) |
 | Added | 2026-12-03 |
 | Upstream base checked | `3d5ce8f96` |
-| Planned branch | `feature/security-series` (part 1), `feature/screen-kit` (part 2) |
+| Planned branch | `feature/security-series` (both parts: that branch already rewrites `people/_form.html.erb`) |
 | Upstream issue / PR | none |
 
 ## Summary

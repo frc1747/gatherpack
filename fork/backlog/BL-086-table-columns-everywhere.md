@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (screens) |
 | Priority | medium |
-| Status | not started |
+| Status | started (`feature/screen-kit` and the screens' branches) |
 | Added | 2026-11-25 |
 | Commit checked | `hbr/integration` @ `d986f7e19` (`v0.0.0-hbr.54`) |
 | Planned branches | `feature/forms`, `feature/person-fields`, `feature/widgets`, `feature/kiosk-devices`, `feature/inventory`, `feature/orders`, `feature/security-series` |
@@ -37,11 +37,15 @@ Confirm each file's owning branch in `FORK.md` before editing: the branch column
 Left out on purpose:
 - Edit-form tables (`forms/_edit_questions`, `checklist_items/_attendance_rules`).
 - Theme preview (`theme_previews/show`): its table is a sample of the theme, not data.
+- The form page's answers table (`forms/show`): it keeps its own server-side Columns ticks, which also drive its CSV, Print and totals ([BL-114](BL-114-form-page-totals-and-other-form-filter.md)), and already has heading sort/filter. A second, client-side Columns would compete with them.
+- Form totals (`forms/_totals`): count summaries, not reading tables.
 - Upstream views (`audit_logs/show`, `relationship_types/show`, `time_clock_punches/_time_clock_punches`): rule 6. Raise upstream if wanted.
 
 ## What it does
 
 Each table gets the one switch from fork-spec "Tables": `choose_columns: "<area>-<page>"` on `shared/_people_table`, or `data: column_chooser_data("<area>-<page>")` on a wrapper around the filter bar and table. Headings that must stay get `data-column-chooser-fixed`; headings holding controls get `data-column-chooser-label`. A record page's small detail table gets it too.
+
+Decided while building (wave 540): the request page's purchase table, To buy, the purchase page and Record purchase all get Columns; Record purchase has no heading filters (`data-table-filter="off"`), because a hidden row's price field isn't sent. The authorized apps list has one hideable heading too few for a Columns button (Name is fixed), so it gets heading sort/filter only. Branches that didn't have the screen kit yet (`feature/kiosk-devices`, `feature/security-series`, `feature/widgets`, `feature/person-fields`) merged `feature/screen-kit`.
 
 ## Tests
 
