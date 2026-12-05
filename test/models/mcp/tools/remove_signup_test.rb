@@ -117,7 +117,8 @@ class Mcp::Tools::RemoveSignupTest < ActionDispatch::IntegrationTest
     sign_in user(:guardian)
     get signup_sheet_path(sheet)
     assert_response :success
-    assert_no_match "AlphaPlain", response.body
+    # The sheet page lists a place under the person it is for, naming who made it.
+    assert_select "li", text: /AlphaPlain.*\(signed up by Ward/m
     sign_out user(:guardian)
 
     result = remove(:guardian, signup)
