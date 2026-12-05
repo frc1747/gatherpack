@@ -74,7 +74,7 @@
                   <% end %>
                 </small>
               </td>
-              <td class="text-end">
+              <td class="text-end" data-sort-value="<%= line.quantity %>">
                 <%= line.quantity %>
                 <% if line.unit.present? %><small class="text-muted"><%= line.unit %><%= " of #{line.units_per}" if line.units_per %></small><% end %>
               </td>
@@ -84,7 +84,7 @@
                 <br><small class="text-muted"><%= line.order_request.team.name %></small>
               </td>
               <td><%= render "orders/requester", person: line.order_request.requested_by %></td>
-              <td><%= line.order_request.needed_by ? l(line.order_request.needed_by, format: :short) : "No rush" %></td>
+              <td data-sort-value="<%= line.order_request.needed_by&.iso8601 %>"><%= line.order_request.needed_by ? l(line.order_request.needed_by, format: :short) : "No rush" %></td>
               <td class="text-end"><%= render "orders/purchases/line_actions", line: line %></td>
             </tr>
           <% end %>

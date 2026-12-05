@@ -57,16 +57,28 @@ class Orders::ColumnChoosersTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "the request page's purchase table also sorts and filters by its headings" do
-    # The shared helper adds table-filter once screen-kit's heading filters are in.
-    skip "heading filters aren't on this branch yet" unless Rails.root.join("app/javascript/controllers/table_filter_controller.js").exist?
-
+  test "the order line tables sort and filter by their headings, except Record purchase and the actions" do
     with_orders(@world) do
-      order_request = approved_request(@world)
+      order_request = approved_request(@world, lines: [ { description: "Gear", price: 10 }, { description: "Belt", price: 5 } ])
+      gear, belt = order_request.order_lines.to_a
+      purchase = buy(@world, [ gear ], vendor: @world.preferred_vendor)
       sign_in @world.buyer.user
+      wrapper = "[data-controller~=column-chooser][data-controller~=table-filter][data-column-chooser-key-value=?]"
+
+      get to_buy_orders_purchases_url
+      assert_select "#{wrapper}:not([data-table-filter=off]) table", "orders-to-buy"
+      assert_select "thead th:last-child", ""
+
+      get new_orders_purchase_url(line_ids: [ belt.id ])
+      assert_select "#{wrapper}[data-table-filter=off] table", "orders-purchase-new"
+
+      get orders_purchase_url(purchase)
+      assert_select "#{wrapper}:not([data-table-filter=off]) table#purchase_lines", "orders-purchase"
+      assert_select "#purchase_lines thead th:last-child", ""
 
       get orders_request_url(order_request)
-      assert_select "#buyer_line_actions [data-controller~=column-chooser][data-controller~=table-filter] table"
+      assert_select "#buyer_line_actions #{wrapper}:not([data-table-filter=off]) table", "orders-request-purchase"
+      assert_select "#buyer_line_actions th[data-table-filter-skip]", "Actions"
     end
   end
 end

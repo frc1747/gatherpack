@@ -18,6 +18,13 @@
   margin-top: 0;
 }
 
+/* The buyer's item table on the request page: its Columns button and heading
+   filter buttons are phone sized too. */
+#order_request_purchases .btn {
+  min-height: 44px;
+  min-width: 44px;
+}
+
 .orders-more > summary {
   min-height: 44px;
   display: flex;
