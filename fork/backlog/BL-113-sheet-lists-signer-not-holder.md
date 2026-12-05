@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (bug) |
 | Priority | medium |
-| Status | started (`feature/signups`) |
+| Status | shipped hbr.61 |
 | Added | 2026-12-03 |
 | Fork base checked | `feature/signups` `e47bec00d` |
 | Planned branch | `feature/signups` |

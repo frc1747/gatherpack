@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (change) |
 | Priority | medium |
-| Status | started (`feature/screen-kit`) |
+| Status | shipped hbr.61 |
 | Added | 2026-12-05 |
 | Fork base checked | `feature/screen-kit` `c860b9ae6` |
 | Planned branch | `feature/screen-kit` |

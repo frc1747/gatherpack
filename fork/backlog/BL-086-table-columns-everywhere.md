@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (screens) |
 | Priority | medium |
-| Status | started (`feature/screen-kit` and the screens' branches) |
+| Status | shipped hbr.61 |
 | Added | 2026-11-25 |
 | Commit checked | `hbr/integration` @ `d986f7e19` (`v0.0.0-hbr.54`) |
 | Planned branches | `feature/forms`, `feature/person-fields`, `feature/widgets`, `feature/kiosk-devices`, `feature/inventory`, `feature/orders`, `feature/security-series` |

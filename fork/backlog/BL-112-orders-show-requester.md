@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (change) |
 | Priority | medium |
-| Status | started (`feature/orders`) |
+| Status | shipped hbr.61 |
 | Added | 2026-12-03 |
 | Fork base checked | `feature/orders` `a0a8b83d9` |
 | Planned branch | `feature/orders` |

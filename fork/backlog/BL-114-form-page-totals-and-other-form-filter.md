@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (bug) |
 | Priority | medium |
-| Status | started (`feature/forms`) |
+| Status | shipped hbr.61 |
 | Added | 2026-12-05 |
 | Fork base checked | `feature/forms` `69b249bd2` |
 | Planned branch | `feature/forms` |

@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (bug) |
 | Priority | medium |
-| Status | started (`feature/security-series`) |
+| Status | shipped hbr.61 |
 | Added | 2026-12-03 |
 | Upstream base checked | `3d5ce8f96` |
 | Planned branch | `feature/security-series` (both parts: that branch already rewrites `people/_form.html.erb`) |
