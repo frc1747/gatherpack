@@ -2,8 +2,9 @@
 <% form_policy = policy(@form) %>
 <% manage = form_policy.manage? %>
 <% counts = @report.status_counts %>
-<% tallied = @report.questions.select { |question| form_tallyable?(question) } %>
-<% more_open = @version == :latest || @options.key?(:columns_for) || @selected_fields.any? || @population.source == "answered" %>
+<%# The totals follow the Columns ticks, as the table and CSV do. %>
+<% tallied = @questions.select { |question| form_tallyable?(question) } %>
+<% more_open = @version == :latest || @options.key?(:columns_for) || @selected_fields.any? %>
 
 <%# table-filter covers the whole card, so Download CSV in the filter bar
     carries the heading filters and sort, and form-results can keep the
@@ -60,25 +61,40 @@
           </div>
         <% end %>
       </div>
-
-      <h2 class="h6">Who to include</h2>
-      <div class="mb-3">
-        <% if @source_forms %>
-          <%= render "population_fields", population: @population, forms: @source_forms %>
-        <% else %>
-          <%= turbo_frame_tag "who_to_include", src: form_path(@form, frame: "who_to_include"), loading: :lazy do %>
-            <p class="text-muted mb-0">Loading…</p>
-          <% end %>
-        <% end %>
-      </div>
-      <% if @population.ready? %>
-        <% if @population.hidden_count.positive? %>
-          <p class="text-muted">Not included: <%= pluralize(@population.hidden_count, "person", plural: "people") %> whose answer to "<%= @population.question.label %>" you can't see.</p>
-        <% end %>
-      <% else %>
-        <p class="text-warning-emphasis"><%= @population.missing %></p>
-      <% end %>
     </div>
+    <% end %>
+    <%# Who to include sits in the bar's visible row, so the other-form
+        choice is in plain view. Its pickers load into a lazy frame when the
+        second choice is picked; they're drawn at once when it's already on. %>
+    <% answered = @population.source == "answered" %>
+    <% who = capture do %>
+      <div class="w-100" id="who-to-include" data-controller="form-population" data-filter-bar-wait>
+        <div class="d-flex flex-wrap align-items-center gap-2" role="radiogroup" aria-labelledby="who-to-include-label">
+          <span class="fw-semibold" id="who-to-include-label">Who to include:</span>
+          <div class="form-check form-check-inline mb-0">
+            <%= radio_button_tag :who, "asked", !answered, class: "form-check-input", data: { action: "form-population#reveal" } %>
+            <%= label_tag :who_asked, "Everyone the form asks", class: "form-check-label" %>
+          </div>
+          <div class="form-check form-check-inline mb-0">
+            <%= radio_button_tag :who, "answered", answered, class: "form-check-input", data: { action: "form-population#reveal" } %>
+            <%= label_tag :who_answered, "Only people who answered another form", class: "form-check-label" %>
+          </div>
+        </div>
+        <div class="ms-4 mt-2" data-form-population-target="pickers" <%= "hidden" unless answered %>>
+          <% if @source_forms %>
+            <%= render "population_fields", population: @population, forms: @source_forms %>
+          <% else %>
+            <%= turbo_frame_tag "who_to_include", src: form_path(@form, frame: "who_to_include"), loading: :lazy do %>
+              <p class="text-muted mb-0">Loading…</p>
+            <% end %>
+          <% end %>
+          <% if answered && !@population.ready? %>
+            <p class="text-warning-emphasis mt-2 mb-0"><%= @population.missing %></p>
+          <% elsif answered && @population.hidden_count.positive? %>
+            <p class="text-muted mt-2 mb-0">Not included: <%= pluralize(@population.hidden_count, "person", plural: "people") %> whose answer to "<%= @population.question.label %>" you can't see.</p>
+          <% end %>
+        </div>
+      </div>
     <% end %>
     <% layout_choice = capture do %>
       <div class="form-check form-check-inline mb-0">
@@ -97,7 +113,7 @@
             teams: @teams, team: @team, all_teams_label: "All of #{@teams.first&.name}",
             statuses: statuses, status: @status,
             params: @options.except(:team_id, :status), hidden: { totals: ("hidden" if @totals_hidden) },
-            more: more, open: more_open,
+            fields: who, more: more, more_label: "More choices: show, columns", open: more_open,
             table_actions_html: layout_choice,
             table_actions: [
               screen_action("Print", nil, style: :dark, data: { action: "form-results#print" }),
@@ -105,8 +121,11 @@
             ] %>
     </div>
 
-    <% if @population.source == "answered" && @population.ready? %>
-      <p>People: <%= @population.description %></p>
+    <% if answered && @population.ready? %>
+      <% chosen = FormPopulation.answer_choices(@population.question).select { |_label, value| @population.answers.include?(value) }.map(&:first) %>
+      <div id="who-state" class="mb-2">
+        <%= state_line("Only people who answered \"#{@population.question.label}\" on #{@population.question.form.title}: #{chosen.join(", ")}.", link_text: "Change", link_path: "#who-to-include") %>
+      </div>
       <% if @not_shown_count.to_i.positive? %>
         <p class="text-muted" id="not-shown">Not shown: <%= pluralize(@not_shown_count, "person", plural: "people") %> whose answers you can't see.</p>
       <% end %>

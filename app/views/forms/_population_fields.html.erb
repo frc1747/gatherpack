@@ -1,40 +1,32 @@
-<%# Who the form page lists and counts (FormPopulation), under "Who to include". The page's team filter narrows either choice. %>
+<%# The pickers under "Who to include: Only people who answered another form"
+    (FormPopulation): a form, one of its questions, and the answers that count.
+    The radios and the form-population controller are around them, on the form page. %>
 <% by_form = forms.map { |form| [ form, FormPopulation.questions_for(form) ] }.reject { |_, questions| questions.empty? } %>
 <% chosen_form = population.question&.form %>
-<div data-controller="form-population" data-filter-bar-wait>
-  <div class="form-check mb-2">
-    <%= radio_button_tag :who, "asked", population.source == "asked", class: "form-check-input" %>
-    <%= label_tag :who_asked, "Everyone the form asks", class: "form-check-label" %>
+<p class="form-text mt-0 mb-2">Pick a form and the answers that count. For example, to order lunch for an event, pick the event's sign-up form and tick Yes.</p>
+<% if by_form.any? %>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <%= select_tag :question_form_id, options_for_select(by_form.map { |form, _| [ form.event ? "#{form.title} (#{form.event.name})" : form.title, form.id ] }, chosen_form&.id),
+          include_blank: "Choose a form…", class: "form-select form-select-sm w-auto mw-100", "aria-label": "Form with the question",
+          data: { who: "answered", action: "form-population#choose form-population#showQuestions", form_population_target: "form" } %>
+    <% by_form.each do |form, questions| %>
+      <%= select_tag :question_id, options_for_select(questions.map { |question| [ question.label, question.id ] }, population.question&.id),
+            include_blank: "Choose a question…", id: "question_id_#{form.id}", class: "form-select form-select-sm w-auto mw-100", "aria-label": "Question",
+            hidden: chosen_form != form, disabled: chosen_form != form,
+            data: { who: "answered", form: form.id, action: "form-population#choose form-population#showAnswers", form_population_target: "question" } %>
+    <% end %>
   </div>
-
-  <% if by_form.any? %>
-    <div class="mb-2">
-      <div class="form-check mb-1">
-        <%= radio_button_tag :who, "answered", population.source == "answered", class: "form-check-input" %>
-        <%= label_tag :who_answered, "People who answered a question", class: "form-check-label" %>
+  <% by_form.each do |_, questions| %>
+    <% questions.each do |question| %>
+      <div class="mt-1" data-form-population-target="answers" data-question="<%= question.id %>" <%= "hidden" unless population.question == question %>>
+        <% answer_items = FormPopulation.answer_choices(question).each_with_index.map do |(label, value), index|
+             { name: "answers[#{question.id}][]", value: value, id: "answers_#{question.id}_#{index}", label: label,
+               checked: population.question == question && population.answers.include?(value), data: { who: "answered", action: "form-population#choose" } }
+           end %>
+        <%= render "forms/tick_list", groups: [ [ nil, answer_items ] ], inline: true %>
       </div>
-      <div class="ms-4 d-flex flex-wrap align-items-center gap-2">
-        <%= select_tag :question_form_id, options_for_select(by_form.map { |form, _| [ form.event ? "#{form.title} (#{form.event.name})" : form.title, form.id ] }, chosen_form&.id),
-              include_blank: "Choose a form…", class: "form-select form-select-sm w-auto mw-100", "aria-label": "Form with the question",
-              data: { who: "answered", action: "form-population#choose form-population#showQuestions", form_population_target: "form" } %>
-        <% by_form.each do |form, questions| %>
-          <%= select_tag :question_id, options_for_select(questions.map { |question| [ question.label, question.id ] }, population.question&.id),
-                include_blank: "Choose a question…", id: "question_id_#{form.id}", class: "form-select form-select-sm w-auto mw-100", "aria-label": "Question",
-                hidden: chosen_form != form, disabled: chosen_form != form,
-                data: { who: "answered", form: form.id, action: "form-population#choose form-population#showAnswers", form_population_target: "question" } %>
-        <% end %>
-      </div>
-      <% by_form.each do |_, questions| %>
-        <% questions.each do |question| %>
-          <div class="ms-4 mt-1" data-form-population-target="answers" data-question="<%= question.id %>" <%= "hidden" unless population.question == question %>>
-            <% answer_items = FormPopulation.answer_choices(question).each_with_index.map do |(label, value), index|
-                 { name: "answers[#{question.id}][]", value: value, id: "answers_#{question.id}_#{index}", label: label,
-                   checked: population.question == question && population.answers.include?(value), data: { who: "answered", action: "form-population#choose" } }
-               end %>
-            <%= render "forms/tick_list", groups: [ [ nil, answer_items ] ], inline: true %>
-          </div>
-        <% end %>
-      <% end %>
-    </div>
+    <% end %>
   <% end %>
-</div>
+<% else %>
+  <p class="text-muted mb-0">None of the forms you can see results for has a yes/no or choice question to pick people by.</p>
+<% end %>

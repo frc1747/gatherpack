@@ -6,13 +6,16 @@
     <% if @entries.empty? && @ward_entries.empty? %>
       <%= render "shared/empty_state", text: "No forms to show." %>
     <% end %>
+    <%# One Columns choice and heading sort/filter for every table here:
+        the sections repeat the same headings. %>
+    <div <%= tag.attributes(data: column_chooser_data("forms-person-form")) %>>
     <% if @ward_entries.any? %>
       <h2 class="h5">For <%= @person.id == current_user.person.id ? "your" : "their" %> children</h2>
       <div class="table-responsive mb-3">
         <table class="table table-striped align-middle">
           <thead>
             <tr>
-              <th>Form</th>
+              <th data-column-chooser-fixed>Form</th>
               <th>For</th>
               <th>Status</th>
               <th>Due</th>
@@ -59,7 +62,7 @@
           <table class="table table-striped align-middle">
             <thead>
               <tr>
-                <th>Form</th>
+                <th data-column-chooser-fixed>Form</th>
                 <th>Status</th>
                 <th>Due</th>
                 <th></th>
@@ -104,5 +107,6 @@
         </div>
       <% end %>
     <% end %>
+    </div>
   </div>
 </div>

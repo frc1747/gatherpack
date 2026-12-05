@@ -65,13 +65,13 @@ class FormEventsFlowTest < ActionDispatch::IntegrationTest
         assert_select "select#question_id_#{@poll.id}:not([disabled]) option[selected][value=?]", coming.id
         assert_select "select#question_id_#{@meals.id}[disabled]"
         assert_select "input[type=checkbox][name=?][value=Yes][checked]", "answers[#{coming.id}][]"
-        assert_select "p", text: /People: 1 who answered Yes to "Are you coming\?" \(Coming Saturday\?\)/
+        assert_select "#who-state", text: /Only people who answered "Are you coming\?" on Coming Saturday\?: Yes\./
         assert_select "h1", text: "Meal Choices"
 
         get print_list_forms_path(form_id: @meals.id, layout: "labels")
         follow_redirect!
         assert_response :success
-        assert_select "turbo-frame#who_to_include[src=?]", form_path(@meals, frame: "who_to_include"), msg: "everyone asked; other choices load when More choices opens"
+        assert_select "turbo-frame#who_to_include[src=?]", form_path(@meals, frame: "who_to_include"), msg: "everyone asked; the other-form pickers load when that choice is picked"
         assert_select "input[type=radio][name=layout][value=labels][checked]"
         assert_select "#labels.d-print-flex .fw-bold", text: "A1 World"
 
@@ -82,7 +82,7 @@ class FormEventsFlowTest < ActionDispatch::IntegrationTest
         get tally_form_path(@meals, who: "answered", question_id: coming.id, answers: { coming.id => [ "Yes" ] })
         follow_redirect!
         assert_response :success
-        assert_select "p", text: /1 who answered Yes/
+        assert_select "#who-state", text: /Only people who answered "Are you coming\?" on Coming Saturday\?: Yes\./
 
         get tally_form_path(@poll, basis: "checked_in")
         follow_redirect!
@@ -201,7 +201,7 @@ class FormEventsFlowTest < ActionDispatch::IntegrationTest
 
         get link["href"]
         assert_select "h1", text: "Lunch Order"
-        assert_select "p", text: /People: 1 who answered Yes to "Are you coming\?"/
+        assert_select "#who-state", text: /Only people who answered "Are you coming\?" on Coming Saturday\?: Yes\./
         assert_select "td", text: "A1 World", msg: "a list of names even with no columns"
         assert_equal form_path(lunch, event_id: @event.id), link["href"]
 
