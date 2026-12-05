@@ -149,11 +149,10 @@ class Inventory::UnitsControllerTest < ActionDispatch::IntegrationTest
       get inventory_unit_path(@unit)
       assert_select "#latest_readings dd", "12.5"
       assert_select "#readings_history tbody tr", 1
-      assert_select "[data-controller~=?][data-column-chooser-key-value=?] #readings_history", "column-chooser", "inventory-unit" do
+      assert_select "[data-controller~=?][data-controller~=?][data-column-chooser-key-value=?] #readings_history", "column-chooser", "table-filter", "inventory-unit" do
         assert_select "th[data-column-chooser-fixed]", "When"
         assert_select "td[data-sort-value]", 1
       end
-      assert_select "[data-controller=?]", "column-chooser table-filter"
     end
   end
 
