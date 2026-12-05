@@ -121,6 +121,7 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-111](BL-111-form-link-for-everyone.md) | A form's own link (/forms/:id) refuses the people it asks; make it the one link for everyone | fork-only (change) | high | not started | 2026-12-03 |
 | [BL-112](BL-112-orders-show-requester.md) | The To buy list and the pages after it show the team, not who asked for the item | fork-only (change) | medium | not started | 2026-12-03 |
 | [BL-113](BL-113-sheet-lists-signer-not-holder.md) | A sign-up made for someone else shows the signer's name on the sheet page | fork-only (bug) | medium | started (`feature/signups`) | 2026-12-03 |
+| [BL-114](BL-114-form-page-totals-and-other-form-filter.md) | A form's page totals every question even when its column is hidden, and the "only people who answered another form" choice is hard to find | fork-only (bug) | medium | not started | 2026-12-05 |
 
 ## Fields
 
