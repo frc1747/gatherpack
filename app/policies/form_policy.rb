@@ -15,6 +15,13 @@ class FormPolicy < ApplicationPolicy
     show?
   end
 
+  # The form's own link (/forms/:id) opens for any signed-in member: it shows
+  # results, their response, a chooser or "This form isn't for you.", as
+  # FormsController#show decides. (#open? is the Open action.)
+  def link?
+    person.present?
+  end
+
   # Also people the form shares its totals with, without the answers.
   def tally?
     show? || record.totals_visible_to?(person)
@@ -31,11 +38,12 @@ class FormPolicy < ApplicationPolicy
   end
 
   # Team managers create forms for their teams. Form creators (the creator
-  # badge) create event forms for teams they belong to, up to the highest
-  # team the settings allow.
+  # badge) create forms, with or without an event, for teams they belong to,
+  # up to the highest team the settings allow. A chosen event must be one of
+  # the owning team's branch (Form#event_within_team).
   def create?
     return true if team_manager?
-    Form.creator?(person) && record.event.present? && member_team_ids.include?(record.team_id)
+    Form.creator?(person) && member_team_ids.include?(record.team_id)
   end
 
   def update?
@@ -69,7 +77,7 @@ class FormPolicy < ApplicationPolicy
     team_manager? || record.run_by_creator?(person)
   end
 
-  # Runs this form only as its creator: limited to event forms, with no
+  # Runs this form only as its creator: limited to their own teams, with no
   # signatures or questions linked to profile fields.
   def creator_only?
     !team_manager? && record.run_by_creator?(person)

@@ -1,0 +1,31 @@
+<% content_for :title, @form.title %>
+<% breadcrumb :form, @form %>
+
+<div class="card">
+  <%= render "shared/page_header", title: @form.title, summary: form_due(@form) %>
+  <div class="card-body">
+    <h2 class="h5">Who are you answering for?</h2>
+    <div class="table-responsive">
+      <table class="table table-striped align-middle">
+        <thead>
+          <tr>
+            <th>For</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @choices.each do |choice| %>
+            <tr id="<%= dom_id choice.subject %>">
+              <td><%= choice.subject.identifier_name %></td>
+              <td><%= form_status_badge(choice.status) %></td>
+              <td class="text-end">
+                <%= link_to choice.label, choice.path, class: "btn btn-sm #{choice.label == "View" ? "btn-outline-secondary" : "btn-primary"}" %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

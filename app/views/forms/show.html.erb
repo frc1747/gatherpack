@@ -187,20 +187,27 @@
     <% end %>
   </div>
   <div class="card-footer no-print">
-    <% if manage %>
-      <% waiting = @remind_report.rows.count { |row| !%w[ complete no_longer_asked ].include?(row.status) } %>
-      <% actions = [
-           screen_action("Edit", edit_form_path(@form), style: :warning),
-           screen_action("Remind (#{waiting})", reminder_form_path(@form, team_id: @team&.id), style: :primary, visible: @form.open? && waiting.positive?),
-           screen_action("Preview as…", preview_form_path(@form)),
-           screen_action("Duplicate", duplicate_form_path(@form), method: :post, more: true),
-           screen_action("Archive", archive_form_path(@form), method: :post, lifecycle: true, visible: !@form.archived?,
-             confirm: "Archive this form? It's hidden from lists; responses are kept."),
-           screen_action("Delete", form_path(@form), method: :delete, destructive: true, visible: form_policy.destroy?,
-             confirm: "Delete this form? It has no submitted responses.")
-         ] %>
-      <div id="actions"><%= render "shared/action_row", actions:, wrapper_class: "" %></div>
-    <% end %>
+    <% waiting = manage ? @remind_report.rows.count { |row| !%w[ complete no_longer_asked ].include?(row.status) } : 0 %>
+    <%# Fill in yours, or Fill in for each ward the form asks, for anyone here
+        who is also asked. Copy link copies the form's own link, which
+        everyone opens to what's theirs (FormsController#show). %>
+    <% fill_in = @fill_in.map do |subject, path|
+         screen_action(subject.id == current_user.person.id ? "Fill in yours" : "Fill in for #{subject.identifier_name}", path, style: :primary)
+       end %>
+    <% copy_link = safe_join([ "Copy link", tag.div("Anyone the form asks can open this link.", class: "small text-muted") ]) %>
+    <% actions = [
+         screen_action("Edit", edit_form_path(@form), style: :warning, visible: manage),
+         screen_action("Remind (#{waiting})", reminder_form_path(@form, team_id: @team&.id), style: :primary, visible: manage && @form.open? && waiting.positive?),
+         *fill_in,
+         screen_action("Preview as…", preview_form_path(@form), visible: manage),
+         screen_action(copy_link, nil, more: true, data: { controller: "copy-link", action: "copy-link#copy", copy_link_url_value: form_url(@form) }),
+         screen_action("Duplicate", duplicate_form_path(@form), method: :post, more: true, visible: manage),
+         screen_action("Archive", archive_form_path(@form), method: :post, lifecycle: true, visible: manage && !@form.archived?,
+           confirm: "Archive this form? It's hidden from lists; responses are kept."),
+         screen_action("Delete", form_path(@form), method: :delete, destructive: true, visible: manage && form_policy.destroy?,
+           confirm: "Delete this form? It has no submitted responses.")
+       ] %>
+    <div id="actions"><%= render "shared/action_row", actions:, wrapper_class: "" %></div>
     <% if (last = @form.form_reminders.order(:sent_at).last) %>
       <div class="form-text mt-2">Last reminder: <%= nice_datetime(last.sent_at) %> to <%= pluralize(last.recipient_count, "person", plural: "people") %><%= form_reminder_guardian_note(last) %><%= " by #{last.sent_by.identifier_name}" if last.sent_by %>.</div>
     <% end %>

@@ -1,0 +1,204 @@
+require "test_helper"
+require_relative "../support/forms_world"
+require_relative "../support/settings_test_helper"
+
+# A form's own link, /forms/:id, is the one to share: it shows each person
+# who opens it what's theirs. Results for those who can see them, the
+# response for someone who answers for one person, a choice for someone who
+# answers for several, and "This form isn't for you." for anyone else.
+class FormLinkTest < ActionDispatch::IntegrationTest
+  include Devise::Test::IntegrationHelpers
+  include FormsWorld
+  include SettingsTestHelper
+
+  setup do
+    host! "localhost"
+    build_person_fields_world
+    @form = create_world_form
+    add_choice(@form, "Sandwich", [ "Slim 1", "Slim 4", "Big John" ])
+    add_choice(@form, "Note", [ "No onions", "Extra pickles" ])
+  end
+
+  test "someone who sees results gets them, with Fill in yours when they're asked too" do
+    with_feature do
+      as(:pack_leader) do
+        get form_path(@form)
+        assert_response :success
+        assert_select "h1", text: "Meal Choices"
+        assert_select "tr#person_#{person(:a1).id}"
+        assert_select "#actions a[href=?]", edit_form_response_path(@form, person(:pack_leader)), text: "Fill in yours"
+        assert_select "#actions button[data-copy-link-url-value=?]", form_url(@form), text: /Copy link/
+        assert_select "#actions", text: /Anyone the form asks can open this link\./
+      end
+
+      respond(@form, :pack_leader, as: :pack_leader, answers: { "sandwich" => "Slim 1" })
+      as(:pack_leader) do
+        get form_path(@form)
+        assert_select "a", text: "Fill in yours", count: 0, message: "nothing left to fill in"
+      end
+
+      as(:admin) do
+        get form_path(@form)
+        assert_response :success
+        assert_select "a", text: /\AFill in/, count: 0, message: "the admin isn't asked"
+      end
+    end
+  end
+
+  test "a guardian who sees results gets Fill in for each ward the form asks" do
+    with_feature do
+      as(:den_a_leader) do
+        relate_world(:den_a_leader, :a2, @parent_of)
+        get form_path(@form)
+        assert_select "#actions a[href=?]", edit_form_response_path(@form, person(:den_a_leader)), text: "Fill in yours"
+        assert_select "#actions a[href=?]", edit_form_response_path(@form, person(:a2)), text: "Fill in for #{person(:a2).identifier_name}"
+        assert_select "#actions a", text: "Fill in for #{person(:a1).identifier_name}", count: 0, message: "a1 is led, not a ward"
+      end
+    end
+  end
+
+  test "someone asked who answers for one person goes to their response" do
+    @form.update!(allow_updates: false)
+    with_feature do
+      as(:a2) do
+        get form_path(@form)
+        assert_redirected_to edit_form_response_path(@form, person(:a2))
+      end
+
+      respond(@form, :a2, as: :a2, answers: { "sandwich" => "Slim 4" })
+      as(:a2) do
+        get form_path(@form)
+        assert_redirected_to form_response_path(@form, person(:a2)), "submitted, and updates are off"
+      end
+
+      @form.update!(allow_updates: true)
+      as(:a2) do
+        get form_path(@form)
+        assert_redirected_to edit_form_response_path(@form, person(:a2)), "updates are on"
+      end
+
+      @form.update!(status: :closed)
+      as(:a2) do
+        get form_path(@form)
+        assert_redirected_to form_response_path(@form, person(:a2)), "the form isn't taking answers"
+      end
+    end
+  end
+
+  test "a guardian of two people it asks chooses whom they answer for" do
+    relate_world(:parent_a1, :a2, @parent_of)
+    respond(@form, :a1, as: :parent_a1, answers: { "sandwich" => "Slim 4" })
+    respond(@form, :a2, as: :parent_a1, answers: { "sandwich" => "Big John" }, submit: false)
+    with_feature do
+      as(:parent_a1) do
+        get form_path(@form)
+        assert_response :success
+        assert_select "h1", text: "Meal Choices"
+        assert_select "h2", text: "Who are you answering for?"
+        assert_select "tr#person_#{person(:a1).id}" do
+          assert_select "td", text: person(:a1).identifier_name
+          assert_select ".badge", text: "Complete"
+          assert_select "a[href=?]", edit_form_response_path(@form, person(:a1)), text: "Update answers"
+        end
+        assert_select "tr#person_#{person(:a2).id}" do
+          assert_select "td", text: person(:a2).identifier_name
+          assert_select ".badge", text: "In progress"
+          assert_select "a[href=?]", edit_form_response_path(@form, person(:a2)), text: "Continue"
+        end
+        assert_select "tbody tr", count: 2
+        assert_no_match "Slim 4", response.body
+
+        get edit_form_response_path(@form, person(:a2))
+        assert_response :success
+      end
+    end
+  end
+
+  test "someone the form doesn't ask is told so, and sees nothing of it" do
+    respond(@form, :a1, as: :a1, answers: { "sandwich" => "Slim 4", "note" => "No onions" })
+    with_feature do
+      as(:outsider) do
+        get form_path(@form)
+        assert_response :success
+        assert_select "h1", text: "Form"
+        assert_select "p", text: "This form isn't for you."
+        assert_select "a.btn[href=?]", root_path, text: "Home"
+        assert_no_match "Meal Choices", response.body
+        assert_no_match "Sandwich", response.body
+        assert_no_match "Slim 4", response.body
+        assert_no_match "No onions", response.body
+      end
+    end
+  end
+
+  test "a draft or archived form isn't for those it asks, until they can see results" do
+    draft = create_world_form("Trip Sizes", status: :draft)
+    archived = create_world_form("Old Poll", status: :archived)
+    with_feature do
+      as(:a2) do
+        [ draft, archived ].each do |form|
+          get form_path(form)
+          assert_select "p", text: "This form isn't for you."
+          assert_no_match form.title, response.body
+        end
+      end
+      as(:pack_leader) do
+        get form_path(draft)
+        assert_select "h1", text: "Trip Sizes"
+      end
+    end
+  end
+
+  test "a form creator opening their own form sees its results" do
+    badge = create_world_badge("Student Leader")
+    BadgeAssignment.create!(badge: badge, person: person(:a1))
+    with_settings(feature_forms: "true", forms_creator_badge: "student leader") do
+      own = create_world_form("Shirt Sizes", team: @den_a, include: [ @den_a ], created_by: person(:a1))
+      add_choice(own, "Size", %w[ S M L ])
+      respond(own, :a2, as: :a2, answers: { "size" => "M" })
+      as(:a1) do
+        get form_path(own)
+        assert_response :success
+        assert_select "tr#person_#{person(:a2).id} td", text: "M"
+      end
+    end
+  end
+
+  test "the Who to include frame stays with people who see results" do
+    with_feature do
+      as(:a2) do
+        get form_path(@form, frame: "who_to_include")
+        assert_redirected_to root_path
+      end
+      as(:a2) do
+        get form_path(@form, format: :csv)
+        assert_redirected_to root_path
+      end
+    end
+  end
+
+  test "signed out, the link signs in and comes back" do
+    with_feature do
+      get form_path(@form)
+      assert_redirected_to new_user_session_path
+
+      post user_session_path, params: { user: { email: person(:a2).user.email, password: "Password1!" } }
+      assert_redirected_to form_path(@form)
+      follow_redirect!
+      assert_redirected_to edit_form_response_path(@form, person(:a2))
+    end
+  end
+
+  private
+
+  def with_feature(&block)
+    with_settings(feature_forms: "true", &block)
+  end
+
+  def as(name)
+    sign_in person(name).user
+    yield
+  ensure
+    sign_out :user
+  end
+end

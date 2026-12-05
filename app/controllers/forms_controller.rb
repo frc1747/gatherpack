@@ -27,13 +27,32 @@ class FormsController < InternalController
       .order(Arel.sql("status = 1 DESC"), :title).select { |form| policy(form).show? }
   end
 
+  # One person the viewer answers for, on the "Who are you answering for?"
+  # page: their response's status, and its button.
+  Choice = Data.define(:subject, :status, :label, :path)
+  # Response jobs (#response_job) that give the form page a Fill in button.
+  FILL_IN_JOBS = [ "Fill in", "Continue", "Review answers", "Sign" ].freeze
+
   # GET /forms/1?team_id=&status=&version=&who=&question_id=&answers[question_id][]=&columns_for=&question_ids[]=&show_status=&show_submitted=&field_ids[]=&layout=&totals=
   # GET /forms/1.csv?...&tf[key]=&tf_sort=&tf_dir=
   # Everyone the form asks (or the people chosen under "Who to include",
   # FormPopulation), with their status, answers and the totals, as a table,
   # labels or CSV.
+  #
+  # This is also the form's one shareable link: people who can't see its
+  # results get their own response, a choice of whom they answer for, or
+  # "This form isn't for you." (#show_to_asked).
   def show
     viewer = current_user.person
+    return show_to_asked(viewer) if request.format.html? && params[:frame].blank? && !policy(@form).show?
+
+    authorize @form
+    # Fill in yours, and Fill in for each ward the form asks, while there's
+    # something there for the viewer to do.
+    @fill_in = asked_subjects(viewer).where(id: [ viewer.id ] + viewer.wards.ids).order(:first_name).to_a
+      .map { |subject| [ subject, response_job(subject) ] }
+      .select { |_subject, (label, _path)| FILL_IN_JOBS.include?(label) }
+      .map { |subject, (_label, path)| [ subject, path ] }
     @teams = helpers.form_team_choices(@form)
     @team = @teams.detect { |team| team.id == params[:team_id] }
     @status = FormReport::STATUSES.include?(params[:status]) ? params[:status] : nil
@@ -123,7 +142,7 @@ class FormsController < InternalController
   def update
     @form.assign_attributes(form_params)
     form_policy = policy(@form)
-    # A form run only by its creator stays an event form of one of their teams.
+    # A form run only by its creator stays a form of one of their teams.
     allowed = form_policy.creator_only? ? form_policy.create? : form_policy.manage?
     if allowed && @form.valid? && taking_answers_allowed? && @form.save
       notice = "Form was saved."
@@ -131,8 +150,7 @@ class FormsController < InternalController
       redirect_to edit_form_path(@form, tab: @tab), notice: notice, status: :see_other
     else
       unless allowed
-        message = form_policy.creator_only? ? "must be an event of a team you belong to" : "must be one you manage"
-        @form.errors.add(form_policy.creator_only? ? :event : :team, message)
+        @form.errors.add(:team_id, form_policy.creator_only? ? "must be a team you belong to" : "must be one you manage")
       end
       render :edit, status: :unprocessable_entity
     end
@@ -240,6 +258,47 @@ class FormsController < InternalController
   end
 
   private
+    # /forms/:id for someone who can't see the form's results: straight to
+    # the one response they answer, a choice when they answer for more than
+    # one person, or "This form isn't for you." when it doesn't ask anyone
+    # they answer for, isn't open yet, or is archived. Nothing about the form
+    # shows on that last page.
+    def show_to_asked(viewer)
+      authorize @form, :link?
+      subjects = (@form.open? || @form.closed?) ? asked_subjects(viewer).order(:first_name, :last_name).to_a : []
+      return render :not_for_you if subjects.empty?
+      return redirect_to response_job(subjects.first).last if subjects.one?
+
+      @choices = subjects.map do |subject|
+        label, path = response_job(subject)
+        Choice.new(subject:, status: @form.response_for(subject)&.status || "not_started", label:, path:)
+      end
+      render :choose
+    end
+
+    # The people the viewer answers for whom the form asks now.
+    def asked_subjects(viewer)
+      @form.respondable_subjects_for(viewer).where(id: @form.audience.select(:id))
+    end
+
+    # A subject's response, as [label, path] for its button: the fill page
+    # when the response rules (FormResponsePolicy) let the viewer fill it in
+    # or update it now, in the response page's words; otherwise the response
+    # page, to sign it or read it.
+    def response_job(subject)
+      response = @form.form_responses.find_or_initialize_by(subject: subject)
+      response_policy = FormResponsePolicy.new(current_user, response)
+      return [ "Sign", form_response_path(@form, subject) ] if response_policy.sign?
+      return [ "View", form_response_path(@form, subject) ] unless response_policy.edit?
+
+      label = if response.needs_reconfirmation? then "Review answers"
+      elsif response.open_submission then "Continue"
+      elsif response.active_submission then "Update answers"
+      else "Fill in"
+      end
+      [ label, edit_form_response_path(@form, subject) ]
+    end
+
     # The page's current choices, for links that change one of them.
     def show_options
       columns = { columns_for: @form.id, question_ids: @questions.map(&:id), show_status: (@show_status ? "1" : nil), show_submitted: (@show_submitted ? "1" : nil) } if @questions != @report.questions || !@show_status || !@show_submitted
@@ -282,8 +341,10 @@ class FormsController < InternalController
       @source_forms = Form.where(status: %i[ open closed ]).includes(:team, :event, :form_questions).order(:title).select { |form| policy(form).show? }
     end
 
+    # The form page authorizes itself: who may open it decides what it shows.
     def set_form
-      @form = authorize Form.find(params[:id])
+      @form = Form.find(params[:id])
+      authorize @form unless action_name == "show"
       @tab = params[:tab].presence_in(EDIT_TABS) || "details"
     end
 

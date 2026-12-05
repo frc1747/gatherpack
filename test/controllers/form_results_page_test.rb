@@ -199,8 +199,9 @@ class FormResultsPageTest < ActionDispatch::IntegrationTest
         assert_no_match "A1 World", response.body
         assert_no_match "No onions", response.body
 
+        # The form's own link takes someone it asks to their response.
         get form_path(@form)
-        assert_redirected_to root_path
+        assert_redirected_to edit_form_response_path(@form, person(:a2))
 
         get form_response_path(@form, person(:a2))
         assert_select "a[href=?]", tally_form_path(@form), text: "See totals"
@@ -216,7 +217,9 @@ class FormResultsPageTest < ActionDispatch::IntegrationTest
         assert_select "#actions > .screen-action-row > a.btn.btn-primary", text: /\ARemind \(\d+\)\z/
         assert_select "#actions > .screen-action-row > a, #actions > .screen-action-row > form", count: 2
         assert_select "#actions .dropdown-toggle.btn-secondary", text: "More"
-        assert_select "#actions .dropdown-menu li:not(.d-md-none)", count: 3
+        # Preview as…, Fill in yours (the Pack leader is asked too), Copy
+        # link, Duplicate and Archive.
+        assert_select "#actions .dropdown-menu li:not(.d-md-none)", count: 5
         %w[ Results Tally Open Close ].each { |word| assert_select "a, button", text: word, count: 0 }
         assert_select "a", text: "Printable list", count: 0
       end
@@ -225,7 +228,8 @@ class FormResultsPageTest < ActionDispatch::IntegrationTest
       as(:admin) do
         get form_path(fresh)
         items = css_select("#actions .dropdown-menu li:not(.d-md-none)").flat_map { |item| item.at("hr.dropdown-divider") ? [ "---", item.text.strip ] : [ item.text.strip ] }
-        assert_equal [ "Preview as…", "Duplicate", "Archive", "---", "Delete" ], items, "a divider before Delete"
+        items = items.map { |item| item.sub(/\ACopy link.*/m, "Copy link") }
+        assert_equal [ "Preview as…", "Copy link", "Duplicate", "Archive", "---", "Delete" ], items, "a divider before Delete"
         assert_select "#actions .dropdown-menu button.text-danger", text: "Delete"
         assert_select "#actions .dropdown-menu form[data-turbo-confirm] button", text: "Archive"
         assert_select "#actions .dropdown-menu button.text-danger", text: "Archive", count: 0
@@ -237,7 +241,9 @@ class FormResultsPageTest < ActionDispatch::IntegrationTest
         get form_path(@form)
         assert_response :success
         assert_select "tr#person_#{person(:a1).id}"
-        assert_select "#actions", count: 0
+        assert_select "#actions .screen-action-row > a, #actions .screen-action-row > form", count: 0
+        assert_select "#actions .dropdown-menu li", count: 1
+        assert_select "#actions .dropdown-menu button[data-copy-link-url-value=?]", form_url(@form), text: /\ACopy link/
         assert_select "a", text: "Edit", count: 0
         assert_select ".screen-state-line a", count: 0
       end
