@@ -11,9 +11,14 @@ import { Controller } from "@hotwired/stimulus"
 // else just above the table.
 // A heading's name in the list: the text of an element inside it marked
 // data-column-chooser-label (for headings that also hold controls, such as a
-// filter menu), else all its text.
+// filter menu), else all its text but a table-filter funnel menu's and
+// sort arrow's (a tie-breaker's arrow holds its number).
 function headingText(cell) {
-  return (cell.querySelector("[data-column-chooser-label]") || cell).textContent.trim()
+  const label = cell.querySelector("[data-column-chooser-label]")
+  if (label) return label.textContent.trim()
+  return [ ...cell.childNodes ]
+    .filter((node) => !(node.nodeType === Node.ELEMENT_NODE && node.matches("[data-table-filter-menu], [data-table-filter-arrow]")))
+    .map((node) => node.textContent).join("").trim()
 }
 
 export default class extends Controller {
@@ -31,7 +36,11 @@ export default class extends Controller {
       .filter((choice) => !choice.fixed && choice.text !== "")
     if (this.choices.length === 0) return
 
-    this.hidden = new Set(this.load().filter((text) => this.choices.some((choice) => choice.text === text)))
+    // Stored names not on this page (a column shown only sometimes, another
+    // page sharing the key) are kept, so saving here doesn't forget them.
+    const stored = this.load()
+    this.elsewhere = stored.filter((text) => !this.choices.some((choice) => choice.text === text))
+    this.hidden = new Set(stored.filter((text) => this.choices.some((choice) => choice.text === text)))
     if (this.choices.every((choice) => this.hidden.has(choice.text))) this.hidden.clear()
 
     this.menu = this.buildMenu()
@@ -150,8 +159,9 @@ export default class extends Controller {
 
   save() {
     try {
-      if (this.hidden.size === 0) window.localStorage.removeItem(this.storageKey)
-      else window.localStorage.setItem(this.storageKey, JSON.stringify([ ...this.hidden ]))
+      const names = [ ...this.elsewhere, ...this.hidden ]
+      if (names.length === 0) window.localStorage.removeItem(this.storageKey)
+      else window.localStorage.setItem(this.storageKey, JSON.stringify(names))
     } catch {
       // Storage may be off (private window); the choice lasts until the page changes.
     }
