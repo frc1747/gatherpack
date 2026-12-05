@@ -8,11 +8,11 @@
     <p>These applications can sign you in or read your details. Revoking one signs it out of your account until you authorize it again.</p>
 
     <% if @oauth_applications.any? %>
-      <div class="table-responsive">
+      <%= tag.div class: "table-responsive", data: column_chooser_data("authorized-apps-list") do %>
         <table class="table table-striped">
           <thead>
             <tr>
-              <th>Name</th>
+              <th data-column-chooser-fixed>Name</th>
               <th></th>
             </tr>
           </thead>
@@ -27,7 +27,7 @@
             <% end %>
           </tbody>
         </table>
-      </div>
+      <% end %>
     <% else %>
       <p class="text-body-secondary">You haven't authorized any applications.</p>
     <% end %>

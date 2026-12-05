@@ -31,6 +31,16 @@ class AuthorizedApplicationsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "Chat Room"
   end
 
+  test "the app list can be sorted and filtered by its headings" do
+    sign_in @member
+
+    get authorized_applications_path
+
+    assert_select "[data-controller~=?][data-controller~=?][data-column-chooser-key-value=?] table",
+                  "column-chooser", "table-filter", "authorized-apps-list"
+    assert_select "th[data-column-chooser-fixed]", "Name"
+  end
+
   test "a revoked app is no longer listed" do
     @member_token.revoke
     @member_grant.revoke
