@@ -50,6 +50,10 @@ class SignupSheet < ApplicationRecord
     [ "title", "status", "team_id", "updated_at" ]
   end
 
+  def self.ransackable_associations(auth_object = nil)
+    []
+  end
+
   def identifier_name
     title
   end
@@ -106,6 +110,15 @@ class SignupSheet < ApplicationRecord
       within = [ cap.id ] + cap.all_descendant_ids
       (above + below) & within
     end.uniq
+  end
+
+  # Events a sheet may still take: those from the start of today on.
+  def self.upcoming_events(events)
+    events.where(start_time: Time.current.beginning_of_day..)
+  end
+
+  def self.upcoming_event?(event)
+    event.start_time >= Time.current.beginning_of_day
   end
 
   # The teams a person may create a sheet for: all for admins, the teams
