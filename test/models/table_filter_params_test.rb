@@ -98,6 +98,43 @@ class TableFilterParamsTest < ActiveSupport::TestCase
     assert_equal %w[A B C], TableFilterParams.new(nil, sort: "Team", dir: "desc").apply(rows, COLUMNS).map(&:name)
   end
 
+  test "several sort keys: the first decides and the next ones break its ties" do
+    rows = [ Row.new("Cleo", "Veggie"), Row.new("ana", "Cheese"), Row.new("Ben", "Veggie"), Row.new("Dev", "Cheese") ]
+    sorted = ->(**options) { TableFilterParams.new(nil, **options).apply(rows, COLUMNS).map(&:name) }
+
+    assert_equal %w[ana Dev Ben Cleo], sorted.call(sort: "Team,Name", dir: "asc,asc")
+    assert_equal %w[Ben Cleo ana Dev], sorted.call(sort: "Team,Name", dir: "desc,asc")
+    assert_equal %w[Dev ana Cleo Ben], sorted.call(sort: "Team,Name", dir: "asc,desc")
+    assert_equal %w[ana Ben Cleo Dev], sorted.call(sort: "Name,Team", dir: "asc,asc")
+  end
+
+  test "a single sort key with one direction works as before" do
+    assert_equal %w[Dev Cleo Ben ana], names(sort: "Name", dir: "desc")
+    assert_equal %w[ana Ben Cleo Dev], names(sort: "Name", dir: "asc")
+  end
+
+  test "missing directions are ascending and extra ones are ignored" do
+    assert_equal %w[Ben Cleo ana Dev], names(sort: "Team,Name", dir: "asc")
+    assert_equal %w[Ben Cleo ana Dev], names(sort: "Team,Name")
+    assert_equal %w[Dev Cleo Ben ana], names(sort: "Name", dir: "desc,asc,asc")
+  end
+
+  test "unknown sort keys are dropped with their direction, and at most three are kept" do
+    assert_equal %w[Dev ana Ben Cleo], names(sort: "Shirt size,Team,Name", dir: "asc,desc,asc")
+    assert_equal %w[Ben Cleo ana Dev], names(sort: "Team,,Name")
+
+    rows = [ Row.new("B", "x", "1", "2026-01-01"), Row.new("A", "x", "1", "2026-01-01") ]
+    four = TableFilterParams.new(nil, sort: "Team,amount,Due,Name", dir: "asc,asc,desc,asc").apply(rows, COLUMNS)
+    assert_equal %w[B A], four.map(&:name)
+  end
+
+  test "a sort key holding a comma is found whole" do
+    columns = { "Name" => ->(row) { row.name }, "Team, then squad" => ->(row) { row.team } }
+    rows = [ Row.new("Ben", "Code"), Row.new("ana", "Build"), Row.new("Abe", "Code") ]
+    carried = TableFilterParams.new(nil, sort: "Team, then squad,Name", dir: "desc,asc")
+    assert_equal %w[Abe Ben ana], carried.apply(rows, columns).map(&:name)
+  end
+
   test "reads request parameters as the carry sends them" do
     params = ActionController::Parameters.new(tf: { "Team" => [ "Build" ], "amount" => "$5" }, tf_sort: "Name", tf_dir: "desc")
     carried = TableFilterParams.new(params[:tf], sort: params[:tf_sort], dir: params[:tf_dir])

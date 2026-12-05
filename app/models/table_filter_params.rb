@@ -15,29 +15,32 @@
 # of its own); columns combine. Sorting: blanks last, numbers ($ and commas
 # ignored) and dates (yyyy-mm-dd...) before text and by size, then text in
 # natural order ignoring case and accents; descending reverses the
-# comparison, so blanks come first. Ties keep the rows' original order in
-# both directions (the controller breaks them by each row's position when
-# the page loaded), so only the last sort counts.
+# comparison, so blanks come first. Several sort keys: the first decides,
+# each next one breaks the ties left (up to three). Rows that tie on every
+# key keep their original order in both directions (the controller breaks
+# them by each row's position when the page loaded).
 class TableFilterParams
   DATE = /\A\d{4}-\d{2}-\d{2}/
   NUMBER_NOISE = /[$,\s]/
+  MAX_SORTS = 3
 
-  attr_reader :filters, :sort, :descending
+  attr_reader :filters
 
-  # filters: { key => value or [values] } (params[:tf]); sort: a key;
-  # dir: "desc" for descending, else ascending. Anything else, such as a
-  # hand-edited ?tf=x, counts as nothing carried.
+  # filters: { key => value or [values] } (params[:tf]); sort: keys joined
+  # by commas, first sort first; dir: a direction per key in the same order,
+  # "desc" for descending, else (or missing) ascending. Anything else, such
+  # as a hand-edited ?tf=x, counts as nothing carried.
   def initialize(filters, sort: nil, dir: nil)
     filters = filters.to_unsafe_h if filters.respond_to?(:to_unsafe_h)
     filters = {} unless filters.is_a?(Hash)
     @filters = filters.to_h { |key, values| [ key.to_s, Array(values).map { |value| clean(value) }.to_set ] }
       .reject { |_, values| values.empty? }
-    @sort = sort.presence if sort.is_a?(String)
-    @descending = dir.to_s == "desc"
+    @sort = sort.is_a?(String) ? sort.split(",", -1) : []
+    @dirs = dir.is_a?(String) ? dir.split(",") : []
   end
 
   def active?
-    filters.any? || sort.present?
+    filters.any? || @sort.any?(&:present?)
   end
 
   # The rows the table shows, in its order. columns: { key => ->(row) { text } }.
@@ -46,12 +49,12 @@ class TableFilterParams
     kept = rows.select do |row|
       filters.all? { |key, values| !columns.key?(key) || values.include?(clean(columns[key].call(row))) }
     end
-    return kept unless sort && columns.key?(sort)
+    keys = sorts(columns)
+    return kept if keys.empty?
 
-    direction = descending ? -1 : 1
     kept.each_with_index
-      .map { |row, index| [ sort_key(clean(columns[sort].call(row))), index, row ] }
-      .sort { |(a, i), (b, j)| (direction * compare(a, b)).nonzero? || i <=> j }
+      .map { |row, index| [ keys.map { |key, _| sort_key(clean(columns[key].call(row))) }, index, row ] }
+      .sort { |(a, i), (b, j)| by_keys(keys, a, b).nonzero? || i <=> j }
       .map(&:last)
   end
 
@@ -59,6 +62,31 @@ class TableFilterParams
 
   def clean(value)
     value.to_s.gsub(/\s+/, " ").strip
+  end
+
+  # [[key, descending], ...] for the keys the columns name, first sort first.
+  # A key holding a comma is found by joining the pieces back up to the
+  # longest one the columns name; each key carried, known or not, has its
+  # own direction.
+  def sorts(columns)
+    found = []
+    index = position = 0
+    while index < @sort.size
+      length = (@sort.size - index).downto(1).find { |size| columns.key?(@sort[index, size].join(",")) }
+      key = @sort[index, length].join(",") if length
+      found << [ key, @dirs[position] == "desc" ] if key && found.none? { |(seen, _)| seen == key }
+      index += length || 1
+      position += 1
+    end
+    found.first(MAX_SORTS)
+  end
+
+  def by_keys(keys, a, b)
+    keys.each_with_index do |(_, descending), index|
+      result = (descending ? -1 : 1) * compare(a[index], b[index])
+      return result unless result.zero?
+    end
+    0
   end
 
   # { number:, text: } like the controller's sortKey.

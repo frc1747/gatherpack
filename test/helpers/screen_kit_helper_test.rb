@@ -332,6 +332,14 @@ class ScreenKitHelperTest < ActionView::TestCase
     assert_select "details[open]", 1
   end
 
+  test "filter_bar's More choices takes a label naming what's behind it" do
+    render "shared/filter_bar", url: "/forms/1", more: "<input name='since'>".html_safe
+    assert_select "details summary", text: "More choices"
+
+    render "shared/filter_bar", url: "/forms/1", more: "<input name='since'>".html_safe, more_label: "More choices: show, columns"
+    assert_select "details summary", text: "More choices: show, columns"
+  end
+
   test "filter_bar's hidden: is what Show keeps, while the pills keep params:" do
     teams = [ Team.new(id: SecureRandom.uuid, name: "Northwind"), Team.new(id: SecureRandom.uuid, name: "Northwind Juniors") ]
     render "shared/filter_bar", url: "/forms/1?tab=results", teams: teams, team: teams.first, status: "waiting",
