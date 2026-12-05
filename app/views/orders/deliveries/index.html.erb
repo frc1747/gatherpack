@@ -37,6 +37,8 @@
             <span>
               <strong><%= line.display_name %></strong>
               <small class="text-muted d-block">
+                <%= render "orders/requester", person: line.order_request.requested_by %> ·
+                <%= line.order_request.team.name %> ·
                 <%= link_to line.order_request.display_title, orders_request_path(line.order_request) %> ·
                 <%= line.to_come_quantity %> of <%= line.quantity %> to come ·
                 <%= order_line_status_text(line) %>

@@ -89,4 +89,14 @@ class Orders::RequestsControllerTest < ActionDispatch::IntegrationTest
       assert_select "h2", text: "My Orders", count: 0
     end
   end
+
+  test "the request list row shows the requester before the team" do
+    with_orders(@world) do
+      submitted_request(@world)
+      sign_in @world.requester.user
+
+      get orders_requests_url
+      assert_select ".list-group-item small", text: /\A\s*#{@world.requester.identifier_name}\s+·\s+#{@world.robotics.name}/
+    end
+  end
 end

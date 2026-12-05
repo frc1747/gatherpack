@@ -60,12 +60,13 @@
 
 <div class="card mb-3">
   <div class="card-header"><h2 class="h5 mb-0"><%= @full ? "Items" : "Your items" %></h2></div>
-  <div class="table-responsive">
+  <%= tag.div class: "table-responsive", data: column_chooser_data("orders-purchase") do %>
     <table class="table table-sm align-middle mb-0" id="purchase_lines">
       <thead>
         <tr>
           <th scope="col">Item</th>
           <th scope="col">Request</th>
+          <th scope="col">Requested by</th>
           <th scope="col" class="text-end">Qty</th>
           <% if @full %>
             <th scope="col" class="text-end">Price each</th>
@@ -79,7 +80,11 @@
         <% @lines.each do |line| %>
           <tr id="<%= dom_id(line) %>">
             <td><%= orders_external_link(line.display_name, line.url) %></td>
-            <td><%= link_to line.order_request.display_title, orders_request_path(line.order_request) %></td>
+            <td>
+              <%= link_to line.order_request.display_title, orders_request_path(line.order_request) %>
+              <br><small class="text-muted"><%= line.order_request.team.name %></small>
+            </td>
+            <td><%= render "orders/requester", person: line.order_request.requested_by %></td>
             <td class="text-end"><%= line.quantity %></td>
             <% if @full %>
               <td class="text-end"><%= orders_money(line.unit_price_cents) %></td>
@@ -101,14 +106,14 @@
       </tbody>
       <% if @full %>
         <tfoot>
-          <tr><td colspan="4" class="text-end">Items</td><td class="text-end"><%= orders_money(@purchase.lines_cost_cents) %></td><td colspan="2"></td></tr>
-          <tr><td colspan="4" class="text-end">Shipping</td><td class="text-end"><%= orders_money(@purchase.shipping_cents) %></td><td colspan="2"></td></tr>
-          <tr><td colspan="4" class="text-end">Tax</td><td class="text-end"><%= orders_money(@purchase.tax_cents) %></td><td colspan="2"></td></tr>
-          <tr class="fw-bold"><td colspan="4" class="text-end">Total</td><td class="text-end"><%= orders_money(@purchase.total_cents) %></td><td colspan="2"></td></tr>
+          <tr><td colspan="5" class="text-end">Items</td><td class="text-end"><%= orders_money(@purchase.lines_cost_cents) %></td><td colspan="2"></td></tr>
+          <tr><td colspan="5" class="text-end">Shipping</td><td class="text-end"><%= orders_money(@purchase.shipping_cents) %></td><td colspan="2"></td></tr>
+          <tr><td colspan="5" class="text-end">Tax</td><td class="text-end"><%= orders_money(@purchase.tax_cents) %></td><td colspan="2"></td></tr>
+          <tr class="fw-bold"><td colspan="5" class="text-end">Total</td><td class="text-end"><%= orders_money(@purchase.total_cents) %></td><td colspan="2"></td></tr>
         </tfoot>
       <% end %>
     </table>
-  </div>
+  <% end %>
 </div>
 
 <% if @full && @purchase.extras_cents.positive? && @purchase.order_requests.size > 1 %>
@@ -125,10 +130,14 @@
           </tr>
         </thead>
         <tbody>
-          <% requests = @purchase.order_requests.index_by(&:id) %>
+          <% requests = @purchase.order_requests.includes(:requested_by).index_by(&:id) %>
           <% Orders::PurchaseSplit.new(@purchase).by_request.each do |request_id, total| %>
             <tr>
-              <td><%= requests[request_id]&.display_title %></td>
+              <td>
+                <% if (order_request = requests[request_id]) %>
+                  <%= order_request.display_title %> for <%= render "orders/requester", person: order_request.requested_by %>
+                <% end %>
+              </td>
               <td class="text-end"><%= orders_money(total.cost_cents) %></td>
               <td class="text-end"><%= orders_money(total.extras_cents) %></td>
               <td class="text-end"><%= orders_money(total.total_cents) %></td>

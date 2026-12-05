@@ -374,6 +374,21 @@ class Orders::DeliveriesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+
+  test "To receive and the Receive page show who asked" do
+    with_orders(@world) do
+      order_request, = ordered_request
+      sign_in @world.requester.user
+
+      get orders_deliveries_url
+      assert_select ".list-group-item small a[href=?]", person_path(@world.requester), @world.requester.identifier_name
+      assert_select ".list-group-item small", text: /#{@world.requester.identifier_name}\s+·\s+#{@world.robotics.name}/
+
+      get new_orders_request_line_delivery_url(order_request, order_request.order_lines.first)
+      assert_select ".card-header small", text: /for\s+#{@world.requester.identifier_name}/
+    end
+  end
+
   private
 
   def policy_scope_for(person)

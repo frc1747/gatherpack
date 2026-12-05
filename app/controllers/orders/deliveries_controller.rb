@@ -10,7 +10,7 @@ module Orders
     def index
       authorize OrderRequest
       @mine = params[:mine].present? || params[:status] == "mine"
-      @receiving = Orders::Receiving.new(current_user, policy_scope(OrderRequest), mine: @mine)
+      @receiving = Orders::Receiving.new(current_user, policy_scope(OrderRequest).includes(:requested_by), mine: @mine)
     end
 
     # GET /orders/requests/1/lines/2/deliveries/new

@@ -1,0 +1,6 @@
+<%# locals: (person:) %>
+<%# Who asked: their name, linked to their profile where the viewer may see
+    it. The check is kept per person, so a long list asks once for each. %>
+<% @orders_viewable_requesters ||= {} -%>
+<% @orders_viewable_requesters[person.id] = policy(person).show? unless @orders_viewable_requesters.key?(person.id) -%>
+<%= @orders_viewable_requesters[person.id] ? link_to(person.identifier_name, person_path(person)) : person.identifier_name -%>

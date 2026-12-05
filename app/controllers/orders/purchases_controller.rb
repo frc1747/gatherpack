@@ -29,9 +29,14 @@ module Orders
     end
 
     # GET /orders/purchases/to_buy
+    # requested_by_id= limits them to one person's items.
     def to_buy
       authorize Purchase, :create?
-      @groups = Orders::ToBuy.new(current_user.person).groups
+      queue = Orders::ToBuy.new(current_user.person)
+      @requesters = queue.lines.map { |line| line.order_request.requested_by }.uniq
+        .sort_by { |person| person.identifier_name.downcase }
+      @requested_by_id = params[:requested_by_id].presence
+      @groups = requested_by(queue.groups, @requested_by_id)
     end
 
     # GET /orders/purchases/new?line_ids[]=…
@@ -93,6 +98,16 @@ module Orders
 
     private
 
+    # The groups with only the person's items, leaving out the emptied ones.
+    def requested_by(groups, person_id)
+      return groups if person_id.nil?
+
+      groups.filter_map do |group|
+        lines = group.lines.select { |line| line.order_request.requested_by_id == person_id }
+        Orders::ToBuy::Group.new(**group.to_h.merge(lines: lines)) if lines.any?
+      end
+    end
+
     def purchases_filter
       filter = params[:status].presence
       filter ||= "mine" if params[:mine].present?
@@ -102,7 +117,7 @@ module Orders
     end
 
     def set_purchase
-      @purchase = policy_scope(Purchase).includes(:vendor, :buyer, order_lines: [ :vendor, { order_request: :team } ])
+      @purchase = policy_scope(Purchase).includes(:vendor, :buyer, order_lines: [ :vendor, { order_request: %i[team requested_by] } ])
         .find(params[:id])
       authorize @purchase, action_name == "make_vendor" ? :update? : nil
     end

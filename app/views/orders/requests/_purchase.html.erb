@@ -32,8 +32,16 @@
     <% if buyer && lines.any? %>
       <details class="mb-2" id="buyer_line_actions">
         <summary class="btn btn-lg btn-secondary mb-2">Buyer: change items</summary>
-        <div class="table-responsive">
+        <%= tag.div class: "table-responsive", data: column_chooser_data("orders-request-purchase") do %>
           <table class="table table-sm align-middle mb-0">
+            <thead>
+              <tr>
+                <th scope="col">Item</th>
+                <th scope="col" class="text-end">Qty</th>
+                <th scope="col">Status</th>
+                <th scope="col" data-column-chooser-fixed><span class="visually-hidden">Actions</span></th>
+              </tr>
+            </thead>
             <tbody>
               <% lines.each do |line| %>
                 <tr id="buy_<%= dom_id(line) %>">
@@ -45,7 +53,7 @@
               <% end %>
             </tbody>
           </table>
-        </div>
+        <% end %>
       </details>
     <% end %>
   </section>

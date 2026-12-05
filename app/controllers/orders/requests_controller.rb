@@ -15,7 +15,7 @@ module Orders
     # their own and those they follow.
     def index
       authorize OrderRequest
-      @order_requests = policy_scope(OrderRequest).includes(:team, :order_lines).order(updated_at: :desc)
+      @order_requests = policy_scope(OrderRequest).includes(:team, :requested_by, :order_lines).order(updated_at: :desc)
       if params[:mine].present?
         person = current_person
         @order_requests = @order_requests.where(requested_by: person)
