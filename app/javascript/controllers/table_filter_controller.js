@@ -433,9 +433,11 @@ export default class extends Controller {
       (anchor.previousElementSibling?.matches("[data-column-chooser-menu]") && anchor.previousElementSibling.querySelector(".dropdown"))
     if (chooser) {
       chooser.after(link, note)
+      // A long sort line wraps under the chooser rather than widening the page.
+      chooser.closest(".d-flex")?.classList.add("flex-wrap")
     } else {
       const row = document.createElement("div")
-      row.className = "d-flex justify-content-end mb-2 no-print"
+      row.className = "d-flex flex-wrap justify-content-end mb-2 no-print"
       row.setAttribute("data-table-filter-clear", "")
       row.append(link, note)
       anchor.before(row)

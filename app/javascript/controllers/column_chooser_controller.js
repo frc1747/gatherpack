@@ -136,7 +136,7 @@ export default class extends Controller {
       const anchor = this.table.closest(".table-responsive") || this.table
       if (anchor.previousElementSibling?.hasAttribute("data-column-chooser-menu")) anchor.previousElementSibling.remove()
       const row = document.createElement("div")
-      row.className = "d-flex justify-content-end mb-2 no-print"
+      row.className = "d-flex flex-wrap justify-content-end mb-2 no-print"
       row.setAttribute("data-column-chooser-menu", "")
       row.append(this.menu)
       anchor.before(row)
