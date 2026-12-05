@@ -12,11 +12,11 @@
     <% if @kiosk_devices.empty? %>
       <p>No kiosk devices yet.</p>
     <% else %>
-      <div class="table-responsive">
+      <%= tag.div class: "table-responsive", data: column_chooser_data("kiosk-devices-list") do %>
         <table class="table align-middle">
           <thead>
             <tr>
-              <th>Name</th>
+              <th data-column-chooser-fixed>Name</th>
               <th>Status</th>
               <th>Last seen</th>
               <th></th>
@@ -37,7 +37,7 @@
                     <span class="badge text-bg-secondary">Not paired</span>
                   <% end %>
                 </td>
-                <td><%= kiosk_device.last_seen_at ? "#{time_ago_in_words(kiosk_device.last_seen_at)} ago" : "Never" %></td>
+                <td data-sort-value="<%= kiosk_device.last_seen_at&.utc&.iso8601 %>"><%= kiosk_device.last_seen_at ? "#{time_ago_in_words(kiosk_device.last_seen_at)} ago" : "Never" %></td>
                 <td class="text-end text-nowrap">
                   <%= link_to "Edit", edit_kiosk_device_path(kiosk_device), class: "btn btn-sm btn-outline-secondary" %>
                   <%# The response shows the pairing link, so it is a full page load, and Turbo's confirm doesn't apply. %>
@@ -54,7 +54,7 @@
             <% end %>
           </tbody>
         </table>
-      </div>
+      <% end %>
     <% end %>
   </div>
   <div class="card-footer">

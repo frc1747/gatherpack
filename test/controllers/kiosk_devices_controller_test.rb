@@ -33,6 +33,22 @@ class KioskDevicesControllerTest < ActionDispatch::IntegrationTest
     assert_select "td", text: "Never"
   end
 
+  test "the list has Columns and heading sort and filter" do
+    @device.update!(last_seen_at: Time.utc(2026, 1, 2, 3, 4, 5))
+    KioskDevice.create!(name: "Shop")
+    sign_in @admin
+
+    get kiosk_devices_path
+
+    assert_select "div[data-controller~=column-chooser][data-controller~=table-filter][data-column-chooser-key-value=?]",
+      "kiosk-devices-list" do
+      assert_select "th[data-column-chooser-fixed]", text: "Name"
+      # Last seen sorts by the time, not the words; never seen sorts as blank.
+      assert_select "td[data-sort-value=?]", "2026-01-02T03:04:05Z"
+      assert_select "td[data-sort-value='']", text: "Never"
+    end
+  end
+
   test "adding a device shows its pairing link once" do
     sign_in @admin
 
