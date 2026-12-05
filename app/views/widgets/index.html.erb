@@ -6,6 +6,7 @@
     <p>Widgets are sections on the dashboard. They show in order within each place, lowest number first.</p>
 
     <%= tag.div data: column_chooser_data("widgets-list") do %>
+      <div class="d-flex" data-column-chooser-target="slot"></div>
       <% Widget::PLACEMENTS.each do |placement| %>
         <h2 class="h5 mt-4"><%= widget_placement_label(placement) %></h2>
         <% widgets = @widgets.fetch(placement, []) %>

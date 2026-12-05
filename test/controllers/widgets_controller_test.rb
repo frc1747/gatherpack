@@ -76,6 +76,7 @@ class WidgetsControllerTest < ActionDispatch::IntegrationTest
       get widgets_path
       assert_select "[data-controller~='column-chooser'][data-controller~='table-filter'][data-column-chooser-key-value='widgets-list']", 1 do
         assert_select "table", 2
+        assert_select "[data-column-chooser-target='slot']", 1
         assert_select "th[data-column-chooser-fixed]", text: "Title", count: 2
       end
     end
