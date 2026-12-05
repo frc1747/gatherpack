@@ -222,6 +222,8 @@ class PersonFieldsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "the fields list has Columns and sorting in its headings" do
+    PersonField.ensure_system_fields!
+
     with_feature do
       as(:admin) { get person_fields_path }
 
@@ -229,6 +231,8 @@ class PersonFieldsControllerTest < ActionDispatch::IntegrationTest
         assert_select "[data-column-chooser-target='slot']"
         assert_select "th[data-column-chooser-fixed]", text: "Name"
         assert_select "tr#person_field_#{@allergies.id} td[data-filter-value='Food Allergies']"
+        assert_select "tr#person_field_#{@allergies.id} td[data-filter-value='Active']"
+        assert_select "tr td[data-filter-value='Active'] .badge", text: "System"
       end
     end
   end
@@ -240,8 +244,20 @@ class PersonFieldsControllerTest < ActionDispatch::IntegrationTest
       as(:admin) { get person_field_groups_path }
 
       assert_select "[data-controller~='column-chooser'][data-controller~='table-filter'][data-column-chooser-key-value='person-field-groups-list']" do
-        assert_select "th[data-column-chooser-fixed]", text: "Name"
+        assert_select "th", text: "Name"
+        assert_select "th", text: "Fields"
+        assert_select "th[data-column-chooser-fixed]", count: 0
       end
+    end
+  end
+
+  test "an archived field filters as Archived" do
+    @allergies.update!(archived_at: Time.current)
+
+    with_feature do
+      as(:admin) { get person_fields_path(archived: "1") }
+
+      assert_select "tr#person_field_#{@allergies.id} td[data-filter-value='Archived']"
     end
   end
 

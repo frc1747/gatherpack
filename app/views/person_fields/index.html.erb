@@ -53,8 +53,9 @@
                     <% end %>
                   </td>
                   <td><%= field.show_on_profile? ? "✓" : "—" %></td>
-                  <td>
-                    <%= field.archived? ? "Archived" : "Active" %>
+                  <% status = field.archived? ? "Archived" : "Active" %>
+                  <td data-filter-value="<%= status %>">
+                    <%= status %>
                     <% if field.system? %><span class="badge text-bg-info">System</span><% end %>
                   </td>
                   <td class="text-nowrap">
