@@ -723,9 +723,12 @@ opens it:
 1. **Can see results** (`FormPolicy#show?`): this page. When they're asked
    too, its action row adds **Fill in yours** (or **Fill in for <name>** per
    ward) while that response can be filled in.
-2. **Answers for one person the form asks** (`respondable_subjects_for`,
-   narrowed to its audience): their response's fill page, or its own page
-   when it can't be filled in or updated now (or waits for their signature).
+2. **Answers for one person the form asks**: people in its audience the
+   viewer can respond for (`respondable_subjects_for`), or whose submitted
+   answers wait for the viewer's signature (`FormResponsePolicy#sign?`, a
+   guardian signing what a student filled in). Goes to their response's fill
+   page, or its own page when it can't be filled in or updated now, or waits
+   for their signature.
 3. **Answers for more than one**: "Who are you answering for?", each person
    with their status and a button to their response.
 4. **Anyone else**, and anyone not in case 1 while the form is a draft or

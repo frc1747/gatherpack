@@ -95,21 +95,115 @@ class FormLinkTest < ActionDispatch::IntegrationTest
         assert_response :success
         assert_select "h1", text: "Meal Choices"
         assert_select "h2", text: "Who are you answering for?"
-        assert_select "tr#person_#{person(:a1).id}" do
-          assert_select "td", text: person(:a1).identifier_name
+        assert_select ".list-group-item#person_#{person(:a1).id}" do
+          assert_select "strong", text: person(:a1).identifier_name
           assert_select ".badge", text: "Complete"
           assert_select "a[href=?]", edit_form_response_path(@form, person(:a1)), text: "Update answers"
         end
-        assert_select "tr#person_#{person(:a2).id}" do
-          assert_select "td", text: person(:a2).identifier_name
+        assert_select ".list-group-item#person_#{person(:a2).id}" do
+          assert_select "strong", text: person(:a2).identifier_name
           assert_select ".badge", text: "In progress"
           assert_select "a[href=?]", edit_form_response_path(@form, person(:a2)), text: "Continue"
         end
-        assert_select "tbody tr", count: 2
+        assert_select ".list-group-item", count: 2
         assert_no_match "Slim 4", response.body
 
         get edit_form_response_path(@form, person(:a2))
         assert_response :success
+      end
+    end
+  end
+
+  test "a response waiting for someone else's signature opens to be read, not changed" do
+    slip = create_world_form("Trip Slip", respond: "family", read: "family")
+    add_choice(slip, "Bus", [ "Yes", "No" ])
+    add_signature(slip, "Parent", signer: "guardian")
+    respond(slip, :a1, as: :a1, answers: { "bus" => "Yes" })
+    with_feature do
+      as(:a1) do
+        get form_path(slip)
+        assert_redirected_to form_response_path(slip, person(:a1)), "waiting for a guardian, as My Forms links it"
+      end
+    end
+  end
+
+  test "the chooser offers View for a response waiting on someone else, Sign for one waiting on them" do
+    slip = create_world_form("Trip Slip", respond: "family", read: "family")
+    add_choice(slip, "Bus", [ "Yes", "No" ])
+    add_signature(slip, "Student", signer: "subject")
+    relate_world(:parent_a1, :a2, @parent_of)
+    respond(slip, :a1, as: :parent_a1, answers: { "bus" => "Yes" })
+    with_feature do
+      as(:parent_a1) do
+        get form_path(slip)
+        assert_select ".list-group-item#person_#{person(:a1).id}" do
+          assert_select ".badge", text: "Waiting"
+          assert_select "a.btn-outline-secondary[href=?]", form_response_path(slip, person(:a1)), text: "View"
+        end
+        assert_select ".list-group-item#person_#{person(:a2).id} a[href=?]", edit_form_response_path(slip, person(:a2)), text: "Fill in"
+      end
+    end
+  end
+
+  test "a student who only signs goes to sign what a guardian filled in" do
+    slip = create_world_form("Trip Slip", respond: "guardians", read: "family")
+    add_choice(slip, "Bus", [ "Yes", "No" ])
+    add_signature(slip, "Student", signer: "subject")
+    with_feature do
+      as(:a1) do
+        get form_path(slip)
+        assert_select "p", text: "This form isn't for you.", message: "a guardian fills it in first"
+      end
+
+      respond(slip, :a1, as: :parent_a1, answers: { "bus" => "Yes" })
+      as(:a1) do
+        get form_path(slip)
+        assert_redirected_to form_response_path(slip, person(:a1))
+      end
+      as(:parent_a1) do
+        get form_path(slip)
+        assert_redirected_to form_response_path(slip, person(:a1)), "the guardian reads it while it waits"
+      end
+    end
+  end
+
+  test "someone who sees results gets Sign for a ward waiting on them, and nothing for their own waiting response" do
+    slip = create_world_form("Trip Slip", respond: "self", read: "family")
+    add_choice(slip, "Bus", [ "Yes", "No" ])
+    add_signature(slip, "Parent", signer: "guardian")
+    relate_world(:den_a_leader, :a2, @parent_of)
+    respond(slip, :a2, as: :a2, answers: { "bus" => "No" })
+    respond(slip, :den_a_leader, as: :den_a_leader, answers: { "bus" => "Yes" })
+    with_feature do
+      as(:den_a_leader) do
+        get form_path(slip)
+        assert_select "tr#person_#{person(:a2).id}", msg: "the results page"
+        assert_select "#actions a[href=?]", form_response_path(slip, person(:a2)), text: "Sign for #{person(:a2).identifier_name}"
+        assert_select "#actions a", text: /yours\z/, count: 0, message: "their own waits for a guardian"
+      end
+    end
+  end
+
+  test "a guardian who only signs goes to the response once it waits for them" do
+    slip = create_world_form("Trip Slip", respond: "self", read: "family")
+    add_choice(slip, "Bus", [ "Yes", "No" ])
+    add_signature(slip, "Parent", signer: "guardian")
+    with_feature do
+      as(:parent_a1) do
+        get form_path(slip)
+        assert_select "p", text: "This form isn't for you.", message: "nothing to sign yet"
+      end
+
+      respond(slip, :a1, as: :a1, answers: { "bus" => "Yes" })
+      as(:parent_a1) do
+        get form_path(slip)
+        assert_redirected_to form_response_path(slip, person(:a1))
+      end
+
+      sign(slip, :a1, as: :parent_a1)
+      as(:parent_a1) do
+        get form_path(slip)
+        assert_select "p", text: "This form isn't for you.", message: "signed: nothing left for them"
       end
     end
   end

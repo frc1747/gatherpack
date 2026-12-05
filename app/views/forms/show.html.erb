@@ -188,13 +188,14 @@
   </div>
   <div class="card-footer no-print">
     <% waiting = manage ? @remind_report.rows.count { |row| !%w[ complete no_longer_asked ].include?(row.status) } : 0 %>
-    <%# Fill in yours, or Fill in for each ward the form asks, for anyone here
-        who is also asked. Copy link copies the form's own link, which
+    <%# Fill in yours, or Fill in for each ward the form asks (Sign when it
+        waits for the viewer's signature), for anyone here who is also asked. Copy link copies the form's own link, which
         everyone opens to what's theirs (FormsController#show). %>
-    <% fill_in = @fill_in.map do |subject, path|
-         screen_action(subject.id == current_user.person.id ? "Fill in yours" : "Fill in for #{subject.identifier_name}", path, style: :primary)
+    <% fill_in = @fill_in.map do |subject, job, path|
+         verb = job == "Sign" ? "Sign" : "Fill in"
+         screen_action(subject.id == current_user.person.id ? "#{verb} yours" : "#{verb} for #{subject.identifier_name}", path, style: :primary)
        end %>
-    <% copy_link = safe_join([ "Copy link", tag.div("Anyone the form asks can open this link.", class: "small text-muted") ]) %>
+    <% copy_link = safe_join([ "Copy link", tag.span("Anyone the form asks can open this link.", class: "d-block small text-muted") ]) %>
     <% actions = [
          screen_action("Edit", edit_form_path(@form), style: :warning, visible: manage),
          screen_action("Remind (#{waiting})", reminder_form_path(@form, team_id: @team&.id), style: :primary, visible: manage && @form.open? && waiting.positive?),

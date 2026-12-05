@@ -47,12 +47,12 @@ class FormsController < InternalController
     return show_to_asked(viewer) if request.format.html? && params[:frame].blank? && !policy(@form).show?
 
     authorize @form
-    # Fill in yours, and Fill in for each ward the form asks, while there's
+    # Fill in (or Sign) yours, and for each ward the form asks, while there's
     # something there for the viewer to do.
     @fill_in = asked_subjects(viewer).where(id: [ viewer.id ] + viewer.wards.ids).order(:first_name).to_a
       .map { |subject| [ subject, response_job(subject) ] }
       .select { |_subject, (label, _path)| FILL_IN_JOBS.include?(label) }
-      .map { |subject, (_label, path)| [ subject, path ] }
+      .map { |subject, (label, path)| [ subject, label, path ] }
     @teams = helpers.form_team_choices(@form)
     @team = @teams.detect { |team| team.id == params[:team_id] }
     @status = FormReport::STATUSES.include?(params[:status]) ? params[:status] : nil
@@ -276,20 +276,36 @@ class FormsController < InternalController
       render :choose
     end
 
-    # The people the viewer answers for whom the form asks now.
+    # The people the form asks now whom the viewer answers for, or whose
+    # submitted answers wait for the viewer's signature (a guardian signing
+    # what a student filled in).
     def asked_subjects(viewer)
-      @form.respondable_subjects_for(viewer).where(id: @form.audience.select(:id))
+      Person.where(id: @form.respondable_subjects_for(viewer).select(:id)).or(Person.where(id: signable_subject_ids(viewer)))
+        .where(id: @form.audience.select(:id))
     end
 
-    # A subject's response, as [label, path] for its button: the fill page
-    # when the response rules (FormResponsePolicy) let the viewer fill it in
-    # or update it now, in the response page's words; otherwise the response
-    # page, to sign it or read it.
+    # Signers are the subject, a guardian, or a leader who can already
+    # respond (FormAccess#signing_role), so only the viewer and their wards
+    # can be waiting for the viewer's signature alone (FormResponsePolicy#sign?).
+    def signable_subject_ids(viewer)
+      @form.form_responses.where(subject_id: [ viewer.id ] + viewer.wards.ids)
+        .where(id: FormSubmission.pending.select(:form_response_id))
+        .select { |response| FormResponsePolicy.new(current_user, response).sign? }.map(&:subject_id)
+    end
+
+    # A subject's response, as [label, path] for its button: the response
+    # page to sign it; the fill page when the response rules
+    # (FormResponsePolicy) let the viewer fill in a draft or a new version
+    # now, in the response page's words; otherwise the response page, to
+    # read it.
     def response_job(subject)
       response = @form.form_responses.find_or_initialize_by(subject: subject)
       response_policy = FormResponsePolicy.new(current_user, response)
       return [ "Sign", form_response_path(@form, subject) ] if response_policy.sign?
-      return [ "View", form_response_path(@form, subject) ] unless response_policy.edit?
+      # Submitted and waiting for someone else's answer or signature: it's
+      # read there, as My Forms does (FormsHelper#form_entry_path), since
+      # changing it would send it back to a draft.
+      return [ "View", form_response_path(@form, subject) ] if response.open_submission&.pending? || !response_policy.edit?
 
       label = if response.needs_reconfirmation? then "Review answers"
       elsif response.open_submission then "Continue"
