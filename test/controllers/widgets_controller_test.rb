@@ -67,6 +67,20 @@ class WidgetsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the list's tables have Columns and heading sort and filter" do
+    with_feature do
+      Widget.create!(title: "Kickoff", placement: "top")
+      Widget.create!(title: "Shop hours", placement: "left")
+
+      sign_in @admin
+      get widgets_path
+      assert_select "[data-controller~='column-chooser'][data-controller~='table-filter'][data-column-chooser-key-value='widgets-list']", 1 do
+        assert_select "table", 2
+        assert_select "th[data-column-chooser-fixed]", text: "Title", count: 2
+      end
+    end
+  end
+
   test "only architects can turn on ERB or set JavaScript" do
     with_feature do
       sign_in @admin
