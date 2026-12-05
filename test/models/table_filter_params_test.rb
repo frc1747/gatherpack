@@ -17,8 +17,17 @@ class TableFilterParamsTest < ActiveSupport::TestCase
     "Due" => ->(row) { row.due }
   }.freeze
 
-  def names(filters = nil, **options)
-    TableFilterParams.new(filters, **options).apply(ROWS, COLUMNS).map(&:name)
+  # Ben and Cleo share a team but load in reverse name order, so a Name
+  # tie-breaker after Team shows.
+  TIED_ROWS = [
+    Row.new("Cleo", "Build"),
+    Row.new("ana", "Code"),
+    Row.new("Ben", "Build"),
+    Row.new("Dev", "")
+  ].freeze
+
+  def names(filters = nil, rows: ROWS, **options)
+    TableFilterParams.new(filters, **options).apply(rows, COLUMNS).map(&:name)
   end
 
   test "with nothing carried, every row in its own order" do
@@ -114,14 +123,17 @@ class TableFilterParamsTest < ActiveSupport::TestCase
   end
 
   test "missing directions are ascending and extra ones are ignored" do
-    assert_equal %w[Ben Cleo ana Dev], names(sort: "Team,Name", dir: "asc")
-    assert_equal %w[Ben Cleo ana Dev], names(sort: "Team,Name")
+    assert_equal %w[Cleo Ben ana Dev], names(sort: "Team", rows: TIED_ROWS)
+    assert_equal %w[Ben Cleo ana Dev], names(sort: "Team,Name", dir: "asc", rows: TIED_ROWS)
+    assert_equal %w[Ben Cleo ana Dev], names(sort: "Team,Name", rows: TIED_ROWS)
+    assert_equal %w[Dev ana Ben Cleo], names(sort: "Team,Name", dir: "desc", rows: TIED_ROWS)
     assert_equal %w[Dev Cleo Ben ana], names(sort: "Name", dir: "desc,asc,asc")
   end
 
   test "unknown sort keys are dropped with their direction, and at most three are kept" do
-    assert_equal %w[Dev ana Ben Cleo], names(sort: "Shirt size,Team,Name", dir: "asc,desc,asc")
-    assert_equal %w[Ben Cleo ana Dev], names(sort: "Team,,Name")
+    assert_equal %w[Dev ana Ben Cleo], names(sort: "Shirt size,Team,Name", dir: "asc,desc,asc", rows: TIED_ROWS)
+    assert_equal %w[Ben Cleo ana Dev], names(sort: "Team,,Name", rows: TIED_ROWS)
+    assert_equal %w[Cleo Ben ana Dev], names(sort: "Team,,Name", dir: "asc,asc,desc", rows: TIED_ROWS)
 
     rows = [ Row.new("B", "x", "1", "2026-01-01"), Row.new("A", "x", "1", "2026-01-01") ]
     four = TableFilterParams.new(nil, sort: "Team,amount,Due,Name", dir: "asc,asc,desc,asc").apply(rows, COLUMNS)
@@ -133,6 +145,15 @@ class TableFilterParamsTest < ActiveSupport::TestCase
     rows = [ Row.new("Ben", "Code"), Row.new("ana", "Build"), Row.new("Abe", "Code") ]
     carried = TableFilterParams.new(nil, sort: "Team%2C 100%25,Name", dir: "desc,asc")
     assert_equal %w[Abe Ben ana], carried.apply(rows, columns).map(&:name)
+  end
+
+  test "only the first 20 pieces of a sort list are read, and a long one returns promptly" do
+    assert_equal %w[Dev Cleo Ben ana], names(sort: ",#{",,," * 6}Name", dir: ",,,,,,,,,,,,,,,,,,,desc")
+    assert_equal %w[Ben ana Cleo Dev], names(sort: "#{"," * 20}Name")
+
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    assert_equal %w[Ben ana Cleo Dev], names(sort: "x#{"," * 4000}Name", dir: "asc," * 4000)
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 0.5
   end
 
   test "an escaped key the columns don't name keeps the next keys' directions in place" do

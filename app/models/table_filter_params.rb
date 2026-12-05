@@ -23,6 +23,8 @@ class TableFilterParams
   DATE = /\A\d{4}-\d{2}-\d{2}/
   NUMBER_NOISE = /[$,\s]/
   MAX_SORTS = 3
+  # Pieces of tf_sort and tf_dir read; the rest of a longer list is ignored.
+  MAX_PIECES = 20
 
   attr_reader :filters
 
@@ -36,8 +38,8 @@ class TableFilterParams
     filters = {} unless filters.is_a?(Hash)
     @filters = filters.to_h { |key, values| [ key.to_s, Array(values).map { |value| clean(value) }.to_set ] }
       .reject { |_, values| values.empty? }
-    @sort = sort.is_a?(String) ? sort.split(",", -1).map { |key| unescape_key(key) } : []
-    @dirs = dir.is_a?(String) ? dir.split(",") : []
+    @sort = pieces(sort).map { |key| unescape_key(key) }
+    @dirs = pieces(dir)
   end
 
   def active?
@@ -61,6 +63,10 @@ class TableFilterParams
 
   private
 
+  def pieces(list)
+    list.is_a?(String) ? list.split(",", MAX_PIECES + 1).first(MAX_PIECES) : []
+  end
+
   # The controller writes a key's % as %25 and its commas as %2C.
   def unescape_key(key)
     key.gsub(/%2C|%25/, "%2C" => ",", "%25" => "%")
@@ -73,9 +79,13 @@ class TableFilterParams
   # [[key, descending], ...] for the keys the columns name, first sort first.
   # Each carried key, known or not, has the direction in its place.
   def sorts(columns)
-    @sort.each_with_index
-      .filter_map { |key, index| [ key, @dirs[index] == "desc" ] if columns.key?(key) }
-      .uniq(&:first).first(MAX_SORTS)
+    found = {}
+    @sort.each_with_index do |key, index|
+      next if found.key?(key) || !columns.key?(key)
+      found[key] = @dirs[index] == "desc"
+      break if found.size == MAX_SORTS
+    end
+    found.to_a
   end
 
   def by_keys(keys, a, b)
