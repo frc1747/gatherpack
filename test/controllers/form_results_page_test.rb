@@ -381,6 +381,14 @@ class FormResultsPageTest < ActionDispatch::IntegrationTest
         assert_select "details.screen-filter-more #who-to-include", count: 0, msg: "not behind More choices"
         assert_select "details.screen-filter-more summary", text: "More choices: show, columns"
 
+        get form_path(@form, who: "asked", team_id: @den_a.id)
+        assert_select "[data-form-population-target=pickers][hidden] turbo-frame#who_to_include[loading=lazy]", msg: "Show sends who=asked; the pickers still wait to be asked for"
+        assert_select "select#question_form_id", count: 0
+        assert_select "input[type=radio][name=who][value=asked][checked]"
+        get form_path(@form, who: "asked", question_id: @sandwich.id, answers: { @sandwich.id => [ "Slim 4" ] })
+        assert_select "[data-form-population-target=pickers][hidden] turbo-frame#who_to_include[loading=lazy]", msg: "switched back to everyone: the pickers' leftovers don't build them"
+        assert_select "#who-state", count: 0
+
         get form_path(@form, frame: "who_to_include")
         assert_response :success
         assert_select "turbo-frame#who_to_include select#question_form_id option", text: "Meal Choices"
@@ -454,6 +462,9 @@ class FormResultsPageTest < ActionDispatch::IntegrationTest
 
         get form_path(@form, who: "answered", question_form_id: poll.id, question_id: coming.id, answers: { coming.id => [ "Maybe", "Yes" ] })
         assert_select "#who-state .screen-state-line", text: /on Build Day RSVP: Yes, Maybe\./, msg: "answers in the question's order"
+
+        get form_path(@form, who: "answered", question_form_id: poll.id, question_id: coming.id, answers: { coming.id => [ "Yes", "Not sure" ] })
+        assert_select "#who-state .screen-state-line", text: /on Build Day RSVP: Yes, Not sure\./, msg: "an answer the question no longer offers is still named"
 
         get form_path(@form, who: "answered", question_form_id: poll.id, question_id: coming.id)
         assert_select "#who-state", count: 0

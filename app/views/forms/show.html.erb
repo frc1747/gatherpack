@@ -122,7 +122,9 @@
     </div>
 
     <% if answered && @population.ready? %>
-      <% chosen = FormPopulation.answer_choices(@population.question).select { |_label, value| @population.answers.include?(value) }.map(&:first) %>
+      <%# The chosen answers in the question's order, then any it no longer offers, as given. %>
+      <% known = FormPopulation.answer_choices(@population.question) %>
+      <% chosen = known.select { |_label, value| @population.answers.include?(value) }.map(&:first) + (@population.answers - known.map(&:last)) %>
       <div id="who-state" class="mb-2">
         <%= state_line("Only people who answered \"#{@population.question.label}\" on #{@population.question.form.title}: #{chosen.join(", ")}.", link_text: "Change", link_path: "#who-to-include") %>
       </div>

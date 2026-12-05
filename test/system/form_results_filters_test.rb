@@ -96,12 +96,13 @@ class FormResultsFiltersSystemTest < ApplicationSystemTestCase
   test "A form page Print carries both sorts: it prints the table and labels in the on-screen order" do
     visit form_path(@form)
     person_heading = find("#responses th", text: "Person", match: :first)
-    person_heading.find("[data-table-filter-label]").click
+    2.times { person_heading.find("[data-table-filter-label]").click }
+    assert_selector "#responses th[aria-sort=descending]", text: "Person"
     find("#responses th[data-column-key='#{@sandwich.id}'] [data-table-filter-label]").click
     assert_selector "[data-table-filter-sorted]", text: "Sorted by Sandwich, then Person"
     on_screen = shown_rows
-    answered = %i[ b1 a1 a2 ].map { |name| "person_#{person(name).id}" }
-    assert_equal answered, on_screen & answered, "Big John before Slim 4, then by name"
+    answered = %i[ b1 a2 a1 ].map { |name| "person_#{person(name).id}" }
+    assert_equal answered, on_screen & answered, "Big John before Slim 4, then by name, Z to A (not the loaded order)"
 
     execute_script(<<~JS)
       window.print = () => {
@@ -112,6 +113,8 @@ class FormResultsFiltersSystemTest < ApplicationSystemTestCase
     click_button "Print"
     assert_equal on_screen, evaluate_script("window.printedRows")
     assert_equal on_screen, evaluate_script("window.printedLabels"), "labels print in the table's order"
+    assert_equal answered, evaluate_script("window.printedRows") & answered
+    assert_equal answered, evaluate_script("window.printedLabels") & answered
   end
 
   test "Who to include opens its pickers in the bar, and the state line says who is counted" do
@@ -127,6 +130,14 @@ class FormResultsFiltersSystemTest < ApplicationSystemTestCase
     assert_equal({ "Slim 4" => "2", "Big John" => "0" }, totals.slice("Slim 4", "Big John"))
     choose "Everyone the form asks"
     assert_no_selector "select#question_form_id"
+    assert_selector "select#question_form_id[disabled]", visible: :hidden
+    assert_selector "input[name='answers[#{@sandwich.id}][]'][disabled]", visible: :hidden, count: 3
+    click_button "Show", match: :first
+    assert_no_selector ".screen-state-line", text: "Only people who answered"
+    query = Rack::Utils.parse_nested_query(URI(current_url).query)
+    assert_equal "asked", query["who"]
+    assert_nil query["question_id"], "the pickers' fields aren't sent"
+    assert_nil query["answers"]
   end
 
   private

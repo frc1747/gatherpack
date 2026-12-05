@@ -14,11 +14,20 @@ export default class extends Controller {
     this.reveal()
   }
 
+  connect() {
+    this.reveal()
+  }
+
+  // The pickers' fields are off while "Everyone the form asks" is picked,
+  // so Show doesn't send a question left over from before.
   reveal() {
     if (!this.hasPickersTarget) return
     const answered = this.element.querySelector("input[type=radio][name=who][value=answered]")?.checked
     this.pickersTarget.hidden = !answered
-    if (answered) this.pickersTarget.querySelector("turbo-frame[loading=lazy]")?.setAttribute("loading", "eager")
+    this.pickersTarget.querySelectorAll("input, select").forEach((field) => { field.disabled = !answered })
+    if (!answered) return
+    if (this.hasFormTarget) this.showQuestions()
+    this.pickersTarget.querySelector("turbo-frame[loading=lazy]")?.setAttribute("loading", "eager")
   }
 
   // One question list per form; only the chosen form's is shown and sent.
