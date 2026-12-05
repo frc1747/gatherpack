@@ -104,6 +104,83 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert @no_login.user.valid_password?("Hijacked123!")
   end
 
+  test "an admin can create a login with only an email and is shown a made-up password" do
+    sign_in @admin.user
+
+    assert_difference -> { User.count }, 1 do
+      post person_user_path(@no_login), params: { user: { email: "nora@example.com", password: "", password_confirmation: "" } }
+    end
+
+    assert_redirected_to person_path(@no_login)
+    password = flash[:info][/password set to (\S+)\z/, 1]
+    assert password.present?, "the made-up password wasn't shown"
+    assert @no_login.reload.user.valid_password?(password)
+  end
+
+  test "an admin creating a login with a password sets that password and shows none" do
+    sign_in @admin.user
+
+    post person_user_path(@no_login), params: { user: new_login("nora@example.com") }
+
+    assert_redirected_to person_path(@no_login)
+    assert_nil flash[:info]
+    assert @no_login.reload.user.valid_password?("Hijacked123!")
+  end
+
+  test "a password without its confirmation still fails when creating a login" do
+    sign_in @admin.user
+
+    assert_no_difference -> { User.count } do
+      post person_user_path(@no_login), params: { user: { email: "nora@example.com", password: "Hijacked123!", password_confirmation: "" } }
+    end
+    assert_response :unprocessable_entity
+    assert_nil @no_login.reload.user
+  end
+
+  test "a taken email still fails when creating a login without a password" do
+    sign_in @admin.user
+    orphan = User.create!(email: "orphan@example.com", password: "Password1!")
+
+    assert_no_difference -> { User.count } do
+      post person_user_path(@no_login), params: { user: { email: "orphan@example.com", password: "", password_confirmation: "" } }
+    end
+    assert_response :unprocessable_entity
+    assert orphan.reload.valid_password?("Password1!")
+    assert_nil @no_login.reload.user
+  end
+
+  test "a member cannot create a login without a password either" do
+    sign_in @member.user
+
+    assert_no_difference -> { User.count } do
+      post person_user_path(@no_login), params: { user: { email: "member-owned@example.com", password: "", password_confirmation: "" } }
+    end
+    assert_nil @no_login.reload.user
+  end
+
+  test "the new login form says a blank password is made up" do
+    sign_in @admin.user
+
+    get new_person_user_path(@no_login)
+
+    assert_select ".form-text", text: "Leave blank to make one up; it's shown after saving."
+  end
+
+  test "the profile form puts the login button in the footer between Cancel and Save" do
+    sign_in @admin.user
+
+    get edit_person_path(@no_login)
+    assert_select ".card-body a[href=?]", new_person_user_path(@no_login), count: 0
+    assert_select ".card-footer > *" do |buttons|
+      assert_equal [ person_path(@no_login), new_person_user_path(@no_login) ], buttons.first(2).map { |b| b["href"] }
+      assert_equal "submit", buttons.last["type"]
+    end
+
+    get edit_person_path(@member)
+    assert_select ".card-footer a[href=?]", edit_person_user_path(@member), count: 1
+    assert_select ".card-body a[href=?]", edit_person_user_path(@member), count: 0
+  end
+
   test "the person page offers to create a login only to admins" do
     sign_in @member.user
     get person_path(@no_login)

@@ -11,12 +11,18 @@ class UsersController < InternalController
   end
 
   # Always a new login: an existing User is never adopted by email, so a taken
-  # email fails the uniqueness validation instead.
+  # email fails the uniqueness validation instead. With no password given, one
+  # is made up and shown, as when creating a person with an email.
   def create
     @user.assign_attributes(user_params)
+    if @user.password.blank? && @user.password_confirmation.blank?
+      generated_password = Spicy::Proton.pair
+      @user.password = @user.password_confirmation = generated_password
+    end
 
     if @user.save
       @person.update(user: @user)
+      flash[:info] = "User was successfully created, password set to #{generated_password}" if generated_password
       redirect_to @person, notice: "User information was successfully updated.", status: :see_other
     else
       render :new, status: :unprocessable_entity

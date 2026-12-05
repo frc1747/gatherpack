@@ -5,7 +5,7 @@
     This person signs in with <%= @user.provider %>
   </div>
 <% else %>
-  <%= f.input :password %>
+  <%= f.input :password, hint: local_assigns[:password_hint] %>
   <%= f.input :password_confirmation %>
 <% end %>
 <% if @user.persisted? && @user == current_user %>
