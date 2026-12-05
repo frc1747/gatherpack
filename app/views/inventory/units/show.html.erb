@@ -50,11 +50,11 @@
           <dd class="col-5"><%= latest.fetch(field.id, "—") %></dd>
         <% end %>
       </dl>
-      <div class="table-responsive mb-4">
+      <div class="table-responsive mb-4" <%= tag.attributes(data: column_chooser_data("inventory-unit")) %>>
         <table class="table table-sm" id="readings_history">
           <thead>
             <tr>
-              <th>When</th>
+              <th data-column-chooser-fixed>When</th>
               <% fields.each do |field| %>
                 <th><%= reading_heading(field) %></th>
               <% end %>
@@ -63,7 +63,7 @@
           <tbody>
             <% rows.each do |event| %>
               <tr>
-                <td><%= l(event.created_at.to_date, format: :short) %></td>
+                <td data-sort-value="<%= event.created_at.iso8601 %>"><%= l(event.created_at.to_date, format: :short) %></td>
                 <% fields.each do |field| %>
                   <td><%= event.readings.fetch(field.id, "") %></td>
                 <% end %>
