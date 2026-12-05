@@ -97,7 +97,7 @@ class FormSubmission < ApplicationRecord
   # for: …".
   def waiting_for
     missing_questions.map { |question| "an answer to #{question.label}" } +
-      missing_signatures.map { |question| "#{question.signer_description}'s signature (#{question.label})" }
+      missing_signatures.map { |question| "#{question.signer_waiting_text} on #{question.label}" }
   end
 
   # The form's text and questions now, as stored in `content` on submit.
@@ -116,21 +116,29 @@ class FormSubmission < ApplicationRecord
 
   # Signs a signature question as `signer`, who must be allowed to
   # (`access.signing_role`). Returns an error message, or nil. The last
-  # required signature activates the submission.
+  # required signature activates the submission. The role is worked out
+  # again under the lock, so pass access built from the form and subject as
+  # they were re-read under it.
   def sign!(question, signer:, typed_name:, access:, ip_address: nil, user_agent: nil)
     return "This version isn't waiting for signatures." unless pending?
     return "This has already been signed." if signature_for(question)
-    role = access.signing_role(question)
-    return "You can't sign this." unless role
+    return "You can't sign this." unless access.can_sign?(question)
     return "Type your full name exactly as it appears on your account: #{signer.first_name} #{signer.last_name}." unless name_matches?(signer, typed_name)
 
-    transaction do
+    error = while_unchanged(:pending, changed: :changed) do
+      next "This has already been signed." if signature_for(question)
+      role = access.signing_role(question)
+      next "You can't sign this." unless role
+
       form_signatures.create!(form_question: question, signer: signer, signer_role: role, typed_name: typed_name.squish,
         signed_at: Time.current, content_digest: content_digest, ip_address: ip_address, user_agent: user_agent.to_s.first(500))
       form_signatures.reset
       ready? ? activate! : form_response.sync_status!
+      nil
     end
-    nil
+    return error unless error == :changed
+
+    pending? ? "These answers were submitted again after you opened them. Please read them again before signing." : "This version isn't waiting for signatures."
   end
 
   # Applies input from the fill page for the questions `access` lets the
@@ -166,18 +174,20 @@ class FormSubmission < ApplicationRecord
 
   # Submits for `acting`. Required questions the actor can answer must be
   # answered; others are left for someone who can, and the submission waits.
-  # Returns { key => error } when it can't be submitted.
+  # Returns { key => error } when it can't be submitted. When someone else
+  # submitted or closed it after it was loaded, it's re-read and nothing else
+  # happens.
   def submit!(acting, access)
-    errors = missing_questions.select { |question| access.question_writable?(question) }.to_h { |question| [ question.key, question.acknowledgment? ? "must be ticked" : "can't be blank" ] }
-    return errors if errors.any?
+    while_unchanged(:draft, :pending, changed: {}) do
+      errors = missing_questions.select { |question| access.question_writable?(question) }.to_h { |question| [ question.key, question.acknowledgment? ? "must be ticked" : "can't be blank" ] }
+      next errors if errors.any?
 
-    transaction do
       update!(status: :pending, submitted_by: acting, submitted_at: Time.current, form_version: form.content_version, content: current_content,
         entered_late: !form.open?)
       run_domain_hooks("form_submissions - submitted")
       ready? ? activate! : form_response.sync_status!
+      {}
     end
-    {}
   end
 
   # Ready to become active: every required question is answered and every
@@ -198,32 +208,42 @@ class FormSubmission < ApplicationRecord
     end
   end
 
+  # Returns whether it was withdrawn: not when it changed after it was loaded.
   def withdraw!(by: nil)
     raise ArgumentError, "only the active submission can be withdrawn" unless active?
 
-    transaction do
+    while_unchanged(:active, changed: false) do
+      # Not while an update is in progress (FormResponsePolicy#withdraw?).
+      next false if form_response.open_submission
+
       update!(status: :withdrawn)
       revoke_signatures!("Withdrawn", by: by)
       form_response.update!(active_submission: nil)
       form_response.sync_status!
+      true
     end
   end
 
+  # Returns whether it was discarded: not when it changed after it was loaded.
   def discard!(by: nil)
     raise ArgumentError, "only a draft or pending submission can be discarded" unless open?
 
-    transaction do
+    while_unchanged(:draft, :pending, changed: false) do
       update!(status: :discarded)
       revoke_signatures!("Discarded", by: by)
       form_response.sync_status!
+      true
     end
   end
 
   # Moves a draft or pending submission to a new form content version. A
   # pending one goes back to draft, and its signatures are revoked, because
-  # the text it was signed against changed.
+  # the text it was signed against changed. It acts on the submission as it
+  # is now, even one submitted since it was loaded.
   def move_to_version!(version)
-    transaction do
+    while_unchanged(:draft, :pending, since_loaded: false) do
+      next if form_version >= version
+
       if pending?
         revoke_signatures!("The form changed after signing")
         update!(status: :draft, form_version: version)
@@ -238,7 +258,30 @@ class FormSubmission < ApplicationRecord
     standing_signatures.each { |signature| signature.revoke!(reason, by: by) }
   end
 
+  # Every change to a response's submissions runs in here (or holds the same
+  # lock, as FormResponse#start_submission! does), so two requests never wait
+  # on each other in opposite orders. It takes the response's row lock
+  # first, then re-reads this submission, and runs the block only if the
+  # submission is still one of `statuses` and (unless `since_loaded: false`)
+  # its status, version and submission time are as they were when it was
+  # loaded. Otherwise it returns `changed`.
+  def while_unchanged(*statuses, changed: nil, since_loaded: true)
+    loaded = loaded_state
+    response = form_response
+    response.with_lock(requires_new: true) do
+      reload
+      association(:form_response).target = response
+      statuses.include?(status.to_sym) && (!since_loaded || loaded_state == loaded) ? yield : changed
+    end
+  end
+
   private
+
+  # Returning a waiting version to draft keeps its submitted_at, so the
+  # status and version are compared too.
+  def loaded_state
+    %w[ status form_version submitted_at ].map { |name| attribute_in_database(name) }
+  end
 
   def normalize_compared(value)
     case value

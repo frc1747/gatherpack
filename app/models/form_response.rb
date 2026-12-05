@@ -33,12 +33,15 @@ class FormResponse < ApplicationRecord
     form_submissions.detect { |submission| submission.draft? || submission.pending? }
   end
 
-  # The open submission, or a new draft started from the active one.
+  # The open submission, or a new draft started from the active one. It takes
+  # the row lock every change to the response's submissions takes first
+  # (FormSubmission#while_unchanged), so starts at the same time share one
+  # draft.
   def start_submission!(acting)
-    open_submission || form_submissions.create!(
-      number: (form_submissions.maximum(:number) || 0) + 1, status: :draft, form_version: form.content_version,
-      based_on: active_submission, created_by: acting, answers: starting_answers
-    ).tap { sync_status! }
+    with_lock(requires_new: true) { open_submission || create_draft!(acting) }
+  rescue ActiveRecord::RecordNotUnique
+    form_submissions.reload
+    open_submission || raise
   end
 
   # A new version starts from the active answers (or, after a withdrawal,
@@ -97,6 +100,13 @@ class FormResponse < ApplicationRecord
   end
 
   private
+
+  def create_draft!(acting)
+    form_submissions.create!(
+      number: (form_submissions.maximum(:number) || 0) + 1, status: :draft, form_version: form.content_version,
+      based_on: active_submission, created_by: acting, answers: starting_answers
+    ).tap { sync_status! }
+  end
 
   def computed_status
     if active_submission&.active?

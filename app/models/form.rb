@@ -84,7 +84,7 @@ class Form < ApplicationRecord
   end
 
   # The badge (setting forms_creator_badge, by name) whose holders may create
-  # event forms for their own teams and run the forms they created. Only an
+  # forms, with or without an event, for their own teams and run the forms they created. Only an
   # admin-assigned badge counts.
   def self.creator_badge
     name = Settings[:forms_creator_badge].to_s.strip
