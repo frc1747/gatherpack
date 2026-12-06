@@ -123,6 +123,7 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-113](BL-113-sheet-lists-signer-not-holder.md) | A sign-up made for someone else shows the signer's name on the sheet page | fork-only (bug) | medium | shipped hbr.61 | 2026-12-03 |
 | [BL-114](BL-114-form-page-totals-and-other-form-filter.md) | A form's page totals every question even when its column is hidden, and the "only people who answered another form" choice is hard to find | fork-only (bug) | medium | shipped hbr.61 | 2026-12-05 |
 | [BL-115](BL-115-tables-sort-by-several-columns.md) | Tables sort by one column only; let them sort by one column, then another | fork-only (change) | medium | shipped hbr.61 | 2026-12-05 |
+| [BL-116](BL-116-table-sort-lost-on-reload.md) | A table's sort is lost when someone changes the page's choices, columns or print type | fork-only (bug) | medium | open | 2026-12-05 |
 
 ## Fields
 
