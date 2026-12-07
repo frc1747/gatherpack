@@ -35,6 +35,12 @@ class GatherPack::DigestsTest < ActiveSupport::TestCase
       })
 
     Announcement.delete_all
+
+    # Only this test's to-do sources: features in the build register their own.
+    @registered = GatherPack::Digests.instance_variable_get(:@entries).dup
+    @to_do_sources = GatherPack::Digests.instance_variable_get(:@to_do_sources).dup
+    GatherPack::Digests.instance_variable_get(:@to_do_sources).clear
+    GatherPack::Digests.unregister(:to_do)
   end
 
   teardown do
@@ -42,6 +48,8 @@ class GatherPack::DigestsTest < ActiveSupport::TestCase
     GatherPack::Digests.unregister(:test_news)
     GatherPack::Digests.unregister(:test_site)
     GatherPack::Digests.unregister(:badges)
+    GatherPack::Digests.instance_variable_set(:@entries, @registered)
+    GatherPack::Digests.instance_variable_set(:@to_do_sources, @to_do_sources)
     Settings.instance.store = @original_store
     File.delete(@path) if File.exist?(@path)
   end
@@ -64,6 +72,25 @@ class GatherPack::DigestsTest < ActiveSupport::TestCase
     infodump.generate
     infodump.send
     sent_emails.last&.last
+  end
+
+  def ward(first_name, last_name = "Carter")
+    Person.create!(first_name: first_name, last_name: last_name, display_name: "#{first_name} #{last_name}")
+  end
+
+  # person.wards comes from guardianships where those are merged; here the
+  # reader is given their wards directly.
+  def give_wards(reader, *wards)
+    reader.define_singleton_method(:wards) { Person.where(id: wards.map(&:id)) }
+  end
+
+  def to_do(person, text, kind: "Forms", due: nil, link: nil)
+    GatherPack::Digests::ToDo.new(person: person, kind: kind, text: text, due: due, link: link)
+  end
+
+  # Registers a to-do source that hands every reader the given items.
+  def to_do_source(key, items, label: "Forms", order: 10)
+    GatherPack::Digests.register_to_do(key, label: label, order: order, build: ->(_reader) { items })
   end
 
   def sent_emails
@@ -347,5 +374,110 @@ class GatherPack::DigestsTest < ActiveSupport::TestCase
 
     Settings[:feature_badges] = "false"
     assert_equal %i[test_tasks test_news], GatherPack::Digests.personal_entries.map(&:key) & keys
+  end
+
+  test "To do lists the reader's items, then each ward's in first-name order, by kind and soonest first" do
+    turn_on
+    zoe = ward("Zoe")
+    sam = ward("Sam")
+    give_wards(@alice, zoe, sam)
+    to_do_source(:test_signups, [
+      to_do(@alice, "Snack sheet", kind: "Sign-ups", due: Date.new(2026, 12, 5)),
+      to_do(zoe, "Pit shift", kind: "Sign-ups", due: Date.new(2026, 12, 12))
+    ], label: "Sign-ups", order: 20)
+    to_do_source(:test_forms, [
+      to_do(@alice, "Club rules", due: nil),
+      to_do(@alice, "Field trip", due: Date.new(2026, 12, 10), link: "https://example.com/forms/1?a=1&b=2"),
+      to_do(@alice, "Medical form", due: Date.new(2026, 12, 8)),
+      to_do(sam, "Photo release", due: Date.new(2026, 12, 20)),
+      to_do(@bob, "Not a ward's form")
+    ])
+
+    body = GatherPack::Digests.to_do_section(@alice).body
+
+    assert_equal [ "You", "Sam", "Zoe" ], body.scan(%r{<h3>(.*?)</h3>}).flatten
+    assert_equal [ "Forms", "Sign-ups", "Forms", "Sign-ups" ], body.scan(%r{<h4>(.*?)</h4>}).flatten
+    you = body[/<h3>You<\/h3>(.*?)<h3>/m, 1]
+    assert_equal [ "Medical form", "Field trip", "Club rules", "Snack sheet" ], you.scan(%r{<li>(?:<a [^>]*>)?([^<,]*)}).flatten
+    assert_includes you, "<li>Medical form, due Tue Dec 8</li>"
+    assert_includes you, "<li><a href=\"https://example.com/forms/1?a=1&amp;b=2\">Field trip</a>, due Thu Dec 10</li>"
+    assert_includes you, "<li>Club rules, no deadline</li>"
+    assert_not_includes body, "Not a ward's form"
+
+    weekly = infodump_body(@alice)
+    assert_includes weekly, "<h2>To do</h2><h3>You</h3>"
+  end
+
+  test "To do names wards in full when two share a first name" do
+    sam_carter = ward("Sam", "Carter")
+    sam_diaz = ward("Sam", "Diaz")
+    riley = ward("Riley")
+    give_wards(@alice, sam_carter, sam_diaz, riley)
+    to_do_source(:test_forms, [ to_do(sam_diaz, "One"), to_do(sam_carter, "Two"), to_do(riley, "Three") ])
+
+    body = GatherPack::Digests.to_do_section(@alice).body
+
+    assert_equal [ "Riley", "Sam Carter", "Sam Diaz" ], body.scan(%r{<h3>(.*?)</h3>}).flatten
+  end
+
+  test "To do escapes plain text and keeps the feature's safe HTML" do
+    helpers = ActionController::Base.helpers
+    to_do_source(:test_forms, [
+      to_do(@alice, helpers.safe_join([ helpers.content_tag(:strong, "Sign"), " <Field trip>" ])),
+      to_do(@alice, "<b>Plain</b>")
+    ])
+
+    body = GatherPack::Digests.to_do_section(@alice).body
+
+    assert_includes body, "<strong>Sign</strong> &lt;Field trip&gt;, no deadline"
+    assert_includes body, "&lt;b&gt;Plain&lt;/b&gt;, no deadline"
+  end
+
+  test "To do has no section when nobody in the reader's list has anything" do
+    turn_on
+    to_do_source(:test_forms, [ to_do(@bob, "Someone else's form") ])
+
+    assert_nil GatherPack::Digests.to_do_section(@alice)
+    assert_not_includes infodump_body(@alice), "To do"
+  end
+
+  test "To do skips a source that raises and keeps the rest" do
+    to_do_source(:test_forms, [ to_do(@alice, "Club rules") ])
+    GatherPack::Digests.register_to_do(:test_broken, label: "Broken", order: 5, build: ->(_reader) { raise "broken" })
+
+    body = GatherPack::Digests.to_do_section(@alice).body
+
+    assert_includes body, "Club rules"
+    assert_not_includes body, "Broken"
+  end
+
+  test "To do is a weekly section people may choose, offered only while a source is registered" do
+    turn_on
+    assert_nil GatherPack::Digests[:to_do]
+
+    to_do_source(:test_forms, [])
+    to_do_source(:test_forms, [], order: 15)
+    to_do_source(:test_signups, [], label: "Sign-ups", order: 20)
+    assert_equal :weekly, GatherPack::Digests[:to_do].delivery
+    assert_equal "To do", GatherPack::Digests[:to_do].label
+    assert_includes GatherPack::Digests.personal_entries.map(&:key), :to_do
+    assert_equal [ [ :test_forms, 15 ], [ :test_signups, 20 ] ], GatherPack::Digests.to_do_sources.map { |s| [ s.key, s.order ] }
+
+    GatherPack::Digests.unregister_to_do(:test_forms)
+    assert GatherPack::Digests[:to_do]
+    GatherPack::Digests.unregister_to_do(:test_signups)
+    assert_nil GatherPack::Digests[:to_do]
+    assert_not_includes GatherPack::Digests.personal_entries.map(&:key), :to_do
+  end
+
+  test "a person who turns To do off gets none in the Infodump" do
+    turn_on
+    @delivery[:test_news] = :off
+    to_do_source(:test_forms, [ to_do(@alice, "Club rules") ])
+    choose(@alice, :to_do, :off)
+
+    infodump = Infodump.new(@alice)
+    infodump.generate
+    assert_no_enqueued_jobs(only: SendEmailJob) { infodump.send }
   end
 end

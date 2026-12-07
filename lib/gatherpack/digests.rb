@@ -1,3 +1,5 @@
+require_relative "digests/to_do"
+
 module GatherPack
   # Summaries: what a person should hear about from each feature, gathered
   # into one daily email per person, the Weekly Infodump, or both. A feature
@@ -39,6 +41,25 @@ module GatherPack
   # handles the section:
   #
   #   return if defined?(GatherPack::Digests) && GatherPack::Digests.handles?(:my_feature)
+  #
+  # Things someone has to do go in the shared "To do" section instead, which
+  # groups every feature's items by who has to act: the reader ("You"), then
+  # each of their wards. A feature registers a to-do source; order places its
+  # kind among the others:
+  #
+  #   GatherPack::Digests.register_to_do(:my_feature, label: "My things", order: 30,
+  #     build: ->(reader) {
+  #       MyThing.owed_by([ reader, *reader.wards ]).map do |thing|
+  #         GatherPack::Digests::ToDo.new(person: thing.person, kind: "My things",
+  #           text: ActionController::Base.helpers.safe_join([ "Finish ", content_tag(:strong, thing.name) ]),
+  #           due: thing.due_on, link: Rails.application.routes.url_helpers.my_thing_url(thing))
+  #       end
+  #     }) if defined?(GatherPack::Digests)
+  #
+  # build returns ToDo items (see digests/to_do.rb); items for anyone but the
+  # reader and their wards are left out. The section is weekly unless a
+  # person chooses otherwise, and is offered only while a source is
+  # registered.
   module Digests
     DELIVERIES = %i[each daily weekly both off].freeze
     # What a person may choose for themselves. :both stays a site choice.
@@ -83,7 +104,12 @@ module GatherPack
       end
     end
 
+    TO_DO_KEY = :to_do
+
+    ToDoSource = Data.define(:key, :label, :order, :build)
+
     @entries = {}
+    @to_do_sources = {}
 
     class << self
       def register(key, label:, delivery:, build:, personal: true)
@@ -97,6 +123,41 @@ module GatherPack
 
       def entries
         @entries.values
+      end
+
+      # Adds a feature's items to the "To do" section, registering the
+      # section with the first source.
+      def register_to_do(key, label:, order:, build:)
+        @to_do_sources[key.to_sym] = ToDoSource.new(key.to_sym, label, order, build)
+        return if @entries.key?(TO_DO_KEY)
+
+        register(TO_DO_KEY, label: "To do", delivery: -> { :weekly },
+          build: ->(person, since:) { GatherPack::Digests.to_do_section(person) })
+      end
+
+      # Removes a source, and the section with the last one.
+      def unregister_to_do(key)
+        @to_do_sources.delete(key.to_sym)
+        unregister(TO_DO_KEY) if @to_do_sources.empty?
+      end
+
+      # The registered to-do sources, in kind order.
+      def to_do_sources
+        @to_do_sources.values.sort_by { |source| [ source.order, source.label.to_s ] }
+      end
+
+      # The "To do" section for the reader, or nil when nobody in their list
+      # has anything to do. A source that raises is skipped.
+      def to_do_section(reader)
+        items = to_do_sources.flat_map do |source|
+          Array(source.build.call(reader)).map { |item| [ source.order, item ] }
+        rescue StandardError => e
+          Rails.error.report(e, handled: true, context: { digest: TO_DO_KEY, to_do: source.key, person_id: reader.id })
+          []
+        end
+
+        body = ToDoList.new(reader, items).to_html
+        Section.new(body: body) if body
       end
 
       def [](key)
