@@ -46,11 +46,28 @@ class SignupNotices
     end
   end
 
-  # A set number of days before the event (the sheet's reminder_days).
-  def reminder(signup)
-    deliver(recipients(signup), "Reminder: #{signup.signup_position.name}, #{signup.event.name}") do
-      "<p>A reminder: #{h(taker_phrase(signup))} signed up for " \
-        "<strong>#{h(signup.signup_position.name)}</strong> on #{link_to_sheet(signup.signup_sheet)}.</p>#{signup_summary(signup)}"
+  # A set number of days before the event (the sheet's reminder_days), for
+  # the sign-ups at one event that are due then. Each person gets one email
+  # listing the ones they're a recipient of, by sheet. Returns how many
+  # people it went to.
+  def reminder(signups)
+    by_person = Hash.new { |hash, person| hash[person] = [] }
+    Array(signups).each { |signup| recipients(signup).compact.each { |person| by_person[person] |= [ signup ] } }
+
+    by_person.sum do |person, theirs|
+      if theirs.one?
+        signup = theirs.first
+        deliver([ person ], "Reminder: #{signup.signup_position.name}, #{signup.event.name}") do
+          "<p>A reminder: #{h(taker_phrase(signup))} signed up for " \
+            "<strong>#{h(signup.signup_position.name)}</strong> on #{link_to_sheet(signup.signup_sheet)}.</p>#{signup_summary(signup)}"
+        end
+      else
+        event = theirs.first.event
+        deliver([ person ], "Reminder: #{event.name}, #{self.class.local(event.start_time).strftime("%a %b %-d")}") do
+          "<p>A reminder of your sign-ups for <strong>#{h(event.name)}</strong>:</p>" \
+            "<p>#{event_lines(event).drop(1).join("<br>")}</p>#{sheet_lists(theirs)}"
+        end
+      end
     end
   end
 
@@ -138,15 +155,44 @@ class SignupNotices
     "#{signup.person.display_name}'s"
   end
 
+  # The event, then the sign-up's own details.
   def signup_summary(signup)
-    event = signup.event
-    position = signup.signup_position
+    lines = event_lines(signup.event) + detail_lines(signup)
+    lines << "On behalf of #{h(signup.on_behalf_of.display_name)}" if for_someone_else?(signup)
+    "<p>#{lines.join("<br>")}</p>"
+  end
+
+  def event_lines(event)
     lines = [ "<strong>#{h(event.name)}</strong>", h(self.class.when_text(event)) ]
     lines << h(event.location) if event.location.present?
+    lines
+  end
+
+  # What's brought and the answer given, if any.
+  def detail_lines(signup)
+    position = signup.signup_position
+    lines = []
     lines << "Bringing: #{h(signup.quantity)} #{h(signup.quantity == 1 ? position.unit_label.singularize : position.unit_label)}" if position.items?
     lines << "#{h(position.question)} #{h(signup.answer)}" if position.question.present? && signup.answer.present?
-    lines << "On behalf of #{h(signup.on_behalf_of.display_name)}" if signup.on_behalf_of && signup.on_behalf_of_id != signup.person_id
-    "<p>#{lines.join("<br>")}</p>"
+    lines
+  end
+
+  def for_someone_else?(signup)
+    signup.on_behalf_of && signup.on_behalf_of_id != signup.person_id
+  end
+
+  # Each sheet's title (by title), then a line per sign-up on it (by
+  # position, then as made): who's taking it, the position, its details
+  # and whose it is.
+  def sheet_lists(signups)
+    signups.group_by(&:signup_sheet).sort_by { |sheet, _| sheet.title.downcase }.map do |sheet, on_sheet|
+      items = on_sheet.sort_by { |signup| [ signup.signup_position.position, signup.id ] }.map do |signup|
+        parts = [ "#{h(signup.person.display_name)}: <strong>#{h(signup.signup_position.name)}</strong>", *detail_lines(signup) ]
+        parts << "for #{h(signup.on_behalf_of.display_name)}" if for_someone_else?(signup)
+        "<li>#{parts.join(", ")}</li>"
+      end
+      "<p>#{link_to_sheet(sheet)}</p><ul>#{items.join}</ul>"
+    end.join
   end
 
   def link_to_sheet(sheet)
