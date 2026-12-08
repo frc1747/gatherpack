@@ -171,6 +171,18 @@ class FormNextStepTest < ActiveSupport::TestCase
       link: show_link(form, :a1)
   end
 
+  test "a reader's own form waits on a guardian's answer before asking the reader to sign" do
+    form = create_world_form
+    add_choice(form, "Parent Phone", [ "Home", "Mobile" ], required: true, write_permission: "guardians")
+    add_signature(form, signer: "subject")
+    respond(form, :a1, as: :a1, answers: {})
+
+    assert_item to_dos(:a1).sole, person: :a1,
+      text: "<strong>Meal Choices</strong>: waiting for an answer to Parent Phone and the person&#39;s own signature on Consent",
+      link: show_link(form, :a1)
+    assert_item to_dos(:parent_a1).sole, person: :parent_a1, text: "Fill in <strong>Meal Choices</strong> for A1", link: edit_link(form, :a1)
+  end
+
   test "an answer only the student can give stays with the student, linking to the fill-in page" do
     form = create_world_form
     add_choice(form, "Shirt Size", [ "S", "M" ], required: true, write_permission: "self")

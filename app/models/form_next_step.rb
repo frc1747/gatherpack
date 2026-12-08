@@ -111,7 +111,8 @@ class FormNextStep
   # first, since changing them clears signatures: the reader fills in what
   # they can (for a ward, on the ward's behalf), else a ward fills in what
   # only they can. Then signatures: a guardian signs a ward's, the subject
-  # their own. Anything else waits on someone outside the family (a leader,
+  # their own once no guardian or leader still has an answer to give.
+  # Anything else waits on someone outside the family (a leader,
   # a paper signature), as the response page says.
   def submitted_to_do(subject, submission, access:, own:, ward_name:)
     reader = access.viewer
@@ -125,12 +126,19 @@ class FormNextStep
       item(subject, subject, "Fill in ", link: edit)
     elsif !own && signers.include?(:guardian)
       item(reader, subject, "Sign ", " for #{ward_name}")
-    elsif signers.include?(:subject)
+    elsif signers.include?(:subject) && !(own && missing.any? { |question| answered_by_others?(question) })
       item(subject, subject, "Sign ")
     else
       text = helpers.safe_join([ helpers.content_tag(:strong, form.title), ": waiting for #{submission.waiting_for.to_sentence}" ])
       to_do_item(subject, subject, text, link: urls.form_response_url(form, subject.id))
     end
+  end
+
+  # Whether a guardian or a leader can give this answer: the reader's own
+  # form then waits on them before the reader is asked to sign.
+  def answered_by_others?(question)
+    level = question.effective_write_permission
+    AudienceLevels.reaches?(level, :guardian) || AudienceLevels.reaches?(level, :leaders)
   end
 
   # The subject acting for themselves.
