@@ -425,6 +425,56 @@ class TableFilterTest < ApplicationSystemTestCase
     assert_equal({}, current_query)
   end
 
+  test "a sort restored before the Columns chooser connects moves beside it once it does" do
+    visit badge_types_path(tf_sort: "Pizza,Name", tf_dir: "asc,asc")
+    execute_script("localStorage.clear()")
+    helpers = ApplicationController.helpers
+    head = helpers.tag.thead(helpers.tag.tr(helpers.safe_join(HEADINGS.map { |heading| helpers.tag.th(heading) })))
+    body = helpers.tag.tbody(helpers.safe_join(ROWS.map { |row| helpers.tag.tr(helpers.safe_join(row.map { |cell| helpers.tag.td(cell) })) }))
+    # The table filter alone first, as when its module loads before the chooser's.
+    html = helpers.tag.div(helpers.tag.div(helpers.tag.table(head + body, class: "table"), class: "table-responsive"),
+      id: "kit-sort", data: { controller: "table-filter", column_chooser_key_value: "kit-sort" })
+    execute_script(<<~JS, html)
+      document.querySelector("main").insertAdjacentHTML("afterbegin", arguments[0])
+    JS
+    assert_selector "div[data-table-filter-clear] [data-table-filter-sorted]", text: "Sorted by Pizza, then Name"
+
+    execute_script("document.getElementById('kit-sort').dataset.controller = 'table-filter column-chooser'")
+    within "#kit-sort" do
+      assert_selector "[data-column-chooser-menu] [data-table-filter-sorted]", text: "Sorted by Pizza, then Name"
+      assert_no_selector "div[data-table-filter-clear]"
+      assert_equal %w[ana Dev Abe Bea Ben Cleo], first_cells
+    end
+  end
+
+  test "a copy of the page Turbo cached sorted breaks ties and clears by the order rows were loaded in" do
+    add_sort_table
+    within("#kit-sort") { sort_by_pizza_then_name }
+    # As Turbo restores its cached copy, under the given URL.
+    restore_copy = ->(query) do
+      execute_script(<<~JS, query)
+        const wrapper = document.getElementById("kit-sort")
+        const html = wrapper.outerHTML
+        wrapper.remove()
+        history.replaceState(history.state, "", location.pathname + arguments[0])
+        document.querySelector("main").insertAdjacentHTML("afterbegin", html)
+      JS
+    end
+
+    restore_copy.call("?tf_sort=Pizza&tf_dir=asc")
+    within "#kit-sort" do
+      # Ties keep the loaded order (Cleo, Ben, Abe, Bea), not the cached Name order.
+      assert_equal %w[ana Dev Cleo Ben Abe Bea], first_cells
+      assert_selector "th[aria-sort=ascending]", text: "Pizza"
+    end
+
+    restore_copy.call("")
+    within "#kit-sort" do
+      assert_equal %w[Cleo ana Ben Dev Abe Bea], first_cells
+      assert_no_selector "th[aria-sort]"
+    end
+  end
+
   private
 
   def sort_by_pizza_then_name

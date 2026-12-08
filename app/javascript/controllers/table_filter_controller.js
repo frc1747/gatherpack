@@ -222,13 +222,20 @@ export default class extends Controller {
       .filter((table) => !table.closest("[data-table-filter='off']") && table.tHead?.rows[0])
     if (this.tables.length === 0) return
 
-    // A copy Turbo cached keeps the old controls; start again from the markup.
+    // A copy Turbo cached keeps the old controls, arrows' aria-sort and row
+    // order; start again from the markup and the order rows were loaded in.
     this.element.querySelectorAll("[data-table-filter-menu], [data-table-filter-arrow], [data-table-filter-clear], [data-table-filter-sorted]").forEach((node) => node.remove())
+    this.element.querySelectorAll("th[aria-sort]").forEach((heading) => heading.removeAttribute("aria-sort"))
     this.anchor = this.tables[0].closest(".table-responsive") || this.tables[0]
     if (this.anchor.previousElementSibling?.matches("[data-table-filter-clear]")) this.anchor.previousElementSibling.remove()
     for (const row of [ ...this.bodyRows(), ...this.footRows() ]) this.show(row, true)
-    // Each row's place as loaded, to break sort ties (as TableFilterParams does).
-    this.positions = new Map(this.bodyRows().map((row, index) => [ row, index ]))
+    // Each row's place as loaded, to break sort ties (as TableFilterParams
+    // does), stamped on the row so a cached copy keeps it.
+    this.bodyRows().forEach((row, index) => { row.dataset.tfPos ??= index })
+    this.positions = new Map(this.bodyRows().map((row) => [ row, Number(row.dataset.tfPos) ]))
+    // The Columns chooser may connect after this; then the controls move beside it.
+    this.placeBesideChooser = () => { if (this.clearLink?.isConnected) this.placeClearLink() }
+    this.element.addEventListener("column-chooser:placed", this.placeBesideChooser)
 
     this.filters = new Map() // heading text -> Set of ticked values
     this.sorts = [] // { text, ascending }, the first decides first
@@ -248,6 +255,7 @@ export default class extends Controller {
     this.sortNote?.remove()
     this.element.removeEventListener("click", this.carry)
     this.element.removeEventListener("auxclick", this.carry)
+    this.element.removeEventListener("column-chooser:placed", this.placeBesideChooser)
   }
 
   // Runs before Turbo or the browser reads the link's URL or the form.
@@ -302,7 +310,8 @@ export default class extends Controller {
       this.sorts.push({ text: key, ascending: dirs[index] !== "desc" })
     })
     if (this.filters.size > 0) this.apply()
-    if (this.sorts.length > 0) this.order()
+    // Unsorted too, so a cached copy's rows go back to the loaded order.
+    this.order()
   }
 
   // Writes the given columns' filters into the page's URL, leaving the
@@ -580,9 +589,18 @@ export default class extends Controller {
 
   // Clear filters right after the Columns dropdown, then the sort line: in
   // the filter bar's slot, or in the row the chooser puts above the table;
-  // else in a row of their own there. Each starts hidden.
+  // else in a row of their own there, moved beside the chooser once it's
+  // there. Each starts hidden.
   placeClearLink() {
-    if (this.clearLink?.isConnected) return
+    const chooser = this.chooserMenu()
+    if (this.clearLink?.isConnected) {
+      const row = this.clearLink.parentElement
+      if (chooser && row.matches("div[data-table-filter-clear]")) {
+        this.placeBeside(chooser)
+        row.remove()
+      }
+      return
+    }
     const link = this.clearLink = document.createElement("a")
     link.hidden = true
     link.href = "#"
@@ -612,19 +630,26 @@ export default class extends Controller {
     })
     note.append(line, clearSort)
 
-    const anchor = this.anchor
-    const chooser = this.element.querySelector("[data-column-chooser-target=slot] [data-column-chooser-menu]") ||
-      (anchor.previousElementSibling?.matches("[data-column-chooser-menu]") && anchor.previousElementSibling.querySelector(".dropdown"))
     if (chooser) {
-      chooser.after(link, note)
-      // A long sort line wraps under the chooser rather than widening the page.
-      chooser.closest(".d-flex")?.classList.add("flex-wrap")
+      this.placeBeside(chooser)
     } else {
       const row = document.createElement("div")
       row.className = "d-flex flex-wrap justify-content-end mb-2 no-print"
       row.setAttribute("data-table-filter-clear", "")
       row.append(link, note)
-      anchor.before(row)
+      this.anchor.before(row)
     }
+  }
+
+  chooserMenu() {
+    const above = this.anchor.previousElementSibling
+    return this.element.querySelector("[data-column-chooser-target=slot] [data-column-chooser-menu]") ||
+      (above?.matches("[data-column-chooser-menu]") && above.querySelector(".dropdown"))
+  }
+
+  placeBeside(chooser) {
+    chooser.after(this.clearLink, this.sortNote)
+    // A long sort line wraps under the chooser rather than widening the page.
+    chooser.closest(".d-flex")?.classList.add("flex-wrap")
   }
 }
