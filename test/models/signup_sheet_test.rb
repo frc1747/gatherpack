@@ -122,19 +122,29 @@ class SignupSheetTest < ActiveSupport::TestCase
     assert @sheet.on_behalf_of_related_people?
   end
 
-  test "on behalf of choices are the taker and the signer's family, and anyone on sheets open to anyone" do
+  test "on behalf of choices are the answers to who it's for, and anyone on sheets open to anyone" do
+    cashier = @sheet.signup_positions.create!(name: "Cashier")
+    pizza = @sheet.signup_positions.create!(name: "Pizza", kind: :items)
     parent, student = person(:parent), person(:student)
-    assert_equal [ parent ], @sheet.on_behalf_of_choices_for(parent, parent).to_a
+    Relationship.create!(parent: parent, child: person(:outsider), relationship_type: @parent_of, created_by: person(:admin))
+    ids = ->(people) { people.map(&:id).sort }
+
+    assert_empty @sheet.on_behalf_of_choices_for(parent, parent, position: pizza)
 
     @sheet.update!(others_relationship_type_ids: [ @parent_of.id ])
-    assert_equal [ parent, student ].sort_by(&:id), @sheet.on_behalf_of_choices_for(parent, parent).to_a.sort_by(&:id)
+    [ cashier, pizza ].each do |position|
+      assert_equal ids.call(@sheet.for_choices_for(parent, position)), ids.call(@sheet.on_behalf_of_choices_for(parent, parent, position: position))
+    end
+    assert_equal ids.call([ student ]), ids.call(@sheet.on_behalf_of_choices_for(parent, student, position: cashier)), "family outside the audience isn't offered"
+    assert_equal ids.call([ parent, student ]), ids.call(@sheet.on_behalf_of_choices_for(parent, parent)), "without a position, as at items"
+
+    Membership.create!(person: parent, team: @students)
+    assert_includes @sheet.reload.on_behalf_of_choices_for(parent, parent, position: cashier), person(:outsider), "a signer in the audience has all their family"
 
     @sheet.on_behalf_of_anyone!
-    choices = @sheet.on_behalf_of_choices_for(parent, parent)
-    assert_includes choices, parent
-    assert_includes choices, student
+    choices = @sheet.on_behalf_of_choices_for(parent, parent, position: cashier)
     assert_includes choices, person(:student2)
-    assert_not_includes choices, person(:outsider)
+    assert_includes choices, person(:outsider)
   end
 
   test "who it's for: the signer, then their family" do

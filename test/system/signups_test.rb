@@ -57,16 +57,16 @@ class SignupsTest < ApplicationSystemTestCase
 
     click_on "Sign up"
     assert_checked_field "Me (Parent)"
-    assert_no_text "Who's doing it?"
+    assert_no_text "Who's doing it for"
 
     choose "Student World"
-    assert_text "Who's doing it?"
+    assert_text "Who's doing it for Student World?"
     within "#doer_for_#{person(:student).id}" do
       assert_checked_field "Student World"
       choose "Me"
     end
     choose "Me (Parent)"
-    assert_no_text "Who's doing it?"
+    assert_no_text "Who's doing it for"
     choose "Student World"
     click_button "Sign up"
 

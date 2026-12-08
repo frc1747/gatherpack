@@ -129,7 +129,7 @@ class Signup < ApplicationRecord
     unless organizer
       problems << "You can't sign up #{person.display_name} on this sheet" if moved && !sheet.may_sign_up?(by, person, signup_position)
       if new_record? || will_save_change_to_on_behalf_of_id?
-        problems << "You can't sign up on behalf of #{on_behalf_of&.display_name}" unless sheet.on_behalf_of_choices_for(by, person).exists?(id: on_behalf_of_id)
+        problems << "You can't sign up on behalf of #{on_behalf_of&.display_name}" unless sheet.on_behalf_of_choices_for(by, person, position: signup_position).exists?(id: on_behalf_of_id)
       end
     end
     problems.concat(rule_problems(by, organizer, override_rules)) if moved

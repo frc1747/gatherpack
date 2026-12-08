@@ -7,7 +7,7 @@ class SignupsController < InternalController
   before_action :set_signup_sheet
   before_action :set_signup, only: %i[ edit update destroy ]
 
-  helper_method :for_choices, :doer_choices
+  helper_method :for_choices, :doer_choices, :someone_else_offered?, :someone_else_picked?
 
   # The "Who is this for?" answer that opens the picker on sheets open to
   # anyone.
@@ -29,7 +29,7 @@ class SignupsController < InternalController
       # search changes nothing in the session, so it doesn't send it back.
       format.turbo_stream do
         request.session_options[:skip] = true
-        @on_behalf_of_matches = on_behalf_of_matches(params[:q], @signup.person)
+        @on_behalf_of_matches = on_behalf_of_matches(params[:q])
       end
     end
   end
@@ -111,19 +111,41 @@ class SignupsController < InternalController
     end
 
     # The answers to "Who's doing it?" when the sign-up is for this person:
-    # them, if they could take the place themselves, then the signer. Empty
-    # when the signer brings it (items) or it's for the signer.
+    # them, if they could take the place themselves, then the signer if they
+    # could too. Empty when the signer brings it (items) or it's for the
+    # signer.
     def doer_choices(for_person)
       return [] if position.items? || for_person.nil? || for_person == signer
 
       choices = []
       choices << for_person if can_take_place?(for_person)
-      choices << signer if choices.any? && @signup_sheet.may_sign_up?(signer, signer, position)
+      choices << signer if choices.any? && can_take_place?(signer)
       choices
     end
 
+    # In the audience through the signer, and passing the position's rules.
     def can_take_place?(someone)
-      @signup_sheet.takers_for(signer).exists?(id: someone.id) && position.eligible?(someone, @slot.event, viewer: signer)
+      @can_take_place ||= {}
+      @can_take_place.fetch(someone.id) do
+        @can_take_place[someone.id] = @signup_sheet.takers_for(signer).exists?(id: someone.id) && position.eligible?(someone, @slot.event, viewer: signer)
+      end
+    end
+
+    # "Someone else…" (covering for another family) on sheets open to
+    # anyone: always for items, which the signer brings; for a place only
+    # when the signer could take it.
+    def someone_else_offered?
+      @signup_sheet.on_behalf_of_anyone? && (position.items? || can_take_place?(signer))
+    end
+
+    # Whether "Someone else…" is the answer to show: it was posted (with or
+    # without a name), or the sign-up is for someone who isn't another
+    # answer.
+    def someone_else_picked?(signup)
+      return false unless someone_else_offered?
+      return true if signup_params[:on_behalf_of_id] == SOMEONE_ELSE
+
+      signup.on_behalf_of.present? && for_choices.exclude?(signup.on_behalf_of)
     end
 
     # Who takes the place (or brings the items) when the sign-up is for this
@@ -136,19 +158,19 @@ class SignupsController < InternalController
       return Person.find(picked) if picked
       return @signup.person if @signup&.persisted? && @signup.on_behalf_of_id == for_person.id
       return signer if position.items? || for_person == signer
-      return signer if for_choices.exclude?(for_person) && @signup_sheet.may_sign_up?(signer, signer, position)
+      return signer if for_choices.exclude?(for_person) && can_take_place?(signer)
 
       default_doer(for_person)
     end
 
-    # The person it's for if they can take the place; else the signer, or
-    # the person it's for when the signer can't take it either (the reason
-    # shows on saving).
+    # The person it's for if they can take the place; else the signer if
+    # they can, or else still the person it's for, so their rule's reason
+    # shows on saving.
     def default_doer(for_person, choices = doer_choices(for_person))
       return signer if position.items? || for_person == signer
       return choices.first if choices.any?
 
-      @signup_sheet.may_sign_up?(signer, signer, position) ? signer : for_person
+      can_take_place?(signer) ? signer : for_person
     end
 
     # The answer to "Who is this for?", or the person picked after "Someone
@@ -168,7 +190,7 @@ class SignupsController < InternalController
       problems = []
       problems << "Pick who it's for" if signup_params[:on_behalf_of_id] == SOMEONE_ELSE && signup_params[:someone_else_id].blank?
       problems << "You can't sign up #{signup.person.identifier_name} on this sheet" if new_taker && !@signup_sheet.may_sign_up?(signer, signup.person, position)
-      if (new_taker || signup.on_behalf_of_id_changed?) && !@signup_sheet.on_behalf_of_choices_for(signer, signup.person).exists?(id: signup.on_behalf_of_id)
+      if (new_taker || signup.on_behalf_of_id_changed?) && !@signup_sheet.on_behalf_of_choices_for(signer, position: position).exists?(id: signup.on_behalf_of_id)
         problems << "You can't sign up on behalf of #{signup.on_behalf_of.identifier_name}"
       end
       problems.each { |problem| signup.errors.add(:base, problem) }
@@ -177,11 +199,11 @@ class SignupsController < InternalController
 
     # People the sign-up could be on behalf of whose names match what was
     # typed, a few letters at least, for the picker on sheets open to anyone.
-    def on_behalf_of_matches(query, taker)
+    def on_behalf_of_matches(query)
       query = query.to_s.strip
       return Person.none if query.length < 2
 
-      @signup_sheet.on_behalf_of_choices_for(signer, taker)
+      @signup_sheet.on_behalf_of_choices_for(signer, position: position)
         .ransack(first_name_or_last_name_or_display_name_cont: query).result
         .order(:last_name, :first_name).limit(10)
     end
@@ -189,7 +211,7 @@ class SignupsController < InternalController
     # Without JavaScript the picker is a plain search: Find shows the form
     # again with the matches to choose from, saving nothing.
     def render_search(template)
-      @on_behalf_of_matches = on_behalf_of_matches(params[:on_behalf_of_search], @signup.person).to_a
+      @on_behalf_of_matches = on_behalf_of_matches(params[:on_behalf_of_search]).to_a
       render template, formats: :html
     end
 

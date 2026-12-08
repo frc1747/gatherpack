@@ -1,8 +1,9 @@
 <%# Type-to-search after "Someone else…" on sheets open to anyone, so the
-    page never lists the whole audience. Without JavaScript, Find shows the
-    matches as more answers to "Who is this for?". %>
+    page never lists the whole audience; picked is who it's filled in with.
+    Without JavaScript, Find shows the matches as more answers to "Who is
+    this for?". %>
 <div class="mb-3" id="on_behalf_of_picker">
-  <%= fields_for :signup, Struct.new(:someone_else_id, :someone_else).new do |picker| %>
+  <%= fields_for :signup, Struct.new(:someone_else_id, :someone_else).new(picked&.id, picked) do |picker| %>
     <%= picker.combobox :someone_else_id, new_signup_sheet_signup_path(@signup_sheet, slot_id: slot.id),
           placeholder: "Type a name", aria: { label: "Someone else" } %>
   <% end %>

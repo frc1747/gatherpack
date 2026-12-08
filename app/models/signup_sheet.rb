@@ -202,13 +202,15 @@ class SignupSheet < ApplicationRecord
     audience.where(id: [ signer.id ] + related_ids(signer))
   end
 
-  # Whose behalf a sign-up taken by the taker may be on: the taker, the
-  # people related to the signer through the "sign up others" types, and on
-  # sheets open to anyone, anyone the sheet is open to.
-  def on_behalf_of_choices_for(signer, taker)
-    return Person.none if taker.nil?
+  # Whose behalf a sign-up the signer makes at the position may be on: the
+  # answers to "Who is this for?" (#for_choices_for), and on sheets open to
+  # anyone, anyone the sheet is open to. The taker argument is unused; it's
+  # kept for callers that still pass it. Without a position, the signer
+  # counts as an answer as at item positions.
+  def on_behalf_of_choices_for(signer, _taker = nil, position: nil)
+    return Person.none if signer.nil?
 
-    people = Person.where(id: [ taker.id ] + (signer ? related_ids(signer) : []))
+    people = Person.where(id: for_choices_for(signer, position).map(&:id))
     on_behalf_of_anyone? ? people.or(Person.where(id: audience.select(:id))) : people
   end
 
@@ -216,7 +218,7 @@ class SignupSheet < ApplicationRecord
   # first: the signer and the people related to them through the "sign up
   # others" types. A signer the sheet isn't open to only gets relatives who
   # are in the audience, and is an answer themselves only at item
-  # positions, which they bring.
+  # positions, which they bring (and with no position given).
   def for_choices_for(signer, position)
     return [] if signer.nil?
 
@@ -224,7 +226,7 @@ class SignupSheet < ApplicationRecord
     return [ signer ] + relatives.to_a if open_to?(signer)
 
     relatives = relatives.where(id: audience.select(:id)).to_a
-    position.items? && relatives.any? ? [ signer ] + relatives : relatives
+    (position.nil? || position.items?) && relatives.any? ? [ signer ] + relatives : relatives
   end
 
   # Whether the signer may put this person in a place at the position:
