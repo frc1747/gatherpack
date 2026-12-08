@@ -23,21 +23,27 @@ class SignupsToDo
     @reader = reader
   end
 
-  # GatherPack::Digests::ToDo items, soonest first.
+  # GatherPack::Digests::ToDo items, soonest first: on one day, sign-ups
+  # in time order, then sheets by title and event.
   def items
     return [] if reader.nil?
 
-    (signup_items + sheet_items).sort_by(&:due)
+    (signup_items + sheet_items).sort_by(&:first).map(&:last)
   end
 
   private
 
+  # [sort key, item] pairs; the key starts with the due date, then 0 to put
+  # sign-ups before sheets.
   def signup_items
     Signup.active.where(signup_slot_id: upcoming_slots.select(:id), person_id: [ reader.id, *wards.map(&:id) ])
       .includes(:person, :on_behalf_of, signup_slot: [ :event, { signup_position: :signup_sheet } ])
       .reject { |signup| signup.signup_sheet.archived? }
-      .sort_by { |signup| [ signup.event.start_time, signup.signup_sheet.title, signup.signup_position.position ] }
-      .map { |signup| signup_item(signup) }
+      .map do |signup|
+        item = signup_item(signup)
+        position = signup.signup_position
+        [ [ item.due, 0, signup.event.start_time, signup.signup_sheet.title, signup.signup_sheet.id, position.position, position.created_at, signup.created_at, signup.id ], item ]
+      end
   end
 
   def signup_item(signup)
@@ -52,7 +58,7 @@ class SignupsToDo
   def sheet_items
     sheets = SignupSheet.open.where(mention_in_infodump: true)
       .where(id: SignupPosition.where(id: upcoming_slots.where(disabled: false).select(:signup_position_id)).select(:signup_sheet_id))
-      .to_a
+      .order(:title, :id).to_a
       .select { |sheet| sheet.open_to?(reader) }
     return [] if sheets.empty?
 
@@ -60,15 +66,16 @@ class SignupsToDo
     sheets.flat_map { |sheet| needs_for(sheet, family_ids) }
   end
 
-  # One item for each upcoming event on the sheet that still needs someone
-  # and where nobody in the family has a place. A place on a turned-off
-  # slot still counts as the family's; only enabled slots can need someone.
+  # One [sort key, item] pair for each upcoming event on the sheet that
+  # still needs someone and where nobody in the family has a place. A place
+  # counts as the slot counts it (active or fulfilled), on a turned-off slot
+  # too; only enabled slots can need someone.
   def needs_for(sheet, family_ids)
     sheet_slots = upcoming_slots.where(signup_position_id: sheet.signup_positions.select(:id))
-    signups = Signup.active.where(signup_slot_id: sheet_slots.select(:id))
+    signups = Signup.counted.where(signup_slot_id: sheet_slots.select(:id))
     signed_up = signups.where(person_id: family_ids).or(signups.where(on_behalf_of_id: family_ids))
       .joins(:signup_slot).distinct.pluck("signup_slots.event_id")
-    slots = sheet_slots.where(disabled: false).includes(:event, :signup_position).to_a
+    slots = sheet_slots.where(disabled: false).includes(:event, :signup_position).order("events.start_time", "events.id").to_a
 
     slots.reject { |slot| signed_up.include?(slot.event_id) }.group_by(&:event).filter_map do |event, event_slots|
       names = event_slots.select { |slot| needs_someone?(slot) }
@@ -77,7 +84,8 @@ class SignupsToDo
       next if names.empty?
 
       text = helpers.safe_join([ helpers.content_tag(:strong, sheet.title), " still needs: ", needs_text(names) ])
-      to_do(reader, text, event, sheet)
+      item = to_do(reader, text, event, sheet)
+      [ [ item.due, 1, sheet.title, sheet.id, event.start_time, event.id ], item ]
     end
   end
 

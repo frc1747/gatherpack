@@ -48,6 +48,35 @@ class SignupsToDoTest < ActiveSupport::TestCase
     assert_equal [ person(:student) ], SignupsToDo.new(person(:student)).items.map(&:person)
   end
 
+  test "same-day places stay in time order, before the day's sheets" do
+    afternoon = create_world_event("Game Day Late", Time.zone.parse("2026-10-24 15:00"))
+    morning = create_world_event("Game Day Early", Time.zone.parse("2026-10-24 08:00"))
+    [ afternoon, morning ].each { |event| @sheet.signup_sheet_events.create!(event: event) }
+    @sheet.sync_slots!
+    other = create_world_sheet("Ticket Booth", mention_in_infodump: true)
+    other.signup_positions.create!(name: "Seller", kind: :people, capacity: 1)
+    early = create_world_sheet("Answer Desk", mention_in_infodump: true)
+    early.signup_positions.create!(name: "Greeter", kind: :people, capacity: 1)
+
+    create_world_signup(@cashier, :student, event: afternoon)
+    create_world_signup(@cashier, :student)
+    create_world_signup(@cashier, :student, event: morning)
+
+    expected = [
+      "<strong>Cashier</strong> 8:00 AM, Snack Stand",
+      "<strong>Cashier</strong> 10:00 AM, Snack Stand",
+      "<strong>Cashier</strong> 3:00 PM, Snack Stand",
+      "<strong>Answer Desk</strong> still needs: Greeter",
+      "<strong>Ticket Booth</strong> still needs: Seller"
+    ]
+    assert_equal expected, SignupsToDo.new(person(:student)).items.map(&:text)
+
+    body = section_for(person(:student))
+    found = expected.map { |text| body.index(text) }
+    assert found.all?, "every line is in the section"
+    assert_equal found.sort, found, "the section keeps the order"
+  end
+
   test "cancelled sign-ups, past events and events beyond 14 days are left out" do
     later = create_world_event("Late Game", Time.zone.parse("2026-11-04 10:00"))
     past = create_world_event("Early Game", Time.zone.parse("2026-10-10 10:00"))
@@ -163,6 +192,22 @@ class SignupsToDoTest < ActiveSupport::TestCase
     slot_for(@cashier).update!(disabled: true)
     assert_empty sheet_lines(person(:student2)), "their own place on a turned-off slot"
     assert_equal [ "<strong>Snack Stand</strong> still needs: Bottled water" ], sheet_lines(person(:worker))
+  end
+
+  test "a fulfilled family place counts as signed up, as it counts on the slot" do
+    @sheet.update!(mention_in_infodump: true)
+    give_guardians(person(:student), person(:parent))
+    create_world_signup(@cashier, :parent, status: :fulfilled)
+
+    assert_empty sheet_lines(person(:student))
+  end
+
+  test "a place someone outside the family took on the reader's behalf counts as signed up" do
+    @sheet.update!(mention_in_infodump: true)
+    create_world_signup(@cashier, :worker, on_behalf_of: person(:student))
+
+    assert_empty sheet_lines(person(:student)), "on the reader's behalf"
+    assert_equal 1, sheet_lines(person(:student2)).size, "someone else's behalf"
   end
 
   test "names five positions, then how many more" do
