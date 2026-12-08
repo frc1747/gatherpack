@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (change) |
 | Priority | medium |
-| Status | open |
+| Status | started ([`feature/signups`](https://github.com/frc1747/gatherpack/tree/feature/signups)) |
 | Added | 2026-12-06 |
 | Fork base checked | `feature/signups` `66c37b3a5` |
 | Planned branch | `feature/signups` |
