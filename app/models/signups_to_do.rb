@@ -43,7 +43,7 @@ class SignupsToDo
   def signup_item(signup)
     position = signup.signup_position
     detail = position.items? ? "×#{signup.quantity}" : start_time_text(signup.event)
-    parts = [ helpers.content_tag(:strong, position.name), (" #{detail}" if detail), ", ", signup.signup_sheet.title, ", ", date_text(signup.event) ]
+    parts = [ helpers.content_tag(:strong, position.name), (" #{detail}" if detail), ", ", signup.signup_sheet.title ]
     parts += [ ", for ", short_name(signup.on_behalf_of) ] if signup.on_behalf_of && signup.on_behalf_of_id != signup.person_id
 
     to_do(signup.person, helpers.safe_join(parts.compact), signup.event, signup.signup_sheet)
@@ -75,7 +75,7 @@ class SignupsToDo
         .map { |slot| slot.signup_position.name }
       next if names.empty?
 
-      text = helpers.safe_join([ helpers.content_tag(:strong, sheet.title), " still needs: ", needs_text(names), " (", date_text(event), ")" ])
+      text = helpers.safe_join([ helpers.content_tag(:strong, sheet.title), " still needs: ", needs_text(names) ])
       to_do(reader, text, event, sheet)
     end
   end
@@ -107,10 +107,6 @@ class SignupsToDo
   # "9:00 AM", or nil while the event's time isn't set.
   def start_time_text(event)
     local(event.start_time).strftime("%-l:%M %p") unless SignupNotices.time_unset?(event.start_time, event.end_time)
-  end
-
-  def date_text(event)
-    local(event.start_time).strftime("%a %b %-d")
   end
 
   def short_name(person)

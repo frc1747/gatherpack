@@ -21,12 +21,13 @@ class SignupsToDoTest < ActiveSupport::TestCase
     item = SignupsToDo.new(person(:parent)).items.sole
     assert_equal person(:parent), item.person
     assert_equal "Sign-ups", item.kind
-    assert_equal "<strong>Bottled water</strong> ×2, Snack Stand, Sat Oct 24, for Student", item.text
+    assert_equal "<strong>Bottled water</strong> ×2, Snack Stand, for Student", item.text
     assert_equal Date.new(2026, 10, 24), item.due
     assert_equal Rails.application.routes.url_helpers.signup_sheet_url(@sheet), item.link
 
     body = section_for(person(:parent))
     assert_equal 1, body.scan("Bottled water").size
+    assert_match "×2, Snack Stand, for Student</a>, due Sat Oct 24", body
     assert_match "<h3>You</h3><h4>Sign-ups</h4>", body
     assert_no_match "<h3>Student</h3>", body
   end
@@ -37,7 +38,7 @@ class SignupsToDoTest < ActiveSupport::TestCase
 
     item = SignupsToDo.new(person(:parent)).items.sole
     assert_equal person(:student), item.person
-    assert_equal "<strong>Cashier</strong> 10:00 AM, Snack Stand, Sat Oct 24", item.text
+    assert_equal "<strong>Cashier</strong> 10:00 AM, Snack Stand", item.text
     assert_match "<h3>Student</h3><h4>Sign-ups</h4>", section_for(person(:parent))
   end
 
@@ -78,7 +79,7 @@ class SignupsToDoTest < ActiveSupport::TestCase
 
     item = SignupsToDo.new(person(:student)).items.sole
     assert_equal person(:student), item.person
-    assert_equal "<strong>Snack Stand</strong> still needs: Bottled water, Cashier (Sat Oct 24)", item.text
+    assert_equal "<strong>Snack Stand</strong> still needs: Bottled water, Cashier", item.text
     assert_equal Date.new(2026, 10, 24), item.due
     assert_equal Rails.application.routes.url_helpers.signup_sheet_url(@sheet), item.link
     assert_empty SignupsToDo.new(person(:outsider)).items, "outside the audience"
@@ -112,7 +113,7 @@ class SignupsToDoTest < ActiveSupport::TestCase
     @sheet.update!(mention_in_infodump: true)
     create_world_signup(@snacks, :worker, quantity: 10)
 
-    assert_match "still needs: Cashier (", sheet_lines(person(:student)).sole
+    assert_equal "<strong>Snack Stand</strong> still needs: Cashier", sheet_lines(person(:student)).sole
   end
 
   test "a full, past, distant or closed event isn't mentioned" do
@@ -141,7 +142,7 @@ class SignupsToDoTest < ActiveSupport::TestCase
     @sheet.update!(mention_in_infodump: true)
     slot_for(@snacks).update!(disabled: true)
     @cashier.update!(capacity: nil)
-    assert_match "still needs: Cashier (", sheet_lines(person(:student)).sole
+    assert_equal "<strong>Snack Stand</strong> still needs: Cashier", sheet_lines(person(:student)).sole
 
     create_world_signup(@cashier, :worker)
     assert_empty sheet_lines(person(:student))
@@ -151,7 +152,7 @@ class SignupsToDoTest < ActiveSupport::TestCase
     @sheet.update!(mention_in_infodump: true)
     %w[ Chips Fruit Juice Napkins Plates ].each { |name| @sheet.signup_positions.create!(name: name, kind: :items, capacity: 1) }
 
-    assert_match "still needs: Bottled water, Cashier, Chips, Fruit, Juice and 2 more (Sat Oct 24)", sheet_lines(person(:student)).sole
+    assert_match "still needs: Bottled water, Cashier, Chips, Fruit, Juice and 2 more", sheet_lines(person(:student)).sole
   end
 
   test "the To do section carries sign-ups only while Sign-up Sheets are on" do
