@@ -282,6 +282,106 @@ class TableFilterTest < ApplicationSystemTestCase
       open_filter "Drink"
       assert_no_checked_field
     end
+    # The URL then holds what the table shows.
+    assert_no_current_path(/Colour/)
+    assert_equal({ "tf" => { "Size" => "Small" }, "tf_sort" => "Size,Name,Drink", "tf_dir" => "desc,desc,asc" }, current_query)
+  end
+
+  test "a status pill and a Print link in a bar outside the table carry the sort and filters" do
+    print = ScreenKit::Action.new(label: "Print", path: badge_types_path(print: 1), style: :dark, data: { table_filter_carry: true })
+    bar = shift_bar(statuses: [ { label: "All", value: nil }, { label: "Late", count: 2, value: "late" } ], table_actions: [ print ])
+    add_sort_table outside: bar
+    within("#kit-sort") { sort_by_pizza_then_name }
+    click_on "Late (2)"
+    assert_current_path(/status=late/)
+    assert_equal({ "status" => "late", "tf_sort" => "Pizza,Name", "tf_dir" => "asc,asc" }, current_query)
+
+    add_sort_table outside: bar, again: true
+    within "#kit-sort" do
+      open_filter "Drink"
+      check "Tea"
+    end
+    click_on "Print"
+    assert_current_path(/print=1/)
+    assert_equal({ "print" => "1", "tf" => { "Drink" => "Tea" }, "tf_sort" => "Pizza,Name", "tf_dir" => "asc,asc" }, current_query)
+  end
+
+  test "a filter whose value is gone after a bar change leaves the URL, and isn't carried after" do
+    print = ScreenKit::Action.new(label: "Print", path: badge_types_path(print: 1), style: :dark, data: { table_filter_carry: true })
+    bar = shift_bar(auto_submit: true, table_actions: [ print ])
+    add_sort_table outside: bar
+    within "#kit-sort" do
+      open_filter "Drink"
+      check "Water"
+      assert_equal %w[Ben], first_cells
+    end
+    select "Evening", from: "shift"
+    assert_current_path(/shift=evening/)
+
+    # Evening's rows have no Water: the filter is off on screen and in the URL.
+    add_sort_table outside: shift_bar(auto_submit: true, table_actions: [ print ], selected: "evening"), rows: ROWS.reject { |row| row.last == "Water" }, again: true
+    within("#kit-sort") { assert_equal %w[Cleo ana Dev Abe Bea], first_cells }
+    assert_no_current_path(/Water/)
+    assert_equal({ "shift" => "evening" }, current_query)
+
+    select "Morning", from: "shift"
+    assert_current_path(/shift=morning/)
+    assert_equal({ "shift" => "morning" }, current_query)
+    add_sort_table outside: bar, again: true
+    within "#kit-sort" do
+      assert_equal %w[Cleo ana Ben Dev Abe Bea], first_cells
+      assert_no_selector "a", text: "Clear filters"
+    end
+    click_on "Print"
+    assert_current_path(/print=1/)
+    assert_equal({ "print" => "1" }, current_query)
+  end
+
+  test "a field named method in the filter bar doesn't stop the sort being carried" do
+    add_sort_table outside: shift_bar(auto_submit: true, name: :method)
+    within("#kit-sort") { sort_by_pizza_then_name }
+    select "Evening", from: "method"
+    assert_current_path(/method=evening/)
+    assert_equal({ "method" => "evening", "tf_sort" => "Pizza,Name", "tf_dir" => "asc,asc" }, current_query)
+  end
+
+  test "with no table yet (an empty list), a carry link takes along what the URL holds" do
+    visit badge_types_path(tf: { "Name" => "Ana" }, tf_sort: "Name", tf_dir: "desc")
+    helpers = ApplicationController.helpers
+    html = helpers.tag.div(helpers.link_to("All", badge_types_path(status: "all"), data: { table_filter_carry: true }) + helpers.tag.p("No one yet."),
+      id: "kit-empty", data: helpers.column_chooser_data("kit-empty"))
+    execute_script(<<~JS, html)
+      document.querySelector("main").insertAdjacentHTML("afterbegin", arguments[0])
+    JS
+    within("#kit-empty") { click_on "All" }
+    assert_current_path(/status=all/)
+    assert_equal({ "status" => "all", "tf" => { "Name" => "Ana" }, "tf_sort" => "Name", "tf_dir" => "desc" }, current_query)
+  end
+
+  test "two tables with a shared Name heading each change only their own filters, and the last sort is kept" do
+    add_two_tables
+    within("#kit-b") { click_heading "Name" }
+    within "#kit-a" do
+      open_filter "Team"
+      check "Build"
+    end
+    assert_equal({ "tf" => { "Team" => "Build" }, "tf_sort" => "Name", "tf_dir" => "asc" }, current_query)
+
+    within "#kit-a" do
+      open_filter "Name"
+      check "Ana"
+    end
+    within("#kit-b") { click_heading "Amount" }
+    assert_equal({ "tf" => { "Team" => "Build", "Name" => "Ana" }, "tf_sort" => "Amount,Name", "tf_dir" => "asc,asc" }, current_query)
+
+    within("#kit-a") { click_on "Clear filters" }
+    assert_equal({ "tf_sort" => "Amount,Name", "tf_dir" => "asc,asc" }, current_query)
+
+    refresh
+    add_two_tables again: true
+    within("#kit-b") { assert_equal %w[Cleo Ana], first_cells }
+    within("#kit-a") { assert_equal %w[Ana Ben], first_cells }
+    assert_equal({ "tf_sort" => "Amount,Name", "tf_dir" => "asc,asc" }, current_query)
   end
 
   private
@@ -292,11 +392,12 @@ class TableFilterTest < ApplicationSystemTestCase
     assert_selector "[data-table-filter-sorted]", text: "Sorted by Pizza, then Name"
   end
 
-  # A filter bar on the badge types page with a Shift select, as a field
-  # (or under More choices with more: true).
-  def shift_bar(more: false, **locals)
+  # A filter bar on the badge types page with a Shift select (or one with
+  # the given name), as a field (or under More choices with more: true);
+  # selected: the choice the page was shown with.
+  def shift_bar(more: false, name: :shift, selected: nil, **locals)
     helpers = ApplicationController.helpers
-    shift = helpers.label_tag(:shift, "Shift") + helpers.select_tag(:shift, helpers.options_for_select([ [ "Morning", "morning" ], [ "Evening", "evening" ] ]))
+    shift = helpers.label_tag(name, "Shift") + helpers.select_tag(name, helpers.options_for_select([ [ "Morning", "morning" ], [ "Evening", "evening" ] ], selected))
     ApplicationController.render(partial: "shared/filter_bar", locals: { url: badge_types_path, status: nil, **(more ? { more: shift } : { fields: shift }), **locals })
   end
 
@@ -326,6 +427,26 @@ class TableFilterTest < ApplicationSystemTestCase
     body = helpers.tag.tbody(helpers.safe_join(rows.map { |row| helpers.tag.tr(helpers.safe_join(row.map { |cell| helpers.tag.td(cell) })) }))
     table = helpers.tag.div(helpers.tag.table(head + body, class: "table"), class: "table-responsive")
     html = outside.html_safe + helpers.tag.div(before.html_safe + table, id: "kit-sort", data: helpers.column_chooser_data("kit-sort"))
+    unless again
+      visit badge_types_path
+      execute_script("localStorage.clear()")
+    end
+    assert_selector "main"
+    execute_script(<<~JS, html)
+      document.querySelector("main").insertAdjacentHTML("afterbegin", arguments[0])
+    JS
+  end
+
+  # Two Columns tables on the badge types page, both with a Name heading:
+  # #kit-a with Team, #kit-b with Amount.
+  def add_two_tables(again: false)
+    helpers = ApplicationController.helpers
+    build = ->(id, headings, rows) do
+      head = helpers.tag.thead(helpers.tag.tr(helpers.safe_join(headings.map { |heading| helpers.tag.th(heading) })))
+      body = helpers.tag.tbody(helpers.safe_join(rows.map { |row| helpers.tag.tr(helpers.safe_join(row.map { |cell| helpers.tag.td(cell) })) }))
+      helpers.tag.div(helpers.tag.div(helpers.tag.table(head + body, class: "table"), class: "table-responsive"), id: id, data: helpers.column_chooser_data(id))
+    end
+    html = build.call("kit-a", %w[Name Team], [ %w[Ana Build], %w[Ben Design] ]) + build.call("kit-b", %w[Name Amount], [ %w[Ana 5], %w[Cleo 3] ])
     unless again
       visit badge_types_path
       execute_script("localStorage.clear()")

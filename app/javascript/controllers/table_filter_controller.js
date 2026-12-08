@@ -15,10 +15,14 @@ import { Controller } from "@hotwired/stimulus"
 // The page's URL holds both: each sort or filter change writes them into it
 // (history.replaceState, no new history entry) in the carried form below,
 // and connect() reads them back, so a reload, Back or a copied link opens
-// the table as it was left. Keys no heading here has, and values no row
-// has, are skipped. On a page with several such tables, each writes only its
-// own filters, and the sort last changed is the one kept. A hidden column
-// (Columns) keeps sorting and filtering.
+// the table as it was left. Keys no heading on the page has, values no row
+// has and sort keys past the third are skipped and taken out of the URL, so
+// it always holds what the screen shows. On a page with several such tables,
+// ticking a value or Clear filters changes only that table's own columns,
+// and the sort last changed (or cleared) is the one kept; a heading two
+// tables share filters both after a reload. A hidden column (Columns) keeps
+// sorting and filtering. Here without a table (an empty list), carried links
+// take along what the page's URL holds.
 // A cell's value: its data-filter-value, else its text; it sorts by its
 // data-sort-value, else that value (numbers and dates compared as such);
 // rows that tie on every sorted column keep their order from when the page
@@ -97,13 +101,61 @@ function pageParams() {
   return [ ...new URLSearchParams(window.location.search) ].filter(([ name ]) => CARRIED.test(name))
 }
 
+// The table-filter controllers on the page that have tables.
+const connected = new Set()
+let tidying = false
+
+// Once every table on the page has connected, takes out of the page's URL
+// the filters and sorts none of them applied. Left alone with no tables.
+function tidyPageUrl() {
+  tidying = false
+  const controllers = [ ...connected ].filter((controller) => controller.element.isConnected)
+  if (controllers.length === 0) return
+  const has = (key) => controllers.some((controller) => controller.columns.has(key))
+  const url = new URL(window.location.href)
+  const kept = new Map() // key -> values, in the URL's order
+  for (const [ name, value ] of [ ...url.searchParams ]) {
+    const key = filterKey(name)
+    if (key === null) continue
+    url.searchParams.delete(name)
+    if (!controllers.some((controller) => controller.columns.get(key)?.counts.has(clean(value)))) continue
+    const values = kept.get(key) || new Set()
+    values.add(clean(value))
+    kept.set(key, values)
+  }
+  for (const [ key, values ] of kept) {
+    if (values.size === 1) url.searchParams.append(`tf[${key}]`, [ ...values ][0])
+    else for (const value of values) url.searchParams.append(`tf[${key}][]`, value)
+  }
+  const dirs = pieces(url.searchParams.get("tf_dir"))
+  const sorts = []
+  pieces(url.searchParams.get("tf_sort")).forEach((escaped, index) => {
+    const key = unescapeKey(escaped)
+    if (sorts.length < MAX_SORTS && has(key) && !sorts.some((sort) => sort.key === key)) sorts.push({ key, dir: dirs[index] === "desc" ? "desc" : "asc" })
+  })
+  url.searchParams.delete("tf_sort")
+  url.searchParams.delete("tf_dir")
+  if (sorts.length > 0) {
+    url.searchParams.append("tf_sort", sorts.map(({ key }) => escapeKey(key)).join(","))
+    url.searchParams.append("tf_dir", sorts.map(({ dir }) => dir).join(","))
+  }
+  replaceUrl(url)
+}
+
+// Turbo's state for the entry stays.
+function replaceUrl(url) {
+  const path = url.pathname + url.search + url.hash
+  if (path === window.location.pathname + window.location.search + window.location.hash) return
+  window.history.replaceState(window.history.state, "", path)
+}
+
 // Marked forms anywhere, and marked links outside these tables, carry what
 // the page's URL holds. Capturing runs before Turbo reads the form or link.
 function carryFromPage(event) {
   const target = event.target.closest?.("[data-table-filter-carry]")
   if (!target) return
   if (event.type === "submit") {
-    if (target === event.target && (target.method || "get").toLowerCase() === "get") carryInto(target, pageParams())
+    if (target === event.target && (target.getAttribute("method") || "get").toLowerCase() === "get") carryInto(target, pageParams())
   } else if (target.matches("a[href]") && !target.closest("[data-controller~='table-filter']")) {
     carryInto(target, pageParams())
   }
@@ -169,9 +221,15 @@ export default class extends Controller {
     this.columns = this.findColumns()
     for (const [ text, column ] of this.columns) column.headings.forEach((heading) => this.decorate(heading, text, column))
     this.restore()
+    connected.add(this)
+    if (!tidying) {
+      tidying = true
+      queueMicrotask(tidyPageUrl)
+    }
   }
 
   disconnect() {
+    connected.delete(this)
     this.clearLink?.remove()
     this.sortNote?.remove()
     this.element.removeEventListener("click", this.carry)
@@ -185,19 +243,28 @@ export default class extends Controller {
     carryInto(target, this.carriedParams())
   }
 
+  // With no table here, what the page's URL holds.
   carriedParams() {
+    if (!this.columns) return pageParams()
+    return [ ...this.filterParams([ ...this.filters.keys() ]), ...this.sortParams() ]
+  }
+
+  filterParams(texts) {
     const pairs = []
-    if (!this.columns) return pairs
-    for (const [ text, ticked ] of this.filters) {
+    for (const text of texts) {
+      const ticked = this.filters.get(text)
+      if (!ticked) continue
       const key = this.columns.get(text).key
       if (ticked.size === 1) pairs.push([ `tf[${key}]`, [ ...ticked ][0] ])
       else for (const value of ticked) pairs.push([ `tf[${key}][]`, value ])
     }
-    if (this.sorts.length > 0) {
-      pairs.push([ "tf_sort", this.sorts.map(({ text }) => escapeKey(this.columns.get(text).key)).join(",") ],
-        [ "tf_dir", this.sorts.map(({ ascending }) => (ascending ? "asc" : "desc")).join(",") ])
-    }
     return pairs
+  }
+
+  sortParams() {
+    if (this.sorts.length === 0) return []
+    return [ [ "tf_sort", this.sorts.map(({ text }) => escapeKey(this.columns.get(text).key)).join(",") ],
+      [ "tf_dir", this.sorts.map(({ ascending }) => (ascending ? "asc" : "desc")).join(",") ] ]
   }
 
   // private
@@ -224,20 +291,23 @@ export default class extends Controller {
     if (this.sorts.length > 0) this.order()
   }
 
-  // Writes this table's filters and sort into the page's URL, keeping what
-  // other tables wrote there. Turbo's state for the entry stays.
-  record() {
+  // Writes the given columns' filters into the page's URL, leaving the
+  // rest of it (other columns, the sort) as it is.
+  recordFilters(texts) {
     const url = new URL(window.location.href)
-    for (const name of [ ...url.searchParams.keys() ]) {
-      const key = filterKey(name)
-      if (key !== null && this.columns.has(key)) url.searchParams.delete(name)
-    }
-    if (this.sorts.length > 0 || pieces(url.searchParams.get("tf_sort")).some((key) => this.columns.has(unescapeKey(key)))) {
-      url.searchParams.delete("tf_sort")
-      url.searchParams.delete("tf_dir")
-    }
-    for (const [ name, value ] of this.carriedParams()) url.searchParams.append(name, value)
-    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash)
+    const keys = new Set(texts.map((text) => this.columns.get(text).key))
+    for (const name of [ ...url.searchParams.keys() ]) if (keys.has(filterKey(name))) url.searchParams.delete(name)
+    for (const [ name, value ] of this.filterParams(texts)) url.searchParams.append(name, value)
+    replaceUrl(url)
+  }
+
+  // Writes this table's sort into the page's URL, in place of any there.
+  recordSort() {
+    const url = new URL(window.location.href)
+    url.searchParams.delete("tf_sort")
+    url.searchParams.delete("tf_dir")
+    for (const [ name, value ] of this.sortParams()) url.searchParams.append(name, value)
+    replaceUrl(url)
   }
 
   bodyRows(table) {
@@ -377,13 +447,14 @@ export default class extends Controller {
     if (ticked.size === 0) this.filters.delete(text)
     else this.filters.set(text, ticked)
     this.apply()
-    this.record()
+    this.recordFilters([ text ])
   }
 
   clear() {
+    const cleared = [ ...this.filters.keys() ]
     this.filters.clear()
     this.apply()
-    this.record()
+    this.recordFilters(cleared)
   }
 
   apply() {
@@ -433,13 +504,13 @@ export default class extends Controller {
     else if (at > 0) this.sorts.unshift(...this.sorts.splice(at, 1))
     else this.sorts = [ { text, ascending: true }, ...this.sorts ].slice(0, MAX_SORTS)
     this.order()
-    this.record()
+    this.recordSort()
   }
 
   clearSort() {
     this.sorts = []
     this.order()
-    this.record()
+    this.recordSort()
   }
 
   // Each table by the sorted columns it has, then the loaded order.
