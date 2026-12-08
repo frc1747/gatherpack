@@ -92,7 +92,7 @@ class SignupPlacementsTest < ActionDispatch::IntegrationTest
     Membership.create!(person: person(:parent), team: @students)
     Signup.place!(slot: @slot, person: person(:parent), signed_up_by: person(:parent))
     sign_in person(:parent).user
-    post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: @slot.id, person_id: person(:student).id } }
+    post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: @slot.id, on_behalf_of_id: person(:student).id } }
     signup = Signup.find_by!(person: person(:student))
     assert_not signup.placed_by_organizer?
 
@@ -106,7 +106,7 @@ class SignupPlacementsTest < ActionDispatch::IntegrationTest
 
   test "a guardian with no place of their own only gets the list of others" do
     sign_in person(:parent).user
-    post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: @slot.id, person_id: person(:student).id } }
+    post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: @slot.id, on_behalf_of_id: person(:student).id } }
 
     get signup_sheet_path(@sheet)
     assert_select "#your_places", count: 0
