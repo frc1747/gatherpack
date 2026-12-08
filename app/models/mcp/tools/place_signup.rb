@@ -1,6 +1,6 @@
 # Signs a person up for a slot, through Signup.place! as both sign-up pages do, so
 # the slot's row lock, capacity, rules, confirmation emails, reminder and hooks all
-# run. The sheet must pass SignupSheetPolicy#show? (SignupsController line 75; an
+# run. The sheet must pass SignupSheetPolicy#show? (SignupsController set_signup_sheet; an
 # organizer always does).
 #
 # The pages leave the choice of path to the user; this tool takes the broader one
