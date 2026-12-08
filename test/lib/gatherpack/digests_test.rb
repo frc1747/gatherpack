@@ -4,6 +4,13 @@ class GatherPack::DigestsTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
 
   setup do
+    # Only this test's sections and to-do sources, set aside before it
+    # registers its own: features in the build register theirs.
+    @registered = GatherPack::Digests.instance_variable_get(:@entries).dup
+    @to_do_sources = GatherPack::Digests.instance_variable_get(:@to_do_sources).dup
+    GatherPack::Digests.instance_variable_get(:@to_do_sources).clear
+    GatherPack::Digests.unregister(:to_do)
+
     @path = Rails.root.join("tmp", "settings-digests-test-#{Process.pid}.pstore").to_s
     File.delete(@path) if File.exist?(@path)
     @original_store = Settings.instance.store
@@ -35,12 +42,6 @@ class GatherPack::DigestsTest < ActiveSupport::TestCase
       })
 
     Announcement.delete_all
-
-    # Only this test's to-do sources: features in the build register their own.
-    @registered = GatherPack::Digests.instance_variable_get(:@entries).dup
-    @to_do_sources = GatherPack::Digests.instance_variable_get(:@to_do_sources).dup
-    GatherPack::Digests.instance_variable_get(:@to_do_sources).clear
-    GatherPack::Digests.unregister(:to_do)
   end
 
   teardown do
@@ -479,5 +480,65 @@ class GatherPack::DigestsTest < ActiveSupport::TestCase
     infodump = Infodump.new(@alice)
     infodump.generate
     assert_no_enqueued_jobs(only: SendEmailJob) { infodump.send }
+  end
+
+  test "setup sets aside the sections registered before it, not its own" do
+    assert_not_includes @registered.keys, :test_tasks
+    assert_not_includes @registered.keys, :test_news
+  end
+
+  test "To do offers the daily digest, the Weekly Infodump or off, and reads each as the site's weekly" do
+    turn_on
+    to_do_source(:test_forms, [])
+
+    assert_equal %i[daily weekly off], GatherPack::Digests[:to_do].offers
+    assert_equal GatherPack::Digests::PERSONAL_DELIVERIES, GatherPack::Digests[:test_tasks].offers
+
+    choose(@alice, :to_do, :each)
+    assert_equal :weekly, GatherPack::Digests.delivery_for(:to_do, @alice)
+
+    NoticePreference.find_by(person: @alice, key: "to_do").update!(delivery: "daily")
+    assert_equal :daily, GatherPack::Digests.delivery_for(:to_do, @alice)
+  end
+
+  test "To do skips a source whose feature is off and is offered only while one is on" do
+    turn_on
+    to_do_source(:badges, [ to_do(@alice, "Earn a badge") ], label: "Badges", order: 30)
+
+    assert_includes GatherPack::Digests.personal_entries.map(&:key), :to_do
+    assert_includes GatherPack::Digests.to_do_section(@alice).body, "Earn a badge"
+
+    Settings[:feature_badges] = "false"
+    assert_not_includes GatherPack::Digests.personal_entries.map(&:key), :to_do
+    assert_nil GatherPack::Digests.to_do_section(@alice)
+
+    to_do_source(:test_forms, [ to_do(@alice, "Club rules") ])
+    assert_includes GatherPack::Digests.personal_entries.map(&:key), :to_do
+    body = GatherPack::Digests.to_do_section(@alice).body
+    assert_includes body, "Club rules"
+    assert_not_includes body, "Earn a badge"
+  end
+
+  test "To do leaves out anything a source returns that isn't a to-do item" do
+    to_do_source(:test_forms, [ nil, "junk", to_do(@alice, "Club rules") ])
+    to_do_source(:test_signups, [ to_do(@alice, "Snack sheet", kind: "Sign-ups") ], label: "Sign-ups", order: 20)
+
+    body = GatherPack::Digests.to_do_section(@alice).body
+
+    assert_includes body, "Club rules"
+    assert_includes body, "Snack sheet"
+    assert_not_includes body, "junk"
+  end
+
+  test "To do treats first names that differ only in case or spaces as shared, and orders them by full name" do
+    sam_diaz = ward("Sam", "Diaz")
+    sam_carter = ward(" sam ", "Carter")
+    [ sam_diaz, sam_carter ].each { |sam| sam.update_column(:display_name, "") }
+    give_wards(@alice, sam_diaz, sam_carter)
+    to_do_source(:test_forms, [ to_do(sam_diaz, "One"), to_do(sam_carter, "Two") ])
+
+    body = GatherPack::Digests.to_do_section(@alice).body
+
+    assert_equal [ "sam Carter", "Sam Diaz" ], body.scan(%r{<h3>(.*?)</h3>}).flatten
   end
 end

@@ -49,6 +49,28 @@ class EmailNoticesControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[value=both]", count: 0
   end
 
+  test "offers a section only the choices it takes" do
+    GatherPack::Digests.register(:test_short, label: "Short", delivery: -> { :weekly }, build: ->(*) { }, offers: %i[daily weekly off])
+    NoticePreference.create!(person: @alice, key: "test_short", delivery: "each")
+
+    get email_notices_url
+
+    assert_select "label[for=email_notices_test_short_daily]", "In the daily digest"
+    assert_select "label[for=email_notices_test_short_off]", "Off"
+    assert_select "input[name='email_notices[test_short]'][value=each]", count: 0
+    assert_select "input[type=radio][name='email_notices[test_short]'][value=site][checked]"
+
+    patch email_notices_url, params: { email_notices: { test_short: "each" } }
+    assert_redirected_to email_notices_url
+    assert_equal "Choose one of the options", flash[:alert]
+    assert_equal "each", NoticePreference.find_by(person: @alice, key: "test_short").delivery
+
+    patch email_notices_url, params: { email_notices: { test_short: "daily" } }
+    assert_equal "daily", NoticePreference.find_by(person: @alice, key: "test_short").delivery
+  ensure
+    GatherPack::Digests.unregister(:test_short)
+  end
+
   test "saves a choice and clears it with the site's choice" do
     patch email_notices_url, params: { email_notices: { test_tasks: "each", test_news: "site" } }
 

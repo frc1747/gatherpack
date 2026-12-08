@@ -18,11 +18,10 @@ class EmailNoticesController < InternalController
     authorize :email_notice
     person = current_user.person
     chosen = params.fetch(:email_notices, {})
-    choices = GatherPack::Digests.personal_entries
-      .to_h { |entry| [ entry.key.to_s, chosen[entry.key.to_s].to_s ] }
-      .compact_blank
+    entries = GatherPack::Digests.personal_entries.index_by { |entry| entry.key.to_s }
+    choices = entries.transform_values { |entry| chosen[entry.key.to_s].to_s }.compact_blank
 
-    unless choices.values.all? { |choice| choice == SITE || NoticePreference::DELIVERIES.include?(choice) }
+    unless choices.all? { |key, choice| choice == SITE || entries[key].offers.map(&:to_s).include?(choice) }
       redirect_to back_path, alert: "Choose one of the options"
       return
     end

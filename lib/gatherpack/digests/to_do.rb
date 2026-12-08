@@ -47,18 +47,22 @@ module GatherPack
       # Wards in first-name order, each called by first name, or full name
       # where two share a first name.
       def named(wards)
-        firsts = wards.map { |ward| first_name(ward) }.tally
+        firsts = wards.map { |ward| comparable(first_name(ward)) }.tally
         wards
-          .sort_by { |ward| [ first_name(ward).downcase, ward.display_name.to_s.downcase ] }
-          .map { |ward| [ ward, firsts[first_name(ward)] > 1 ? full_name(ward) : first_name(ward) ] }
+          .sort_by { |ward| [ comparable(first_name(ward)), comparable(full_name(ward)) ] }
+          .map { |ward| [ ward, firsts[comparable(first_name(ward))] > 1 ? full_name(ward) : first_name(ward) ] }
+      end
+
+      def comparable(name)
+        name.to_s.strip.downcase
       end
 
       def first_name(person)
-        person.first_name.presence || full_name(person)
+        person.first_name.to_s.strip.presence || full_name(person)
       end
 
       def full_name(person)
-        person.display_name.presence || [ person.first_name, person.last_name ].compact_blank.join(" ")
+        person.display_name.to_s.strip.presence || [ person.first_name, person.last_name ].map { |part| part.to_s.strip }.compact_blank.join(" ")
       end
 
       def kinds(items)

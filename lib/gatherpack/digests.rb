@@ -30,7 +30,8 @@ module GatherPack
   # people typed.
   #
   # Each person may choose differently for themselves on the Email notices
-  # page, unless the section is registered with personal: false. The key
+  # page, unless the section is registered with personal: false; offers:
+  # narrows what they may choose (PERSONAL_DELIVERIES by default). The key
   # names the section's feature: the page offers a section only while a
   # feature with that key is on (or when there's no such feature). A feature
   # that emails as things happen asks who wants that:
@@ -57,9 +58,10 @@ module GatherPack
   #     }) if defined?(GatherPack::Digests)
   #
   # build returns ToDo items (see digests/to_do.rb); items for anyone but the
-  # reader and their wards are left out. The section is weekly unless a
-  # person chooses otherwise, and is offered only while a source is
-  # registered.
+  # reader and their wards are left out. Like a section, a source whose key
+  # names a feature is skipped while that feature is off, so build needn't
+  # check the flag. The section is weekly unless a person chooses the daily
+  # digest or off, and is offered only while a source's feature is on.
   module Digests
     DELIVERIES = %i[each daily weekly both off].freeze
     # What a person may choose for themselves. :both stays a site choice.
@@ -73,7 +75,7 @@ module GatherPack
       off: "Off"
     }.freeze
 
-    Entry = Data.define(:key, :label, :delivery_proc, :build, :personal) do
+    Entry = Data.define(:key, :label, :delivery_proc, :build, :personal, :offers) do
       def delivery
         value = delivery_proc.call.to_s.strip.downcase.to_sym
         DELIVERIES.include?(value) ? value : :off
@@ -91,10 +93,11 @@ module GatherPack
       end
 
       # Whether the section's feature is on. A key that isn't a feature's
-      # counts as on.
+      # counts as on. To do is on while any of its sources is.
       def available?
-        feature = GatherPack::Features.all.find { |f| f.key == key }
-        feature.nil? || feature.enabled?
+        return GatherPack::Digests.to_do_sources.any?(&:available?) if key == TO_DO_KEY
+
+        GatherPack::Digests.feature_on?(key)
       end
     end
 
@@ -106,15 +109,20 @@ module GatherPack
 
     TO_DO_KEY = :to_do
 
-    ToDoSource = Data.define(:key, :label, :order, :build)
+    ToDoSource = Data.define(:key, :label, :order, :build) do
+      # Whether the source's feature is on, as for a section.
+      def available?
+        GatherPack::Digests.feature_on?(key)
+      end
+    end
 
     @entries = {}
     @to_do_sources = {}
 
     class << self
-      def register(key, label:, delivery:, build:, personal: true)
+      def register(key, label:, delivery:, build:, personal: true, offers: PERSONAL_DELIVERIES)
         key = key.to_sym
-        @entries[key] = Entry.new(key, label, delivery, build, personal)
+        @entries[key] = Entry.new(key, label, delivery, build, personal, offers.map(&:to_sym) & PERSONAL_DELIVERIES)
       end
 
       def unregister(key)
@@ -131,7 +139,7 @@ module GatherPack
         @to_do_sources[key.to_sym] = ToDoSource.new(key.to_sym, label, order, build)
         return if @entries.key?(TO_DO_KEY)
 
-        register(TO_DO_KEY, label: "To do", delivery: -> { :weekly },
+        register(TO_DO_KEY, label: "To do", delivery: -> { :weekly }, offers: %i[daily weekly off],
           build: ->(person, since:) { GatherPack::Digests.to_do_section(person) })
       end
 
@@ -147,10 +155,11 @@ module GatherPack
       end
 
       # The "To do" section for the reader, or nil when nobody in their list
-      # has anything to do. A source that raises is skipped.
+      # has anything to do. Sources whose feature is off are skipped, as are
+      # a source that raises and anything a source returns that isn't a ToDo.
       def to_do_section(reader)
-        items = to_do_sources.flat_map do |source|
-          Array(source.build.call(reader)).map { |item| [ source.order, item ] }
+        items = to_do_sources.select(&:available?).flat_map do |source|
+          Array(source.build.call(reader)).grep(ToDo).map { |item| [ source.order, item ] }
         rescue StandardError => e
           Rails.error.report(e, handled: true, context: { digest: TO_DO_KEY, to_do: source.key, person_id: reader.id })
           []
@@ -166,6 +175,13 @@ module GatherPack
 
       def enabled?
         GatherPack::Features.enabled?(:digests)
+      end
+
+      # Whether the feature with this key is on. A key that isn't a
+      # feature's counts as on.
+      def feature_on?(key)
+        feature = GatherPack::Features.all.find { |f| f.key == key }
+        feature.nil? || feature.enabled?
       end
 
       # True while summaries are on and the section is registered: the
@@ -184,14 +200,15 @@ module GatherPack
       end
 
       # How the section reaches the person: their own choice while summaries
-      # are on and the section is personal, else the site's. :off for a
-      # section that isn't registered.
+      # are on and the section is personal and offers it, else the site's.
+      # :off for a section that isn't registered.
       def delivery_for(key, person, choices = nil)
         entry = self[key]
         return :off unless entry
 
         choices ||= choices_for(person)
-        (entry.personal && choices[entry.key]) || entry.delivery
+        choice = choices[entry.key] if entry.personal
+        entry.offers.include?(choice) ? choice : entry.delivery
       end
 
       # The person's own choices by section key, empty while summaries are
