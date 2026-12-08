@@ -4,7 +4,11 @@
 # another person, one sign-up fulfilled, and a date at 00:00-23:59 whose time
 # isn't known yet. "Lunch Sign-ups" asks for items (one capped in a unit, one
 # uncapped, one with a required question) and servers, with items brought
-# and not brought at last week's lunch. Every sign-up goes through
+# and not brought at last week's lunch. Lunch lets parents sign up their
+# family (the Parent relationship is ticked, so its mode follows); Paula,
+# when the person fields data is in the build, brings dessert for Grace.
+# Helpers keeps "sign up for anyone" (More choices) for Ben covering for
+# Ella. Every sign-up goes through
 # Signup.place!, as the app does, and each person has one place per slot (no
 # extra people). Existing sign-ups are left alone on later runs.
 Hbr::SampleData.feature "feature/signups" do |s|
@@ -31,8 +35,12 @@ Hbr::SampleData.feature "feature/signups" do |s|
     s.upsert!(Event, { name: name }, event_type: workday_type, team: root, location: location, start_time: start_time, end_time: end_time)
   end
   sheet = lambda do |title, attrs|
-    s.upsert!(SignupSheet, { title: title }, { team: root, status: :open, created_by: admin, on_behalf_of_mode: :anyone }.merge(attrs))
+    s.upsert!(SignupSheet, { title: title }, { team: root, status: :open, created_by: admin }.merge(attrs))
   end
+  # Guardianship comes with person fields; without it the type has no such column.
+  parent_attrs = { permission: "added_by_manager" }
+  parent_attrs[:guardianship] = "minor" if RelationshipType.column_names.include?("guardianship")
+  parent_type = s.upsert!(RelationshipType, { parent_label: "Parent", child_label: "Child" }, parent_attrs)
   position = lambda do |signup_sheet, name, order, attrs|
     s.upsert!(SignupPosition, { signup_sheet: signup_sheet, name: name }, { position: order }.merge(attrs))
   end
@@ -57,7 +65,7 @@ Hbr::SampleData.feature "feature/signups" do |s|
 
   helpers = sheet.call("Spring Workday Helpers",
     description: "Pick a job for each date. Some jobs need a badge or an age; the sheet says why when you can't take one.",
-    contact: "Chloe, chloe@example.com")
+    contact: "Chloe, chloe@example.com", on_behalf_of_mode: :anyone)
   SignupSheetOrganizer.find_or_create_by!(signup_sheet: helpers, person: s.person("Chloe"))
   # Sign-up credit feeds a commitment from this sheet.
   s.remember :helpers_sheet, helpers
@@ -87,7 +95,9 @@ Hbr::SampleData.feature "feature/signups" do |s|
 
   lunch = sheet.call("Lunch Sign-ups",
     description: "Bring something to share, or help serve.",
-    contact: "Chloe, chloe@example.com")
+    contact: "Chloe, chloe@example.com", others_relationship_type_ids: [ parent_type.id ],
+    # "Sign up for anyone" off, as the setup page saves it; the mode follows the ticked relationship.
+    on_behalf_of_mode: :nobody_else)
   SignupSheetOrganizer.find_or_create_by!(signup_sheet: lunch, person: s.person("Chloe"))
   harvest = event.call("Harvest Lunch", s.clock.days_from_now(6, hour: 12), s.clock.days_from_now(6, hour: 13, min: 30), "Community Hall")
   kickoff = event.call("Kickoff Lunch", s.clock.days_ago(6, hour: 12), s.clock.days_ago(6, hour: 13, min: 30), "Community Hall")
@@ -112,6 +122,11 @@ Hbr::SampleData.feature "feature/signups" do |s|
   take.call(drinks, harvest, "Jack", quantity: 2, answer: "Lemonade and water")
   take.call(servers, harvest, "Liam")
   take.call(servers, harvest, "Mia")
+  # A parent brings dessert for their child (person fields adds Paula as Grace's parent).
+  paula = Person.find_by(first_name: "Paula", last_name: "Miller")
+  if paula && Relationship.exists?(parent: paula, child: s.person("Grace"), relationship_type: parent_type)
+    take.call(desserts, harvest, "Paula", on_behalf_of: s.person("Grace"), quantity: 1)
+  end
 
   s.report "#{SignupSheet.count} sheets, #{SignupPosition.count} positions, #{Signup.count} sign-ups"
   s.expect("the first aid slot at the workday is full") { SignupSlot.find_by!(signup_position: aid, event: workday).full? }

@@ -123,10 +123,10 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-113](BL-113-sheet-lists-signer-not-holder.md) | A sign-up made for someone else shows the signer's name on the sheet page | fork-only (bug) | medium | shipped hbr.61 | 2026-12-03 |
 | [BL-114](BL-114-form-page-totals-and-other-form-filter.md) | A form's page totals every question even when its column is hidden, and the "only people who answered another form" choice is hard to find | fork-only (bug) | medium | shipped hbr.61 | 2026-12-05 |
 | [BL-115](BL-115-tables-sort-by-several-columns.md) | Tables sort by one column only; let them sort by one column, then another | fork-only (change) | medium | shipped hbr.61 | 2026-12-05 |
-| [BL-116](BL-116-table-sort-lost-on-reload.md) | A table's sort is lost when someone changes the page's choices, columns or print type | fork-only (bug) | medium | open | 2026-12-05 |
-| [BL-117](BL-117-signup-who-is-this-for.md) | Signing up for family asks "who takes the place" and "on behalf of"; ask one question, "Who is this for?" | fork-only (change) | medium | open | 2026-12-06 |
+| [BL-116](BL-116-table-sort-lost-on-reload.md) | A table's sort is lost when someone changes the page's choices, columns or print type | fork-only (bug) | medium | started (`feature/screen-kit`) | 2026-12-05 |
+| [BL-117](BL-117-signup-who-is-this-for.md) | Signing up for family asks "who takes the place" and "on behalf of"; ask one question, "Who is this for?" | fork-only (change) | medium | started (`feature/signups`) | 2026-12-06 |
 | [BL-118](BL-118-one-reminder-per-person-per-event.md) | Sign-up reminders go out one email per sign-up; send one per person per event listing all their sign-ups | fork-only (change) | medium | started (`feature/signups`) | 2026-12-06 |
-| [BL-119](BL-119-infodump-to-do-by-person.md) | Weekly Infodump "To do": forms and sign-ups grouped by who has to act (you, then each child), plus opt-in "sheets that still need people" | fork-only (feature) | medium | open | 2026-12-06 |
+| [BL-119](BL-119-infodump-to-do-by-person.md) | Weekly Infodump "To do": forms and sign-ups grouped by who has to act (you, then each child), plus opt-in "sheets that still need people" | fork-only (feature) | medium | started (`feature/digests`, `feature/digests-forms`, `feature/digests-signups`) | 2026-12-06 |
 
 ## Fields
 

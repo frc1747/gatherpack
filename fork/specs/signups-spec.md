@@ -92,7 +92,7 @@ A sign-up uses one place, or `quantity` units, of its slot. A slot is full when 
 Two people can differ from the signer:
 
 - **Who takes the place.** Usually the signer. The choices are the signer plus people related to them through the sheet's **sign up others** relationship types (none by default). A guardian signing up their child is this.
-- **On behalf of.** Usually the person who takes the place. Someone else when the place is taken for them: a parent works a shift for their child, or a neighbor covers for another family. The sheet's **on behalf of** setting picks the choices: `nobody else` (default), `related people` (through the same relationship types), or `anyone the sheet is open to`.
+- **On behalf of.** Usually the person who takes the place. Someone else when the place is taken for them: a parent works a shift for their child, or a neighbor covers for another family. The sheet's **People can sign up their family** relationships say whose behalf a sign-up can be on: the signer's family through those relationships. **Let people sign up for anyone on this sheet** (More choices) adds anyone the sheet is open to. `on_behalf_of_mode` is stored, set from these on save.
 
 On behalf of has a meaning in this layer, independent of commitments: the sign-up appears in that person's **Your places** ("Taken for you by …"), they get its notices, and the roster shows it. Commitments additionally credit it (§4.3).
 
@@ -155,7 +155,7 @@ Reuse the mailer and the forms reminders pattern: confirmation on sign-up (to th
 **Member: take a place.**
 1. **Sheets** (under Events in the menu) lists open sheets the person can sign up for, with their own sign-ups first.
 2. The **sheet page** lists dates; each date lists positions with "n of m filled" (people) or "4 of 6 pizzas" (items), names and answers ("Cheese, 2") if visible, and **Sign up**. A position the person can't take says why instead. **Your places** is at the top, with **Change** and **Cancel**, then **Places you signed others up for** (a guardian's sign-ups for their children), led by the taker's name. Places an organizer added from the roster aren't in the organizer's lists. Cancelling someone else's place asks "Cancel <name>'s place in <position>, <event>?" (with the date on multi-date sheets, and "They'll be told." when an email can be sent).
-3. The **sign up dialog** asks who takes the place (if the sheet allows others), on behalf of (if allowed), then how many, up to what's still needed (item positions), the position's question if it has one, and a note. Other features can add hints here (§3.9).
+3. The **sign up dialog** asks **Who is this for?** (Me, then family, then "Someone else…" on sheets open to anyone) when there's more than Me. For a place, it asks **Who's doing it?** only when that person could take it themselves. Then how many, up to what's still needed (item positions), the position's question if it has one, and a note. Other features can add hints here (§3.9).
 4. Members can cancel until the sheet's cut-off (default: the event's start). After that only organizers can.
 
 **Organizer: run a sheet.**

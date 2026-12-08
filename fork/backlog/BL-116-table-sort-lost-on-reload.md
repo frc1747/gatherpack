@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (bug) |
 | Priority | medium |
-| Status | open |
+| Status | started ([`feature/screen-kit`](https://github.com/frc1747/gatherpack/tree/feature/screen-kit)) |
 | Added | 2026-12-05 |
 | Fork base checked | `feature/screen-kit` `d0f6fb529` |
 | Planned branch | `feature/screen-kit` |

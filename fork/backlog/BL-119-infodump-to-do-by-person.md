@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (feature) |
 | Priority | medium |
-| Status | open |
+| Status | started ([`feature/digests`](https://github.com/frc1747/gatherpack/tree/feature/digests), [`feature/digests-forms`](https://github.com/frc1747/gatherpack/tree/feature/digests-forms), [`feature/digests-signups`](https://github.com/frc1747/gatherpack/tree/feature/digests-signups)) |
 | Added | 2026-12-06 |
 | Fork base checked | `feature/digests` `9b265d217`, `feature/forms` `ff716e3a5`, `feature/signups` `66c37b3a5` |
 | Planned branch | seam on `feature/digests`; connectors `feature/digests-forms`, `feature/digests-signups` |
@@ -93,3 +93,9 @@ Only events in the next 14 days with an unfilled, enabled slot count. A "not for
 - The sheet opt-in is a new boolean column on `signup_sheets` (reversible migration, default false) on the connector branch.
 - Sample data: one Northwind parent with two children. One child's form waits on the parent's signature and the other child's form isn't filled in. The parent took a snack place for one child, and one sheet has the opt-in on.
 - BL-117 (one "Who is this for?" question) and BL-118 (one reminder per person per event) cut the separate emails this summary sits beside.
+
+## Decisions made while building
+
+- To do offers daily, weekly or off on Email notices, and a source is skipped while its feature is off.
+- Forms: who acts follows the fill-in page (each question's write level, person-field levels); a parent sees a child's form only when they may read it; a hidden question is never named ("waiting for an answer from a leader"); nobody is asked to sign while an answer someone else must give is missing; re-confirmation reads "Review" until submitted.
+- Sign-ups: the date shows once, as "due"; a family's place on a turned-off slot, or one already brought, counts as signed up; the sheet opt-in is ignored while Summaries is off.

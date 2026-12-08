@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (change) |
 | Priority | medium |
-| Status | open |
+| Status | started ([`feature/signups`](https://github.com/frc1747/gatherpack/tree/feature/signups)) |
 | Added | 2026-12-06 |
 | Fork base checked | `feature/signups` `66c37b3a5` |
 | Planned branch | `feature/signups` |
@@ -65,3 +65,9 @@ Reminders and confirmations still go to `person`. The sign-up still appears in t
 - Hooks: none new, and `signup_changed` still fires as today.
 - Update `fork/specs/signups-spec.md` §3.2 and the sign-up dialog step in §3.8 to the one-question wording.
 - Update the Northwind sample sheet to use a ticked relationship and no stored mode.
+
+## Decisions made while building
+
+- Family outside the sheet's audience: a signer in the audience can sign up all their family through the ticked relationships (a parent on a parents-only sheet signs up their child); a signer outside it gets only family who are in it.
+- The data migration also maps `nobody_else` sheets that have relationships ticked to `related_people`: those ticks already let family sign up, so no sheet loses anything.
+- An item is always brought by the signer, so the sheet page checks the signer's own rules for item positions.

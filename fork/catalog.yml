@@ -867,6 +867,24 @@ feature/my-gatherpack-forms:
     leader, appear in your to-do list.
   audience: Everyone
 
+feature/digests-forms:
+  title: Forms you owe show in the Weekly Infodump
+  emoji: "📬"
+  description: >-
+    The Weekly Infodump's To do lists open forms you or your children still
+    owe, under whoever has to act: "Sign Parent Consent for Sam" under You,
+    "Fill in Trip Form" under Sam.
+  audience: Everyone with forms to do
+
+feature/digests-signups:
+  title: Your sign-ups show in the Weekly Infodump
+  emoji: "📬"
+  description: >-
+    The Weekly Infodump's To do lists the places your family has taken in the
+    next two weeks, under whoever takes each place, and sheets whose organizer
+    asked to be mentioned while they still need people.
+  audience: Everyone with sign-ups
+
 feature/my-gatherpack-signups:
   title: Your sign-ups show on your home page
   emoji: "🧭"
