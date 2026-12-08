@@ -102,7 +102,7 @@ class McpPkceTest < ActionDispatch::IntegrationTest
   test "an omitted scope falls back to the default scope, or invalid_scope for an MCP-only application" do
     mcp_only = OauthApplication.create!(name: "MCP only", redirect_uri: "https://client.example.com/callback", scopes: "mcp_read", confidential: true)
 
-    with_pkce_supported(false) do
+    with_pkce_supported(true) do
       get "/oauth/authorize", params: authorize_params(@public_app, scope: "", **s256).except(:scope)
       assert_response :success
       assert_includes response.body, "Read your profile"
@@ -114,7 +114,7 @@ class McpPkceTest < ActionDispatch::IntegrationTest
   end
 
   test "an array or hash scope is dropped and grants no MCP scope" do
-    with_pkce_supported(false) do
+    with_pkce_supported(true) do
       [ [ "mcp_read" ], { a: "mcp_read" } ].each do |scope|
         get "/oauth/authorize", params: authorize_params(@public_app, scope: scope, **s256)
 
@@ -133,8 +133,9 @@ class McpPkceTest < ActionDispatch::IntegrationTest
         post "/oauth/authorize?scope=mcp_read", params: authorize_params(@public_app, scope: "user_read")
       end
       assert_response :bad_request
+      assert_includes response.body, "confidential clients"
 
-      post "/oauth/authorize?scope=user_read", params: authorize_params(@public_app, scope: "mcp_read", **s256)
+      post "/oauth/authorize?scope=user_read", params: authorize_params(@confidential_app, scope: "mcp_read")
       assert_redirected_to(/code=/)
       assert_equal "user_read", Doorkeeper::AccessGrant.by_token(code_from_redirect).scopes.to_s
     end
@@ -214,18 +215,19 @@ class McpPkceTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Make changes in GatherPack through an AI assistant"
   end
 
-  # This build requires PKCE from every public client (force_pkce), MCP scope or not.
-  test "unsupported: non-MCP requests get no MCP rule, and a public client still needs a challenge" do
+  # This build requires PKCE from every public client (force_pkce), and
+  # Doorkeeper issues a public client no code at all without the PKCE columns.
+  test "unsupported: non-MCP requests get no MCP rule, and a public client gets no code" do
     with_pkce_supported(false) do
-      [ authorize_params(@public_app, scope: "user_read", **s256), authorize_params(@confidential_app, scope: "user_read") ].each do |params|
-        get "/oauth/authorize", params: params
-        assert_response :success
-        assert_includes response.body, "Read your profile"
-      end
+      get "/oauth/authorize", params: authorize_params(@confidential_app, scope: "user_read")
+      assert_response :success
+      assert_includes response.body, "Read your profile"
 
-      get "/oauth/authorize", params: authorize_params(@public_app, scope: "user_read")
-      assert_response :bad_request
-      assert_not_includes response.body, "confidential clients"
+      [ authorize_params(@public_app, scope: "user_read", **s256), authorize_params(@public_app, scope: "user_read") ].each do |params|
+        get "/oauth/authorize", params: params
+        assert_response :bad_request
+        assert_not_includes response.body, "confidential clients"
+      end
     end
   end
 
