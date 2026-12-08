@@ -128,6 +128,7 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-118](BL-118-one-reminder-per-person-per-event.md) | Sign-up reminders go out one email per sign-up; send one per person per event listing all their sign-ups | fork-only (change) | medium | started (`feature/signups`) | 2026-12-06 |
 | [BL-119](BL-119-infodump-to-do-by-person.md) | Weekly Infodump "To do": forms and sign-ups grouped by who has to act (you, then each child), plus opt-in "sheets that still need people" | fork-only (feature) | medium | started (`feature/digests`, `feature/digests-forms`, `feature/digests-signups`) | 2026-12-06 |
 | [BL-120](BL-120-restriction-tick-says-what-it-asks.md) | The restriction tick on Approve doesn't say what it asks: show the source's terms and that approving needs it | fork-only (change) | medium | not started | 2026-12-07 |
+| [BL-121](BL-121-to-buy-tick-all.md) | To buy: a "tick all" box on each store's card (shared select-all controller moves to the screen kit) | fork-only (change) | medium | not started | 2026-12-07 |
 
 ## Fields
 
