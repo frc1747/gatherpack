@@ -1,22 +1,28 @@
 # Changes a sign-up's details. The sheet must pass SignupSheetPolicy#show? (SignupsController
-# line 75; an organizer always does). The pages split by who is asking, and this follows
-# SignupPolicy#update?.
+# set_signup_sheet; an organizer always does). The pages split by who is asking, and this
+# follows SignupPolicy#update?.
 #
 # With update? (the viewer's own or a relative's, active, sheet open, before the cutoff) it
-# mirrors SignupsController#update (lines 47-64): quantity, answer, note, person_id and
-# on_behalf_of_id, through Signup#change!, which checks the new taker's rules and the slot.
-# Lines 49-53 and check_choices! (lines 116-125) are private to that controller, so they are
-# reproduced here, as organizers pass Signup#change!'s own check. on_behalf_of_id blank is
-# "Whoever takes the place" (line 51), and a new taker with no on_behalf_of_id takes that too
-# (lines 52-53). The page ignores a blank person_id (line 49); this refuses it by name.
+# mirrors SignupsController#update: quantity, answer, note, person_id and on_behalf_of_id,
+# through Signup#change!, which checks the new taker's rules and the slot. The page asks
+# "Who is this for?" (on_behalf_of_id) and "Who's doing it?" (doer_ids); this keeps its own
+# two fields, on_behalf_of_id for the first and person_id for the second, and checks them
+# by the page's rules: the page's check_choices!, private to that controller, is reproduced
+# here, as organizers pass Signup#change!'s own check. A taker must be someone the viewer
+# may sign up at the position (SignupSheet#may_sign_up?), and who it's for an answer to
+# "Who is this for?" there, or anyone in the audience on a sheet open to anyone
+# (SignupSheet#on_behalf_of_choices_for with the position). on_behalf_of_id blank is the
+# person taking the place, and a new taker with no on_behalf_of_id takes that too, as
+# picking someone for both questions does on the page. The page has no blank person_id;
+# this refuses it by name.
 #
-# Otherwise, with SignupPolicy#place?, it mirrors RosterSignupsController#update (lines
-# 62-67; set_signup, line 138): quantity, answer and note. That page drops person_id and
-# on_behalf_of_id, so this refuses them by name.
+# Otherwise, with SignupPolicy#place?, it mirrors RosterSignupsController#update
+# (set_signup): quantity, answer and note. That page drops person_id and on_behalf_of_id,
+# so this refuses them by name.
 #
-# A quantity on a people position is dropped by the member page (detail_params, line 153)
-# and fails validation on the roster; this refuses it by name on both. What isn't sent stays
-# as it is, as the pages' forms send the current values back. move_signup changes the slot.
+# A quantity on a people position is dropped by the member page (detail_params) and fails
+# validation on the roster; this refuses it by name on both. What isn't sent stays as it
+# is, as the pages' forms send the current values back. move_signup changes the slot.
 #
 # The result is what get_signup_sheet shows the viewer. An organizer gets the roster row.
 # Anyone else gets on_behalf_of only if involved in the sign-up, as remove_signup does, and no
@@ -40,8 +46,8 @@ class Mcp::Tools::UpdateSignup < Mcp::Tool
       quantity: { type: "integer", minimum: 1, maximum: MAX_QUANTITY, description: "How many, on an item position only" },
       answer: { type: "string", description: "The answer to the position's question; an empty string clears it" },
       note: { type: "string", description: "A note for the organizers; an empty string clears it" },
-      person_id: { type: "string", description: "Who takes the place (per_): yourself or someone you may sign up. Unless on_behalf_of_id is sent, it's then on their behalf" },
-      on_behalf_of_id: { type: %w[string null], description: "Whose behalf it's on (per_); null or empty for whoever takes the place" }
+      person_id: { type: "string", description: "Who takes the place (per_), as the page's \"Who's doing it?\": yourself or someone you may sign up. Unless on_behalf_of_id is sent, it's then for them" },
+      on_behalf_of_id: { type: %w[string null], description: "Who the sign-up is for (per_), as the page's \"Who is this for?\"; null or empty for the person taking the place" }
     },
     required: %w[signup_id],
     closed: true
@@ -92,19 +98,22 @@ class Mcp::Tools::UpdateSignup < Mcp::Tool
     Mcp.find_by_neat_id(sheet.takers_for(ctx.person), id) || ctx.find(Person, id)
   end
 
+  # Who it's for: the page's answers to "Who is this for?" (and the audience on sheets open
+  # to anyone), then anyone the viewer can see, whom check_choices! then refuses.
   def on_behalf_of(signup, sheet, id, taker)
     return taker if id.blank?
     return signup.on_behalf_of if signup.on_behalf_of&.neat_id == id
 
-    Mcp.find_by_neat_id(sheet.on_behalf_of_choices_for(ctx.person, taker), id) || ctx.find(Person, id)
+    Mcp.find_by_neat_id(sheet.on_behalf_of_choices_for(ctx.person, position: signup.signup_position), id) || ctx.find(Person, id)
   end
 
   # SignupsController#check_choices!, for a sign-up that already exists.
   def check_choices!(signup, sheet)
+    position = signup.signup_position
     new_taker = signup.person_id_changed?
     problems = []
-    problems << "You can't sign up #{signup.person.identifier_name} on this sheet" if new_taker && !sheet.takers_for(ctx.person).exists?(id: signup.person_id)
-    if (new_taker || signup.on_behalf_of_id_changed?) && !sheet.on_behalf_of_choices_for(ctx.person, signup.person).exists?(id: signup.on_behalf_of_id)
+    problems << "You can't sign up #{signup.person.identifier_name} on this sheet" if new_taker && !sheet.may_sign_up?(ctx.person, signup.person, position)
+    if (new_taker || signup.on_behalf_of_id_changed?) && !sheet.on_behalf_of_choices_for(ctx.person, position: position).exists?(id: signup.on_behalf_of_id)
       problems << "You can't sign up on behalf of #{signup.on_behalf_of.identifier_name}"
     end
     invalid_argument!(problems.to_sentence) if problems.any?

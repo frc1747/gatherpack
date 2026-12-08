@@ -21,17 +21,39 @@ class Mcp::Tools::UpdateSignupTest < ActionDispatch::IntegrationTest
   end
 
   # The request the viewer's page makes: the member page while SignupPolicy#update?
-  # allows it, otherwise the roster.
+  # allows it, otherwise the roster. The member form sends an item's quantity back.
   def page_update(viewer, signup, **details)
     sign_in user(viewer)
     sheet = signup.signup_sheet
-    params = { signup: details }
     if SignupPolicy.new(user(viewer), signup).update?
-      patch signup_sheet_signup_path(sheet, signup), params: params
+      details = { quantity: signup.quantity, **details } if signup.signup_slot.items?
+      patch signup_sheet_signup_path(sheet, signup), params: { signup: who_for_params(signup, **details) }
     else
-      patch signup_sheet_roster_signup_path(sheet, signup), params: params
+      patch signup_sheet_roster_signup_path(sheet, signup), params: { signup: details }
     end
     sign_out user(viewer)
+  end
+
+  # The member page's answers for the tool's person_id and on_behalf_of_id: "Who
+  # is this for?" is on_behalf_of_id, blank meaning the taker, or else a new taker,
+  # or else who it's for now; "Who's doing it?" is person_id, or else the current
+  # taker. A blank person_id is left out, as the page has nothing to send for it.
+  def who_for_params(signup, person_id: nil, **details)
+    return details unless person_id.present? || details.key?(:on_behalf_of_id)
+
+    doer_id = person_id.presence || signup.person_id
+    for_id = if details.key?(:on_behalf_of_id)
+      details[:on_behalf_of_id].presence || doer_id
+    else
+      doer_id == signup.person_id ? signup.on_behalf_of_id : doer_id
+    end
+    details.merge(on_behalf_of_id: for_id, doer_ids: { for_id => doer_id })
+  end
+
+  # The refusal reasons the last page request showed.
+  def assert_page_says(*problems)
+    assert_response :unprocessable_entity
+    problems.each { |problem| assert_includes CGI.unescapeHTML(response.body), problem }
   end
 
   def assert_not_updated(error, viewer, signup, **options)
@@ -308,12 +330,41 @@ class Mcp::Tools::UpdateSignupTest < ActionDispatch::IntegrationTest
     assert_equal expected, after(signup, :person_id, :on_behalf_of_id, :note) { assert_nil update_signup(:guardian, signup, person_id: person(:beta_member).neat_id, note: "Kept").error }
   end
 
+  # On the page, a new taker with no on-behalf-of is the answer to "Who is this for?"
+  # too, so both are checked and both reasons show.
   test "a taker the viewer can't sign up is refused; one they can't see is not found" do
-    assert_not_updated("You can't sign up #{person(:ward).identifier_name} on this sheet", :alpha_member, @bake_day_cashier, person_id: person(:ward).neat_id)
+    ward = person(:ward).identifier_name
+    assert_not_updated("You can't sign up #{ward} on this sheet and You can't sign up on behalf of #{ward}", :alpha_member, @bake_day_cashier, person_id: person(:ward).neat_id)
     assert_not_updated("Not found", :alpha_member, @bake_day_cashier, person_id: person(:beta_member).neat_id)
     assert_not_updated("Not found", :alpha_member, @bake_day_cashier, person_id: "per_nonsense")
     assert_not_updated("Not found", :alpha_member, @bake_day_cashier, person_id: @alpha.neat_id)
     assert_equal [ person(:alpha_member).id ], after(@bake_day_cashier, :person_id) { page_update(:alpha_member, @bake_day_cashier, person_id: person(:ward).id) }
+    assert_page_says "You can't sign up #{ward} on this sheet", "You can't sign up on behalf of #{ward}"
+  end
+
+  test "a signer the sheet isn't open to is who it's for only where they bring items, as on the page" do
+    guardian = person(:guardian)
+    assert_not @sheet.open_to?(guardian)
+    brought = create_signup(@cookies, :guardian, @cleanup, on_behalf_of: person(:ward))
+
+    assert_equal [ guardian.id ], after(brought, :on_behalf_of_id) { page_update(:guardian, brought, on_behalf_of_id: guardian.id) }
+    assert_equal [ guardian.id ], after(brought, :on_behalf_of_id) { assert_nil update_signup(:guardian, brought, on_behalf_of_id: guardian.neat_id).error }
+
+    assert_equal [ person(:ward).id ], after(@ward_cashier, :on_behalf_of_id) { page_update(:guardian, @ward_cashier, on_behalf_of_id: guardian.id) }
+    assert_page_says "You can't sign up on behalf of #{guardian.identifier_name}"
+    assert_not_updated("You can't sign up on behalf of #{guardian.identifier_name}", :guardian, @ward_cashier, on_behalf_of_id: guardian.neat_id)
+  end
+
+  # The page makes the signer the one who brings items for whoever they're for.
+  test "a signer the sheet isn't open to can bring items for family, but not take a place" do
+    guardian = person(:guardian)
+    items = create_signup(@cookies, :ward, @cleanup, signed_up_by: guardian, on_behalf_of: person(:ward))
+
+    assert_equal [ guardian.id, person(:ward).id ], after(items, :person_id, :on_behalf_of_id) {
+      assert_nil update_signup(:guardian, items, person_id: guardian.neat_id, on_behalf_of_id: person(:ward).neat_id).error
+    }
+    assert_not_updated("You can't sign up #{guardian.identifier_name} on this sheet", :guardian, @ward_cashier,
+      person_id: guardian.neat_id, on_behalf_of_id: person(:ward).neat_id)
   end
 
   test "a blank person_id is refused by name where the page ignores it" do
@@ -325,8 +376,10 @@ class Mcp::Tools::UpdateSignupTest < ActionDispatch::IntegrationTest
   test "an organizer on their own sign-up takes the member page's taker check" do
     own = create_signup(@cashier, :organizer, @cleanup)
 
-    assert_not_updated("You can't sign up #{person(:ward).identifier_name} on this sheet", :organizer, own, person_id: person(:ward).neat_id)
+    ward = person(:ward).identifier_name
+    assert_not_updated("You can't sign up #{ward} on this sheet and You can't sign up on behalf of #{ward}", :organizer, own, person_id: person(:ward).neat_id)
     assert_equal [ own.person_id ], after(own, :person_id) { page_update(:organizer, own, person_id: person(:ward).id) }
+    assert_page_says "You can't sign up #{ward} on this sheet", "You can't sign up on behalf of #{ward}"
   end
 
   test "the roster has no taker, so an organizer's change is refused by name where the page drops it" do

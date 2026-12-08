@@ -39,14 +39,15 @@ class Mcp::Tools::PlaceSignupTest < ActionDispatch::IntegrationTest
   end
 
   # The request the viewer's page makes: organizers place from the roster,
-  # everyone else from the member page.
+  # everyone else from the member page, answering "Who is this for?" and
+  # "Who's doing it?" with the taker.
   def page_place(viewer, taker, slot, **details)
     sheet = slot.signup_sheet
-    params = { signup: { signup_slot_id: slot.id, person_id: person(taker).id, **details } }
+    taker_id = person(taker).id
     if sheet.organizer?(person(viewer)) && !sheet.archived?
-      post signup_sheet_roster_signups_path(sheet), params: params
+      post signup_sheet_roster_signups_path(sheet), params: { signup: { signup_slot_id: slot.id, person_id: taker_id, **details } }
     else
-      post signup_sheet_signups_path(sheet), params: params
+      post signup_sheet_signups_path(sheet), params: { signup: { signup_slot_id: slot.id, on_behalf_of_id: taker_id, doer_ids: { taker_id => taker_id }, **details } }
     end
   end
 

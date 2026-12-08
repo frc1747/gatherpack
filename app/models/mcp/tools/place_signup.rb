@@ -4,18 +4,21 @@
 # organizer always does).
 #
 # The pages leave the choice of path to the user; this tool takes the broader one
-# open to the viewer. With SignupPolicy#place? it mirrors RosterSignupsController#create
-# (lines 27-59): anyone in sheet.audience (line 30), on a draft or closed sheet too, in
-# any slot of the sheet, where Signup.place! refuses one turned off. Otherwise it
-# mirrors SignupsController#create (lines 26-40): SignupPolicy#create? (line 30), which
-# covers check_choices! (line 116) as the sign-up is always on the taker's own behalf,
-# and only slots still on (find_slot, line 84).
+# open to the viewer. With SignupPolicy#place? it mirrors RosterSignupsController#create:
+# anyone in sheet.audience, on a draft or closed sheet too, in any slot of the sheet,
+# where Signup.place! refuses one turned off. Otherwise it mirrors SignupsController#create
+# answering "Who is this for?" and "Who's doing it?" with the same person:
+# SignupPolicy#create? (SignupSheet#may_sign_up? at the position) covers the page's
+# check_choices! for the taker, Signup.place! checks who it's for against
+# SignupSheet#on_behalf_of_choices_for at the position, and only slots still on are taken
+# (find_slot).
 #
 # Narrower than the pages: no rule override, so a failing rule comes back as an invalid
-# argument even for an organizer (the roster's override_rules box); the sign-up is on
-# the taker's own behalf (no on_behalf_of_id, the default of both forms); and there is
-# no quantity or answer, so an item position or one with a required question comes back
-# as an invalid argument, as an empty form does.
+# argument even for an organizer (the roster's override_rules box); the sign-up is for the
+# person taking it (on the member page, the default "Who's doing it?" answer for anyone
+# who passes the position's rules); and there is no quantity or answer, so an item
+# position or one with a required question comes back as an invalid argument, as an empty
+# form does.
 #
 # Also narrower: an exact repeat is refused, where the pages place the person again. A
 # client that lost a response or repeats a call can't see the sheet the way a person
@@ -54,7 +57,7 @@ class Mcp::Tools::PlaceSignup < Mcp::Tool
     "organize it. Capacity and the position's rules always apply, and no one can override a rule here. Positions for items or with a required " \
     "question can't be taken here. Unlike the sign-up pages, this refuses an exact repeat of an active sign-up you made in the slot. " \
     "Everyone on the sign-up gets the usual email. Returns the new sign-up: person is who takes the place, signed_up_by is you, and " \
-    "on_behalf_of is whose behalf it is for, which here is the person taking it."
+    "on_behalf_of is who the sign-up is for, which here is the person taking it."
   scope :write
   feature :signups
   input_schema(
