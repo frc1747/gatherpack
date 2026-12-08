@@ -309,6 +309,15 @@ feature/signups-widget:
     anyone with nothing to show.
   audience: Everyone signed in
 
+feature/team-type-lint:
+  title: The build's style check passes again
+  emoji: "🧪"
+  description: >-
+    Fixes one line of upstream's latest update that its own style check
+    rejects, so the build's checks pass. Nothing changes for anyone using
+    GatherPack.
+  audience: Developers (style only)
+
 feature/test-hosts:
   title: Tests run against the right hosts again
   emoji: "🧪"
