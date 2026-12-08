@@ -31,7 +31,9 @@ class SignupSheet < ApplicationRecord
   enum :status, { draft: 0, open: 1, closed: 2, archived: 3 }, validate: true
   # Who sees names on the sheet page. Organizers always do.
   enum :names_permission, { everyone: 0, organizers: 1 }, prefix: :names, validate: true
-  # Whose behalf a sign-up can be on (see #on_behalf_of_choices_for).
+  # Whose behalf a sign-up can be on (see #on_behalf_of_choices_for). Set
+  # on save from the sheet's relationship types (#derive_on_behalf_of_mode);
+  # only anyone is chosen.
   enum :on_behalf_of_mode, { nobody_else: 0, related_people: 1, anyone: 2 }, prefix: :on_behalf_of, validate: true
 
   validates :title, presence: true
@@ -41,6 +43,8 @@ class SignupSheet < ApplicationRecord
 
   normalizes :others_relationship_type_ids, with: ->(ids) { Array(ids).compact_blank.uniq }
 
+  before_validation :derive_on_behalf_of_mode
+
   after_create :add_creator_as_organizer
   after_update_commit :reschedule_reminders, if: :saved_change_to_reminder_days?
 
@@ -48,6 +52,10 @@ class SignupSheet < ApplicationRecord
 
   def self.ransackable_attributes(auth_object = nil)
     [ "title", "status", "team_id", "updated_at" ]
+  end
+
+  def self.ransackable_associations(auth_object = nil)
+    []
   end
 
   def identifier_name
@@ -106,6 +114,15 @@ class SignupSheet < ApplicationRecord
       within = [ cap.id ] + cap.all_descendant_ids
       (above + below) & within
     end.uniq
+  end
+
+  # Events a sheet may still take: those from the start of today on.
+  def self.upcoming_events(events)
+    events.where(start_time: Time.current.beginning_of_day..)
+  end
+
+  def self.upcoming_event?(event)
+    event.start_time >= Time.current.beginning_of_day
   end
 
   # The teams a person may create a sheet for: all for admins, the teams
@@ -185,19 +202,41 @@ class SignupSheet < ApplicationRecord
     audience.where(id: [ signer.id ] + related_ids(signer))
   end
 
-  # Whose behalf a sign-up taken by the taker may be on, by the sheet's
-  # on_behalf_of_mode: only the taker, the taker or someone related to the
-  # signer through the "sign up others" types, or anyone the sheet is open to.
-  def on_behalf_of_choices_for(signer, taker)
-    return Person.none if taker.nil?
+  # Whose behalf a sign-up the signer makes at the position may be on: the
+  # answers to "Who is this for?" (#for_choices_for), and on sheets open to
+  # anyone, anyone the sheet is open to. The taker argument is unused; it's
+  # kept for callers that still pass it. Without a position, the signer
+  # counts as an answer as at item positions.
+  def on_behalf_of_choices_for(signer, _taker = nil, position: nil)
+    return Person.none if signer.nil?
 
-    if on_behalf_of_related_people?
-      Person.where(id: [ taker.id ] + related_ids(signer))
-    elsif on_behalf_of_anyone?
-      Person.where(id: taker.id).or(Person.where(id: audience.select(:id)))
-    else
-      Person.where(id: taker.id)
-    end
+    people = Person.where(id: for_choices_for(signer, position).map(&:id))
+    on_behalf_of_anyone? ? people.or(Person.where(id: audience.select(:id))) : people
+  end
+
+  # The answers to "Who is this for?" in the sign up dialog, the signer
+  # first: the signer and the people related to them through the "sign up
+  # others" types. A signer the sheet isn't open to only gets relatives who
+  # are in the audience, and is an answer themselves only at item
+  # positions, which they bring (and with no position given).
+  def for_choices_for(signer, position)
+    return [] if signer.nil?
+
+    relatives = Person.where(id: related_ids(signer)).order(:last_name, :first_name)
+    return [ signer ] + relatives.to_a if open_to?(signer)
+
+    relatives = relatives.where(id: audience.select(:id)).to_a
+    (position.nil? || position.items?) && relatives.any? ? [ signer ] + relatives : relatives
+  end
+
+  # Whether the signer may put this person in a place at the position:
+  # anyone in #takers_for, or themselves bringing items when someone they
+  # can sign up is in the audience.
+  def may_sign_up?(signer, person, position)
+    return false if signer.nil? || person.nil?
+    return true if takers_for(signer).exists?(id: person.id)
+
+    person.id == signer.id && position.items? && takers_for(signer).exists?
   end
 
   # Whether the two are the same person or related by any relationship type.
@@ -275,6 +314,15 @@ class SignupSheet < ApplicationRecord
     ids = Relationship.where(parent_id: signer.id, relationship_type_id: types.map(&:id)).pluck(:child_id)
     ids += Relationship.where(child_id: signer.id, relationship_type_id: symmetric).pluck(:parent_id) if symmetric.any?
     ids.uniq
+  end
+
+  # Ticked relationship types turn family sign-ups on; anyone is the one
+  # mode chosen on its own, and is kept. A value that isn't a mode is left
+  # for the enum's validation to refuse.
+  def derive_on_behalf_of_mode
+    return unless on_behalf_of_mode.nil? || on_behalf_of_nobody_else? || on_behalf_of_related_people?
+
+    self.on_behalf_of_mode = others_relationship_type_ids.present? ? :related_people : :nobody_else
   end
 
   def others_relationship_types_trusted
