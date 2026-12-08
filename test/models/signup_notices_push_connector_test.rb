@@ -34,17 +34,30 @@ class SignupNoticesPushConnectorTest < ActiveSupport::TestCase
   test "a reminder goes to the phones of the people it emails who opted in" do
     opt_in :student, :admin, :outsider
 
-    assert_enqueued_jobs(3, only: SendEmailJob) { notices.reminder(@signup) }
+    assert_enqueued_jobs(3, only: SendEmailJob) { notices.reminder([ @signup ]) }
 
     assert_equal [ person(:student), person(:admin) ].map { |p| p.user.id }.sort, pushed_user_ids
     assert_equal [ "Reminder: Cashier, Game Day" ] * 2, push_titles
     assert_equal [ "/signup_sheets/#{@sheet.to_param}" ] * 2, push_paths
   end
 
+  test "each person gets one push for the sign-ups at the event they were emailed about" do
+    opt_in :student, :admin
+    cook = Signup.place!(slot: slot_for(@cook), person: person(:student), signed_up_by: person(:student))
+    clear_enqueued_jobs
+
+    assert_enqueued_jobs(3, only: SendEmailJob) { notices.reminder([ @signup, cook ]) }
+
+    titles = enqueued_pushes.to_h { |job| [ PushSubscription.find(job[:args][1]["_aj_globalid"].split("/").last).user_id, job[:args][2] ] }
+    assert_equal "Reminder: Game Day, Sat Oct 24 (Cashier, Cook)", titles[person(:student).user.id]
+    assert_equal "Reminder: Cashier, Game Day", titles[person(:admin).user.id]
+    assert_equal [ "/signup_sheets/#{@sheet.to_param}" ] * 2, push_paths
+  end
+
   test "the title names no one" do
     opt_in :admin
 
-    notices.reminder(@signup)
+    notices.reminder([ @signup ])
 
     assert_no_match(/Student|Sibling|Admin/, push_titles.join)
   end
@@ -82,7 +95,7 @@ class SignupNoticesPushConnectorTest < ActiveSupport::TestCase
   end
 
   test "people who haven't opted in get no push" do
-    notices.reminder(@signup)
+    notices.reminder([ @signup ])
 
     assert_empty enqueued_pushes
   end
@@ -91,7 +104,7 @@ class SignupNoticesPushConnectorTest < ActiveSupport::TestCase
     opt_in :student
     apply_push_settings(push: false, signups: true, isolated: false)
 
-    assert_enqueued_jobs(3, only: SendEmailJob) { notices.reminder(@signup) }
+    assert_enqueued_jobs(3, only: SendEmailJob) { notices.reminder([ @signup ]) }
 
     assert_empty enqueued_pushes
   end
@@ -100,7 +113,7 @@ class SignupNoticesPushConnectorTest < ActiveSupport::TestCase
     opt_in :student
     apply_push_settings(signups: false, isolated: false)
 
-    notices.reminder(@signup)
+    notices.reminder([ @signup ])
 
     assert_empty enqueued_pushes
   end
@@ -110,14 +123,14 @@ class SignupNoticesPushConnectorTest < ActiveSupport::TestCase
 
     replacing(GatherPack::PushChannel, :deliver, ->(*, **) { raise "push is down" }) do
       assert_enqueued_jobs(3, only: SendEmailJob) do
-        assert_nothing_raised { notices.reminder(@signup) }
+        assert_nothing_raised { notices.reminder([ @signup ]) }
       end
     end
   end
 
   test "an error from the emails still raises" do
     replacing(SendEmailJob, :perform_later, ->(*) { raise "queue is down" }) do
-      assert_raises(RuntimeError) { notices.reminder(@signup) }
+      assert_raises(RuntimeError) { notices.reminder([ @signup ]) }
     end
   end
 end

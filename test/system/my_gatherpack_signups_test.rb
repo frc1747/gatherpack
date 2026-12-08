@@ -94,7 +94,7 @@ class MyGatherpackSignupsSystemTest < ApplicationSystemTestCase
     page.driver.browser.manage.window.resize_to(1400, 1400)
   end
 
-  test "at 390 px a guardian picks a child under who is taking the place" do
+  test "at 390 px a guardian picks a child under who it is for" do
     sheet = create_world_sheet(others_relationship_type_ids: [ @parent_of.id ])
     position = sheet.signup_positions.create!(name: "Cashier", capacity: 2)
     sign_in person(:parent).user
@@ -102,7 +102,7 @@ class MyGatherpackSignupsSystemTest < ApplicationSystemTestCase
 
     visit signup_sheet_path(sheet)
     click_link "Sign up"
-    find("input[name='signup[person_id]'][value='#{person(:student).id}']").click
+    find("input[name='signup[on_behalf_of_id]'][value='#{person(:student).id}']").click
     click_button "Sign up"
 
     assert_text "Places you signed others up for"
@@ -121,6 +121,7 @@ class MyGatherpackSignupsSystemTest < ApplicationSystemTestCase
 
     visit signup_sheet_path(sheet)
     click_link "Sign up"
+    choose "Someone else…"
     find("#on_behalf_of_picker input[role=combobox]").fill_in(with: "Two")
     find("[role=option]", text: "StudentTwo World").click
     click_button "Sign up"
@@ -161,6 +162,7 @@ class MyGatherpackSignupsSystemTest < ApplicationSystemTestCase
     visit signup_sheet_path(sheet)
     click_link "Sign up"
     find("input[name='signup[on_behalf_of_id]'][value='#{person(:student).id}']").click
+    find("input[name='signup[doer_ids][#{person(:student).id}]'][value='#{person(:parent).id}']").click
     click_button "Sign up"
 
     assert_text "Your places"

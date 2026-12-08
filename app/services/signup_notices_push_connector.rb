@@ -3,9 +3,23 @@
 # A confirmation (the person just acted) and an organizer's message (free
 # text) don't. The emails are queued first, and a failure here can't stop them.
 module SignupNoticesPushConnector
-  def reminder(signup)
-    result = super
-    push_to_emailed("Reminder: #{signup_label(signup)}") { signup.signup_sheet }
+  # One push per person emailed, titled like their email. When it lists
+  # several sign-ups, the title names the positions too, since a push has
+  # no body to list them in.
+  def reminder(signups)
+    signups = Array(signups)
+    reminded = @reminder_subjects = {}
+    result = begin
+      super
+    ensure
+      @reminder_subjects = nil
+    end
+    push_to(reminded.keys) do |person|
+      theirs = signups.select { |signup| recipients(signup).include?(person) }
+      title = reminded[person]
+      title += " (#{theirs.map { |signup| signup.signup_position.name }.uniq.join(", ")})" unless theirs.one?
+      [ title, theirs.first.signup_sheet ]
+    end
     result
   end
 
@@ -37,6 +51,7 @@ module SignupNoticesPushConnector
       @emailed_people = []
       count = super
       @emailed_people = people.compact.uniq.select { |person| person.user&.email.present? } if count.positive?
+      @emailed_people.each { |person| @reminder_subjects[person] = subject } if @reminder_subjects
       count
     end
 
@@ -46,10 +61,16 @@ module SignupNoticesPushConnector
 
     # The block gives the sheet to open for a person.
     def push_to_emailed(title)
+      push_to(@emailed_people) { |person| [ title, yield(person) ] }
+    end
+
+    # The block gives the title and the sheet to open for a person.
+    def push_to(people)
       return unless GatherPack::PushChannel.available?
 
-      @emailed_people.each do |person|
-        path = Rails.application.routes.url_helpers.signup_sheet_path(yield(person))
+      people.each do |person|
+        title, sheet = yield(person)
+        path = Rails.application.routes.url_helpers.signup_sheet_path(sheet)
         GatherPack::PushChannel.deliver(person, topic: :shifts, title: title, path: path)
       end
     rescue StandardError => e
