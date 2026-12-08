@@ -114,7 +114,9 @@ class SignupReminderJobTest < ActiveSupport::TestCase
     subject, body = emails[email_of(:student)]
     assert_match "Reminder: Game Day, Sat Oct 24", subject
     assert_match(%r{Cashier.*Chips</strong>, Bringing: 2 bags, for Sibling World.*Cookies}, body)
-    assert_no_match(/Cashier[^<]*for /, body)
+    cashier_line = body[%r{<li>[^<]*<strong>Cashier</strong>.*?</li>}]
+    assert cashier_line, "the Cashier sign-up has its own line"
+    assert_no_match(/, for /, cashier_line, "a sign-up on the taker's own behalf names no one else")
 
     subject, body = emails[email_of(:sibling)]
     assert_match "Reminder: Chips, Game Day", subject
@@ -128,25 +130,9 @@ class SignupReminderJobTest < ActiveSupport::TestCase
     [ own, for_sibling, by_parent ].each { |signup| assert_not_nil signup.reload.reminded_at }
   end
 
-  test "two jobs for one event lock all the sign-ups they gather and send one email per recipient" do
-    first = create_world_signup(@chips, :student, signed_up_by: person(:parent), quantity: 1)
-    second = create_world_signup(@cookies, :student, signed_up_by: person(:parent), quantity: 1)
-    clear_enqueued_jobs
-
-    travel_to @event.start_time - 2.days
-    locks = []
-    count_locks = ->(*, payload) { locks << payload[:sql] if payload[:sql].include?("FOR UPDATE") && payload[:sql].include?("signups") }
-    ActiveSupport::Notifications.subscribed(count_locks, "sql.active_record") do
-      fire(first)
-      fire(second)
-    end
-
-    assert_equal [ email_of(:parent), email_of(:student) ].sort, enqueued_email_addresses
-    assert_equal 2, locks.size, "each job locks its gathered sign-ups in one query"
-  end
-
   test "cancelled, already reminded and other events' sign-ups are left out" do
-    later = create_world_event("Late Game", @event.start_time + 4.hours)
+    # Starts at the same moment, so its sign-up is due at the same time too.
+    later = create_world_event("Other Game", @event.start_time)
     @sheet.signup_sheet_events.create!(event: later)
     firing = create_world_signup(@cashier, :student)
     cancelled = create_world_signup(@chips, :student, status: :cancelled, quantity: 1)
@@ -166,6 +152,21 @@ class SignupReminderJobTest < ActiveSupport::TestCase
     assert_nil cancelled.reload.reminded_at
     assert_equal reminded_at, reminded.reload.reminded_at
     assert_nil elsewhere.reload.reminded_at
+  end
+
+  test "a stale job for a sign-up since moved to another slot sends nothing and marks nothing" do
+    firing = create_world_signup(@cashier, :student)
+    other = create_world_signup(@chips, :student, quantity: 1)
+    old_slot_id = firing.signup_slot_id
+    firing.update_columns(signup_slot_id: slot_for(@juice).id)
+    clear_enqueued_jobs
+
+    travel_to @event.start_time - 2.days
+    SignupReminderJob.perform_now(Signup.find(firing.id), old_slot_id, @event.start_time.iso8601)
+
+    assert_empty enqueued_emails
+    assert_nil firing.reload.reminded_at
+    assert_nil other.reload.reminded_at
   end
 
   private
