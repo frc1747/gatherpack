@@ -230,6 +230,43 @@ class FormNextStepTest < ActiveSupport::TestCase
     assert_item to_dos(:parent_a1).sole, person: :parent_a1, text: "Fill in <strong>Meal Choices</strong> for A1", link: edit_link(form, :a1)
   end
 
+  test "a signature someone could give doesn't count before there's an answer they can write" do
+    guardian_answers = create_world_form("Guardian Answers")
+    add_choice(guardian_answers, "Parent Phone", [ "Home", "Mobile" ], required: true, write_permission: "guardians")
+    add_signature(guardian_answers, signer: "subject")
+    leader_answers = create_world_form("Leader Answers")
+    add_choice(leader_answers, "Leader Check", [ "Done" ], required: true, write_permission: "leaders")
+    add_signature(leader_answers, signer: "guardian")
+
+    assert_empty to_dos(:a1)
+    assert_item to_dos(:parent_a1).sole, person: :parent_a1, text: "Fill in <strong>Guardian Answers</strong> for A1",
+      link: edit_link(guardian_answers, :a1)
+  end
+
+  test "a hidden question only leaders can see or change waits on a leader" do
+    with_settings(feature_person_fields: "true") do
+      form = create_world_form
+      add_choice(form, "Sandwich", [ "Slim 1" ])
+      add_choice(form, "Leader Read", [ "Done" ], required: true, read_permission: "leaders")
+      add_profile_question(form, create_world_field("Leader Field", read: "leaders", write: "leaders"), "update_profile", required: true)
+      respond(form, :a1, as: :a1, answers: { "sandwich" => "Slim 1" })
+
+      assert_equal [ "<strong>Meal Choices</strong>: waiting for an answer from a leader" ], to_dos(:a1).map { |item| item.text.to_s }
+      assert_equal [ "<strong>Meal Choices</strong>: waiting for an answer from a leader" ], to_dos(:parent_a1).map { |item| item.text.to_s }
+    end
+  end
+
+  test "a guardian who can read but not respond is linked to the response page" do
+    form = create_world_form(respond: "self_and_leaders", read: "family")
+    assert_item to_dos(:parent_a1).sole, person: :a1, text: "Fill in <strong>Meal Choices</strong>", link: show_link(form, :a1)
+    assert_item to_dos(:a1).sole, person: :a1, text: "Fill in <strong>Meal Choices</strong>", link: edit_link(form, :a1)
+
+    add_choice(form, "Shirt Size", [ "S", "M" ], required: true, write_permission: "self")
+    add_choice(form, "Leader Check", [ "Done" ], required: true, write_permission: "self_and_leaders")
+    respond(form, :a1, as: :den_a_leader, answers: { "leader_check" => "Done" })
+    assert_item to_dos(:parent_a1).sole, person: :a1, text: "Fill in <strong>Meal Choices</strong>", link: show_link(form, :a1)
+  end
+
   test "a form only leaders can fill in isn't listed for the family" do
     create_world_form("Leaders Respond", respond: "leaders", read: "family")
     questions = create_world_form("Leaders Answer")

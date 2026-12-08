@@ -68,7 +68,7 @@ class FormNextStep
     if submission&.pending?
       submitted_to_do(subject, submission, access: access, own: own, ward_name: ward_name)
     elsif can_act?(subject_access(subject, has_response: response.present?))
-      item(subject, subject, start_verb(response))
+      item(subject, subject, start_verb(response), link: fill_in_link(access, subject))
     elsif !own && can_act?(access)
       item(reader, subject, start_verb(response), " for #{ward_name}")
     end
@@ -122,40 +122,54 @@ class FormNextStep
     if missing.any? { |question| access.question_writable?(question) }
       item(reader, subject, "Fill in ", (" for #{ward_name}" unless own), link: edit)
     elsif !own && missing.any? { |question| subject_access(subject).question_writable?(question) }
-      item(subject, subject, "Fill in ", link: edit)
+      item(subject, subject, "Fill in ", link: fill_in_link(access, subject))
     elsif missing.empty? && !own && signers.include?(:guardian)
       item(reader, subject, "Sign ", " for #{ward_name}")
     elsif missing.empty? && signers.include?(:subject)
       item(subject, subject, "Sign ")
     else
-      text = helpers.safe_join([ helpers.content_tag(:strong, form.title), ": waiting for #{waiting_for(submission, access).to_sentence}" ])
+      text = helpers.safe_join([ helpers.content_tag(:strong, form.title), ": waiting for #{waiting_for(submission, access, subject).to_sentence}" ])
       to_do_item(subject, subject, text, link: urls.form_response_url(form, subject.id))
     end
   end
 
   # What the submission still needs, in the response page's words, naming
   # only questions the reader may see; a hidden one says who answers it.
-  def waiting_for(submission, access)
+  def waiting_for(submission, access, subject)
     answers = submission.missing_questions.map do |question|
-      access.question_readable?(question) ? "an answer to #{question.label}" : "an answer from #{answerer(question)}"
+      access.question_readable?(question) ? "an answer to #{question.label}" : "an answer from #{answerer(question, subject)}"
     end
     answers.uniq + submission.missing_signatures.map { |question| "#{question.signer_waiting_text} on #{question.label}" }
   end
 
-  def answerer(question)
-    AudienceLevels.reaches?(question.effective_write_permission, :guardian) ? "a guardian" : "a leader"
+  # A guardian when one of the subject's guardians may give the answer
+  # (question and person field levels alike), else a leader.
+  def answerer(question, subject)
+    @guardians ||= {}
+    guardians = @guardians[subject.id] ||= subject.guardians.to_a
+    writable = guardians.any? { |guardian| FormAccess.new(guardian, subject, form, in_audience: true, has_response: true).question_writable?(question) }
+    writable ? "a guardian" : "a leader"
   end
 
-  # Whether the person access is for can do anything on the form now: as on
-  # the Forms tab (FormsHelper::Entry#viewer_can_act?), by each question's
-  # own write level and, for questions that update the profile, the field's.
+  # Where the reader goes about a form the subject fills in: the fill-in
+  # page when the reader may respond too, else the page they may read (as
+  # the Forms tab links).
+  def fill_in_link(access, subject)
+    access.can_respond? ? urls.edit_form_response_url(form, subject.id) : urls.form_response_url(form, subject.id)
+  end
+
+  # Whether the person access is for can fill in and submit the form, as the
+  # fill-in page allows: an answer they may write (each question's own level
+  # and, for questions that update the profile, the field's), or, on a form
+  # with nothing to answer, a signature they may give.
   def can_act?(access)
     return false unless access.can_respond?
 
-    questions = form.form_questions.to_a
-    return true if questions.none? { |question| question.answerable? || question.signature? }
+    answerable = form.answerable_questions
+    return answerable.any? { |question| access.question_writable?(question) } if answerable.any?
 
-    questions.any? { |question| access.question_writable?(question) || (question.signature? && access.can_sign?(question)) }
+    signatures = form.signature_questions
+    signatures.empty? || signatures.any? { |question| access.can_sign?(question) }
   end
 
   # The subject acting for themselves.
