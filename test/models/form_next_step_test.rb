@@ -1,0 +1,170 @@
+require "test_helper"
+require_relative "../support/forms_world"
+require_relative "../support/settings_test_helper"
+
+# Who has to act next on a form, as the Weekly Infodump's "To do" lists it.
+# In the world A1 is ParentA1's ward and has their own login; the default
+# form asks the Pack (students and leaders, not parents) and is open to
+# family.
+class FormNextStepTest < ActiveSupport::TestCase
+  include FormsWorld
+  include SettingsTestHelper
+
+  setup do
+    build_person_fields_world
+  end
+
+  test "a reader who can respond fills in their own form" do
+    form = create_world_form
+    item = to_dos(:a1).sole
+    assert_item item, person: :a1, text: "Fill in <strong>Meal Choices</strong>", link: edit_link(form, :a1)
+  end
+
+  test "a reader signs their own form once it's filled in" do
+    form = create_world_form
+    add_signature(form, signer: "subject")
+    respond(form, :a1, as: :a1, answers: {})
+
+    item = to_dos(:a1).sole
+    assert_item item, person: :a1, text: "Sign <strong>Meal Choices</strong>", link: show_link(form, :a1)
+  end
+
+  test "a ward's form the ward can respond to is under the ward" do
+    form = create_world_form
+    item = to_dos(:parent_a1).sole
+    assert_item item, person: :a1, text: "Fill in <strong>Meal Choices</strong>", link: edit_link(form, :a1)
+  end
+
+  test "a ward's form only guardians can fill in is under the reader" do
+    form = create_world_form(respond: "guardians", read: "guardians")
+    item = to_dos(:parent_a1).sole
+    assert_item item, person: :parent_a1, text: "Fill in <strong>Meal Choices</strong> for A1", link: edit_link(form, :a1)
+    assert_empty to_dos(:a1), "A1 can't act on it"
+  end
+
+  test "a ward's form moves to the reader once the ward submits and a guardian's signature is left" do
+    form = create_world_form
+    add_signature(form, signer: "guardian")
+    assert_item to_dos(:parent_a1).sole, person: :a1, text: "Fill in <strong>Meal Choices</strong>", link: edit_link(form, :a1)
+
+    respond(form, :a1, as: :a1, answers: {})
+    assert_item to_dos(:parent_a1).sole, person: :parent_a1, text: "Sign <strong>Meal Choices</strong> for A1", link: show_link(form, :a1)
+  end
+
+  test "a ward's form waiting on a leader's paper signature stays under the ward" do
+    form = create_world_form
+    add_signature(form, signer: "leader")
+    respond(form, :a1, as: :a1, answers: {})
+
+    item = to_dos(:parent_a1).sole
+    assert_item item, person: :a1, text: "<strong>Meal Choices</strong>: waiting for a leader&#39;s signature (paper) on Consent",
+      link: show_link(form, :a1)
+  end
+
+  test "a reader's own form waiting on a guardian reads as waiting" do
+    form = create_world_form
+    add_signature(form, signer: "guardian")
+    respond(form, :a1, as: :a1, answers: {})
+
+    assert_item to_dos(:a1).sole, person: :a1, text: "<strong>Meal Choices</strong>: waiting for a guardian&#39;s signature on Consent",
+      link: show_link(form, :a1)
+  end
+
+  test "a form with no deadline is listed every time until it's complete, then left out" do
+    form = create_world_form
+    add_signature(form, signer: "guardian")
+    assert_nil to_dos(:parent_a1).sole.due
+    assert_equal 1, to_dos(:parent_a1).size, "still listed a week later"
+
+    respond(form, :a1, as: :a1, answers: {})
+    sign(form, :a1, as: :parent_a1)
+    assert form.response_for(person(:a1)).complete?
+    assert_empty to_dos(:parent_a1)
+    assert_empty to_dos(:a1)
+  end
+
+  test "the due date is the deadline's date in the site's time zone" do
+    with_settings(time_zone: "Eastern Time (US & Canada)") do
+      create_world_form(closes_at: Time.utc(2030, 3, 6, 2, 0))
+      assert_equal Date.new(2030, 3, 5), to_dos(:a1).sole.due
+    end
+  end
+
+  test "a withdrawn response is owed again" do
+    form = create_world_form
+    respond(form, :a1, as: :a1, answers: {})
+    assert_empty to_dos(:a1)
+
+    form.response_for(person(:a1)).active_submission.withdraw!(by: person(:a1))
+    assert_item to_dos(:a1).sole, person: :a1, text: "Fill in <strong>Meal Choices</strong>", link: edit_link(form, :a1)
+  end
+
+  test "closed forms, forms past their deadline, drafts and forms not asking anyone in the family are left out" do
+    create_world_form("Closed", status: :closed)
+    create_world_form("Draft", status: :draft)
+    create_world_form("Den B only", include: [ @den_b ])
+    past = create_world_form("Past deadline")
+    past.update_columns(closes_at: 1.hour.ago)
+
+    assert_empty to_dos(:parent_a1)
+  end
+
+  test "a student with their own login and their guardian each see the form under the student" do
+    form = create_world_form
+    assert_item to_dos(:a1).sole, person: :a1, text: "Fill in <strong>Meal Choices</strong>", link: edit_link(form, :a1)
+    assert_item to_dos(:parent_a1).sole, person: :a1, text: "Fill in <strong>Meal Choices</strong>", link: edit_link(form, :a1)
+  end
+
+  test "two wards' forms and the guardian's own each go under whoever acts" do
+    relate_world(:parent_a1, :a2, @parent_of)
+    form = create_world_form(include: [ @pack, person(:parent_a1) ])
+    add_signature(form, signer: "guardian_if_minor")
+    respond(form, :a2, as: :a2, answers: {})
+
+    items = to_dos(:parent_a1).map { |item| [ item.person.first_name, item.text.to_s ] }
+    assert_equal [
+      [ "ParentA1", "Fill in <strong>Meal Choices</strong>" ],
+      [ "A1", "Fill in <strong>Meal Choices</strong>" ],
+      [ "ParentA1", "Sign <strong>Meal Choices</strong> for A2" ]
+    ], items
+  end
+
+  test "wards who share a first name are named in full" do
+    twin = Person.create!(first_name: "A1", last_name: "Twin")
+    Membership.create!(person: twin, team: @den_a)
+    Relationship.create!(parent: person(:parent_a1), child: twin, relationship_type: @parent_of, created_by: person(:admin))
+    create_world_form(respond: "guardians", read: "guardians")
+
+    texts = to_dos(:parent_a1).map { |item| item.text.to_s }
+    assert_equal [ "Fill in <strong>Meal Choices</strong> for A1 World", "Fill in <strong>Meal Choices</strong> for A1 Twin" ].sort, texts.sort
+  end
+
+  test "Remind links to the same places" do
+    form = create_world_form
+    add_signature(form, signer: "guardian")
+    respond(form, :a1, as: :a1, answers: {})
+    sender = FormReminderSender.new(form, [ person(:a1), person(:a2) ])
+
+    assert_includes sender.body(person(:parent_a1)), show_link(form, :a1)
+    assert_includes sender.body(person(:a2)), edit_link(form, :a2)
+    assert_equal show_link(form, :a1), FormNextStep.new(form).link_for(person(:a1))
+  end
+
+  private
+
+  def to_dos(reader)
+    FormNextStep.to_dos(person(reader))
+  end
+
+  def assert_item(item, person:, text:, link:)
+    assert_equal [ person(person).id, "Forms", text, link ], [ item.person.id, item.kind, item.text.to_s, item.link ]
+  end
+
+  def edit_link(form, subject)
+    Rails.application.routes.url_helpers.edit_form_response_url(form, person(subject).id)
+  end
+
+  def show_link(form, subject)
+    Rails.application.routes.url_helpers.form_response_url(form, person(subject).id)
+  end
+end
