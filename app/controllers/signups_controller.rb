@@ -164,13 +164,15 @@ class SignupsController < InternalController
     end
 
     # The person it's for if they can take the place; else the signer if
-    # they can, or else still the person it's for, so their rule's reason
-    # shows on saving.
+    # they can. If neither can, whichever rule reason applies shows on
+    # saving: the person it's for when the signer could sign them up (in the
+    # audience), otherwise the signer's.
     def default_doer(for_person, choices = doer_choices(for_person))
       return signer if position.items? || for_person == signer
       return choices.first if choices.any?
+      return signer if can_take_place?(signer)
 
-      can_take_place?(signer) ? signer : for_person
+      @signup_sheet.takers_for(signer).exists?(id: for_person.id) ? for_person : signer
     end
 
     # The answer to "Who is this for?", or the person picked after "Someone

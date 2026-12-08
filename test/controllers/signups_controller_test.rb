@@ -456,6 +456,18 @@ class SignupsControllerTest < ActionDispatch::IntegrationTest
       post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: @slot.id, on_behalf_of_id: person(:student).id } }
     end
     assert Signup.exists?(signup_slot: @slot, person: person(:student), on_behalf_of: person(:student))
+
+    # A parents-only sheet: the child isn't in the audience, so the parent's own reason shows.
+    parents_only = create_world_sheet("Parents Only", team: @students, others_relationship_type_ids: [ @parent_of.id ])
+    parents_only.signup_audience_rules.create!(effect: :include, target_type: :person, person: person(:parent), created_by: person(:admin))
+    greeter = parents_only.signup_positions.create!(name: "Greeter", capacity: 2)
+    greeter.signup_position_rules.create!(kind: :badge, badge_ids: [ @license_badge.id ])
+
+    assert_no_difference "Signup.count" do
+      post signup_sheet_signups_path(parents_only), params: { signup: { signup_slot_id: slot_for(greeter).id, on_behalf_of_id: person(:student).id } }
+    end
+    assert_response :unprocessable_entity
+    assert_select ".alert", text: /Needs the Alcohol License badge/
   end
 
   test "a parent the sheet isn't open to can't sign up for family it isn't open to" do
