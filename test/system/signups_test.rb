@@ -59,8 +59,11 @@ class SignupsTest < ApplicationSystemTestCase
     assert_checked_field "Me (Parent)"
     assert_no_text "Who's doing it for"
 
+    hidden_answer_disabled = "document.querySelector('#doer_for_#{person(:student).id}').disabled"
+    assert page.evaluate_script(hidden_answer_disabled), "a hidden \"Who's doing it?\" isn't sent"
     choose "Student World"
     assert_text "Who's doing it for Student World?"
+    assert_not page.evaluate_script(hidden_answer_disabled)
     within "#doer_for_#{person(:student).id}" do
       assert_checked_field "Student World"
       choose "Me"

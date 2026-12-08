@@ -7,7 +7,7 @@ class SignupsController < InternalController
   before_action :set_signup_sheet
   before_action :set_signup, only: %i[ edit update destroy ]
 
-  helper_method :for_choices, :doer_choices, :someone_else_offered?, :someone_else_picked?
+  helper_method :for_choices, :doer_choices, :someone_else_offered?, :someone_else_picked?, :someone_else_person
 
   # The "Who is this for?" answer that opens the picker on sheets open to
   # anyone.
@@ -111,16 +111,12 @@ class SignupsController < InternalController
     end
 
     # The answers to "Who's doing it?" when the sign-up is for this person:
-    # them, if they could take the place themselves, then the signer if they
-    # could too. Empty when the signer brings it (items) or it's for the
-    # signer.
+    # each of them and the signer who could take the place. Empty when the
+    # signer brings it (items) or it's for the signer.
     def doer_choices(for_person)
       return [] if position.items? || for_person.nil? || for_person == signer
 
-      choices = []
-      choices << for_person if can_take_place?(for_person)
-      choices << signer if choices.any? && can_take_place?(signer)
-      choices
+      [ for_person, signer ].select { |someone| can_take_place?(someone) }
     end
 
     # In the audience through the signer, and passing the position's rules.
@@ -143,9 +139,22 @@ class SignupsController < InternalController
     # answer.
     def someone_else_picked?(signup)
       return false unless someone_else_offered?
-      return true if signup_params[:on_behalf_of_id] == SOMEONE_ELSE
+      return true if someone_else_posted?
 
       signup.on_behalf_of.present? && for_choices.exclude?(signup.on_behalf_of)
+    end
+
+    def someone_else_posted?
+      signup_params[:on_behalf_of_id] == SOMEONE_ELSE
+    end
+
+    # Who the picker is filled in with when "Someone else…" is shown: the
+    # person the sign-up is for, unless "Someone else…" was posted without
+    # a name.
+    def someone_else_person(signup)
+      return if someone_else_posted? && signup_params[:someone_else_id].blank?
+
+      signup.on_behalf_of if someone_else_picked?(signup)
     end
 
     # Who takes the place (or brings the items) when the sign-up is for this
@@ -154,11 +163,11 @@ class SignupsController < InternalController
     # sign-up, or someone picked by name (covering for them); otherwise the
     # person it's for if they can take the place.
     def chosen_doer(for_person)
-      picked = signup_params.dig(:doer_ids, for_person.id).presence unless position.items?
+      picked = signup_params.dig(:doer_ids, for_person.id).presence unless position.items? || someone_else_posted?
       return Person.find(picked) if picked
       return @signup.person if @signup&.persisted? && @signup.on_behalf_of_id == for_person.id
       return signer if position.items? || for_person == signer
-      return signer if for_choices.exclude?(for_person) && can_take_place?(signer)
+      return signer if (someone_else_posted? || for_choices.exclude?(for_person)) && can_take_place?(signer)
 
       default_doer(for_person)
     end
@@ -190,7 +199,7 @@ class SignupsController < InternalController
     def check_choices!(signup)
       new_taker = signup.new_record? || signup.person_id_changed?
       problems = []
-      problems << "Pick who it's for" if signup_params[:on_behalf_of_id] == SOMEONE_ELSE && signup_params[:someone_else_id].blank?
+      problems << "Pick who it's for" if someone_else_posted? && signup_params[:someone_else_id].blank?
       problems << "You can't sign up #{signup.person.identifier_name} on this sheet" if new_taker && !@signup_sheet.may_sign_up?(signer, signup.person, position)
       if (new_taker || signup.on_behalf_of_id_changed?) && !@signup_sheet.on_behalf_of_choices_for(signer, position: position).exists?(id: signup.on_behalf_of_id)
         problems << "You can't sign up on behalf of #{signup.on_behalf_of.identifier_name}"
@@ -201,11 +210,12 @@ class SignupsController < InternalController
 
     # People the sign-up could be on behalf of whose names match what was
     # typed, a few letters at least, for the picker on sheets open to anyone.
+    # The other answers to "Who is this for?" are left out.
     def on_behalf_of_matches(query)
       query = query.to_s.strip
       return Person.none if query.length < 2
 
-      @signup_sheet.on_behalf_of_choices_for(signer, position: position)
+      @signup_sheet.on_behalf_of_choices_for(signer, position: position).where.not(id: for_choices.map(&:id))
         .ransack(first_name_or_last_name_or_display_name_cont: query).result
         .order(:last_name, :first_name).limit(10)
     end

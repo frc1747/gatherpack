@@ -317,9 +317,10 @@ class SignupSheet < ApplicationRecord
   end
 
   # Ticked relationship types turn family sign-ups on; anyone is the one
-  # mode chosen on its own, and is kept.
+  # mode chosen on its own, and is kept. A value that isn't a mode is left
+  # for the enum's validation to refuse.
   def derive_on_behalf_of_mode
-    return if on_behalf_of_anyone?
+    return unless on_behalf_of_mode.nil? || on_behalf_of_nobody_else? || on_behalf_of_related_people?
 
     self.on_behalf_of_mode = others_relationship_type_ids.present? ? :related_people : :nobody_else
   end

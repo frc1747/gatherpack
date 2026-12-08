@@ -1,8 +1,9 @@
 <%# "Who is this for?" (on_behalf_of), then "Who's doing it?" (person) for
     people positions when the person it's for could take the place
     themselves. Each person it could be for has their own "Who's doing it
-    for …?", all shown without JavaScript; signup-who-for shows only the
-    picked person's. Only the picked person's answer is read.
+    for …?", all shown and enabled without JavaScript; signup-who-for shows
+    (and enables) only the picked person's. Only the picked person's answer
+    is read, and none after "Someone else…" (the signer covers).
     A re-render (an error, or editing) keeps what was chosen: someone who
     isn't another answer is "Someone else…" with the picker filled in, or,
     on sheets not open to anyone, stays offered as an answer of their own. %>
@@ -56,7 +57,7 @@
 
     <% if someone_else %>
       <div data-signup-who-for-target="picker">
-        <%= render "on_behalf_of_picker", signup: signup, slot: slot, picked: (signup.on_behalf_of if picked_someone_else && for_choices.exclude?(signup.on_behalf_of)) %>
+        <%= render "on_behalf_of_picker", signup: signup, slot: slot, picked: someone_else_person(signup) %>
       </div>
     <% end %>
   </div>

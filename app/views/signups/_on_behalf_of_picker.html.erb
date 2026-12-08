@@ -1,7 +1,8 @@
 <%# Type-to-search after "Someone else…" on sheets open to anyone, so the
     page never lists the whole audience; picked is who it's filled in with.
     Without JavaScript, Find shows the matches as more answers to "Who is
-    this for?". %>
+    this for?", none ticked, so "Someone else…" keeps the person it's for
+    until one is picked. %>
 <div class="mb-3" id="on_behalf_of_picker">
   <%= fields_for :signup, Struct.new(:someone_else_id, :someone_else).new(picked&.id, picked) do |picker| %>
     <%= picker.combobox :someone_else_id, new_signup_sheet_signup_path(@signup_sheet, slot_id: slot.id),
@@ -19,7 +20,7 @@
       <div class="mt-2">
         <% @on_behalf_of_matches.each do |someone| %>
           <div class="form-check form-check-inline">
-            <%= radio_button_tag "signup[on_behalf_of_id]", someone.id, someone.id == signup.on_behalf_of_id, class: "form-check-input", id: "on_behalf_of_#{someone.id}" %>
+            <%= radio_button_tag "signup[on_behalf_of_id]", someone.id, false, class: "form-check-input", id: "on_behalf_of_#{someone.id}" %>
             <%= label_tag "on_behalf_of_#{someone.id}", signup_on_behalf_of_label(@signup_sheet, someone), class: "form-check-label" %>
           </div>
         <% end %>

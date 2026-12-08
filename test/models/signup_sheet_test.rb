@@ -122,6 +122,12 @@ class SignupSheetTest < ActiveSupport::TestCase
     assert @sheet.on_behalf_of_related_people?
   end
 
+  test "a value that isn't a mode is refused, not replaced" do
+    assert_not @sheet.update(on_behalf_of_mode: "bogus")
+    assert_includes @sheet.errors[:on_behalf_of_mode], "is not included in the list"
+    assert @sheet.reload.on_behalf_of_nobody_else?
+  end
+
   test "on behalf of choices are the answers to who it's for, and anyone on sheets open to anyone" do
     cashier = @sheet.signup_positions.create!(name: "Cashier")
     pizza = @sheet.signup_positions.create!(name: "Pizza", kind: :items)

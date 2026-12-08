@@ -12,7 +12,11 @@ export default class extends Controller {
 
   toggle() {
     const picked = this.element.querySelector("input[name='signup[on_behalf_of_id]']:checked")?.value
-    this.doerTargets.forEach((fieldset) => { fieldset.hidden = fieldset.dataset.forId !== picked })
+    // A hidden fieldset is disabled too, so its answer isn't sent.
+    this.doerTargets.forEach((fieldset) => {
+      fieldset.hidden = fieldset.dataset.forId !== picked
+      fieldset.disabled = fieldset.hidden
+    })
     if (this.hasPickerTarget) this.pickerTarget.hidden = picked !== "someone_else"
   }
 }
