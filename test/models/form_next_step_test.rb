@@ -139,6 +139,86 @@ class FormNextStepTest < ActiveSupport::TestCase
     assert_equal [ "Fill in <strong>Meal Choices</strong> for A1 World", "Fill in <strong>Meal Choices</strong> for A1 Twin" ].sort, texts.sort
   end
 
+  test "a form only the student and their leaders may see isn't listed for the guardian" do
+    form = create_world_form(respond: "self_and_leaders", read: "self_and_leaders")
+    assert_empty to_dos(:parent_a1)
+    assert_item to_dos(:a1).sole, person: :a1, text: "Fill in <strong>Meal Choices</strong>", link: edit_link(form, :a1)
+
+    add_signature(form, signer: "leader")
+    respond(form, :a1, as: :a1, answers: {})
+    assert_empty to_dos(:parent_a1), "nor its waiting state"
+  end
+
+  test "a waiting form the reader may not see isn't listed" do
+    guardians = create_world_form("Guardian Form", respond: "guardians", read: "guardians")
+    add_signature(guardians, signer: "leader")
+    respond(guardians, :a1, as: :parent_a1, answers: {})
+    leaders = create_world_form("Leader Notes", respond: "leaders", read: "leaders")
+    add_signature(leaders, signer: "leader")
+    respond(leaders, :a1, as: :den_a_leader, answers: {})
+
+    assert_empty to_dos(:a1)
+    assert_equal [ "<strong>Guardian Form</strong>: waiting for a leader&#39;s signature (paper) on Consent" ], to_dos(:parent_a1).map { |item| item.text.to_s }
+  end
+
+  test "an answer only a guardian can give moves a ward's submitted form to the guardian" do
+    form = create_world_form
+    add_choice(form, "Parent Phone", [ "Home", "Mobile" ], required: true, write_permission: "guardians")
+    respond(form, :a1, as: :a1, answers: {})
+
+    assert_item to_dos(:parent_a1).sole, person: :parent_a1, text: "Fill in <strong>Meal Choices</strong> for A1", link: edit_link(form, :a1)
+    assert_item to_dos(:a1).sole, person: :a1, text: "<strong>Meal Choices</strong>: waiting for an answer to Parent Phone",
+      link: show_link(form, :a1)
+  end
+
+  test "an answer only the student can give stays with the student, linking to the fill-in page" do
+    form = create_world_form
+    add_choice(form, "Shirt Size", [ "S", "M" ], required: true, write_permission: "self")
+    respond(form, :a1, as: :parent_a1, answers: {})
+
+    assert_item to_dos(:a1).sole, person: :a1, text: "Fill in <strong>Meal Choices</strong>", link: edit_link(form, :a1)
+    assert_item to_dos(:parent_a1).sole, person: :a1, text: "Fill in <strong>Meal Choices</strong>", link: edit_link(form, :a1)
+  end
+
+  test "an answer nobody in the family can give reads as waiting under the student" do
+    form = create_world_form
+    add_choice(form, "Leader Notes", [ "Fine" ], required: true, write_permission: "self_and_leaders", read_permission: "self_and_leaders")
+    add_choice(form, "Leader Check", [ "Done" ], required: true, write_permission: "leaders", read_permission: "family")
+    respond(form, :a1, as: :a1, answers: { "leader_notes" => "Fine" })
+
+    assert_item to_dos(:parent_a1).sole, person: :a1, text: "<strong>Meal Choices</strong>: waiting for an answer to Leader Check",
+      link: show_link(form, :a1)
+  end
+
+  test "a re-confirmation reads Review, and once submitted waits on the guardian's signature" do
+    form = create_world_form
+    add_signature(form, signer: "guardian")
+    respond(form, :a1, as: :a1, answers: {})
+    sign(form, :a1, as: :parent_a1)
+    form.update!(description: "New rules.")
+    assert form.publish_changes!(reconfirm: true)
+    assert form.response_for(person(:a1)).needs_reconfirmation?
+
+    assert_item to_dos(:parent_a1).sole, person: :a1, text: "Review <strong>Meal Choices</strong>", link: edit_link(form, :a1)
+
+    respond(form, :a1, as: :a1, answers: {})
+    assert form.response_for(person(:a1)).needs_reconfirmation?, "still needs re-confirmation while it waits"
+    assert_item to_dos(:parent_a1).sole, person: :parent_a1, text: "Sign <strong>Meal Choices</strong> for A1", link: show_link(form, :a1)
+  end
+
+  test "wards with missing names are never named blank" do
+    last_only = Person.create!(last_name: "Solo")
+    nameless = Person.create!
+    sam = Person.create!(first_name: "Sam", last_name: "Carter")
+    sam_alone = Person.create!(first_name: "Sam")
+
+    names = FormNextStep.ward_names([ last_only, nameless, sam, sam_alone ])
+    assert_equal "Solo", names[last_only.id]
+    assert_equal nameless.identifier_name.to_s, names[nameless.id]
+    assert_equal [ "Sam Carter", "Sam" ], [ names[sam.id], names[sam_alone.id] ]
+    assert names.values.all?(&:present?)
+  end
+
   test "Remind links to the same places" do
     form = create_world_form
     add_signature(form, signer: "guardian")

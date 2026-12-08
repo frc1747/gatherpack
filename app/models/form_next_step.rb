@@ -42,7 +42,6 @@ class FormNextStep
   # Where to act for the subject: the response page while a signature is
   # needed (a submitted response is signed there), else the fill-in page.
   def link_for(subject)
-    urls = Rails.application.routes.url_helpers
     outstanding_signers(subject).any? ? urls.form_response_url(form, subject.id) : urls.edit_form_response_url(form, subject.id)
   end
 
@@ -53,18 +52,25 @@ class FormNextStep
 
   # The "To do" item for one subject the reader answers for (themselves or a
   # ward called ward_name), under whoever has to act now; nil when the
-  # response is complete or nobody the reader answers for can act.
+  # response is complete, the reader may not see it, or nobody the reader
+  # answers for can act.
   def to_do(subject, reader:, ward_name: nil)
     response = response_for(subject)
     return if response&.complete?
 
+    access = FormAccess.new(reader, subject, form, in_audience: true, has_response: response.present?)
+    return unless access.can_read?
+
     own = subject.id == reader.id
-    if response&.waiting?
-      waiting_to_do(subject, response, reader: reader, own: own, ward_name: ward_name)
+    # A re-confirmation stays "needs re-confirmation" while it waits, so go
+    # by the submission rather than the response's status.
+    submission = response&.open_submission
+    if submission&.pending?
+      submitted_to_do(subject, submission, access: access, own: own, ward_name: ward_name)
     elsif subject_acts?(subject)
-      item(subject, subject, "Fill in ")
+      item(subject, subject, start_verb(response))
     elsif guardians_respond? && !own
-      item(reader, subject, "Fill in ", " for #{ward_name}")
+      item(reader, subject, start_verb(response), " for #{ward_name}")
     end
   end
 
@@ -86,10 +92,12 @@ class FormNextStep
   end
 
   # Each ward's first name, or full name where two share a first name.
+  # Never blank: a ward with neither goes by the name the app shows for them.
   def self.ward_names(wards)
-    first = ->(ward) { ward.first_name.to_s.strip.presence || ward.display_name }
+    full = ->(ward) { ward.display_name.to_s.strip.presence || [ ward.first_name, ward.last_name ].map { |part| part.to_s.strip }.compact_blank.join(" ").presence || ward.identifier_name.to_s }
+    first = ->(ward) { ward.first_name.to_s.strip.presence || full.call(ward) }
     counts = wards.map { |ward| first.call(ward).downcase }.tally
-    wards.to_h { |ward| [ ward.id, counts[first.call(ward).downcase] > 1 ? ward.display_name : first.call(ward) ] }
+    wards.to_h { |ward| [ ward.id, counts[first.call(ward).downcase] > 1 ? full.call(ward) : first.call(ward) ] }
   end
 
   private
@@ -99,26 +107,45 @@ class FormNextStep
     @responses.fetch(subject.id) { @responses[subject.id] = form.response_for(subject) }
   end
 
-  # A submitted response: the guardian signs a ward's for them, the subject
-  # signs their own, and otherwise it's waiting on someone else (a leader, a
-  # paper signature, or an answer only they can give).
-  def waiting_to_do(subject, response, reader:, own:, ward_name:)
+  # A submitted response still missing answers or signatures. Answers come
+  # first, since changing them clears signatures: the reader fills in what
+  # they can (for a ward, on the ward's behalf), else a ward fills in what
+  # only they can. Then signatures: a guardian signs a ward's, the subject
+  # their own. Anything else waits on someone outside the family (a leader,
+  # a paper signature), as the response page says.
+  def submitted_to_do(subject, submission, access:, own:, ward_name:)
+    reader = access.viewer
+    missing = submission.missing_questions
     signers = outstanding_signers(subject)
-    if !own && signers.include?(:guardian)
+    edit = urls.edit_form_response_url(form, subject.id)
+
+    if missing.any? { |question| access.question_writable?(question) }
+      item(reader, subject, "Fill in ", (" for #{ward_name}" unless own), link: edit)
+    elsif !own && missing.any? { |question| subject_access(subject).question_writable?(question) }
+      item(subject, subject, "Fill in ", link: edit)
+    elsif !own && signers.include?(:guardian)
       item(reader, subject, "Sign ", " for #{ward_name}")
     elsif signers.include?(:subject)
       item(subject, subject, "Sign ")
     else
-      # Seen on the response page, which says what it's waiting for.
-      waiting = response.open_submission.waiting_for.to_sentence
-      text = helpers.safe_join([ helpers.content_tag(:strong, form.title), ": waiting for #{waiting}" ])
-      to_do_item(subject, subject, text, link: Rails.application.routes.url_helpers.form_response_url(form, subject.id))
+      text = helpers.safe_join([ helpers.content_tag(:strong, form.title), ": waiting for #{submission.waiting_for.to_sentence}" ])
+      to_do_item(subject, subject, text, link: urls.form_response_url(form, subject.id))
     end
   end
 
+  # The subject acting for themselves.
+  def subject_access(subject)
+    FormAccess.new(subject, subject, form, in_audience: true, has_response: true)
+  end
+
+  # The Forms tab's word for starting: Review for a re-confirmation.
+  def start_verb(response)
+    response&.needs_reconfirmation? ? "Review " : "Fill in "
+  end
+
   # person has to act, on subject's response.
-  def item(person, subject, verb, suffix = nil)
-    to_do_item(person, subject, helpers.safe_join([ verb, helpers.content_tag(:strong, form.title), suffix ].compact))
+  def item(person, subject, verb, suffix = nil, link: link_for(subject))
+    to_do_item(person, subject, helpers.safe_join([ verb, helpers.content_tag(:strong, form.title), suffix ].compact), link: link)
   end
 
   def to_do_item(person, subject, text, link: link_for(subject))
@@ -127,5 +154,9 @@ class FormNextStep
 
   def helpers
     ActionController::Base.helpers
+  end
+
+  def urls
+    Rails.application.routes.url_helpers
   end
 end
