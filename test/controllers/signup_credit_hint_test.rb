@@ -26,7 +26,7 @@ class SignupCreditHintTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "label", text: "Kid World (2 shifts left on Shifts)"
-    assert_select "label", text: "Organizer World"
+    assert_select "label", text: "Me (Organizer)"
   end
 
   test "editing a sign-up shows the hints for its slot" do
