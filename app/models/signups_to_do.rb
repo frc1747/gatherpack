@@ -61,13 +61,14 @@ class SignupsToDo
   end
 
   # One item for each upcoming event on the sheet that still needs someone
-  # and where nobody in the family has a place.
+  # and where nobody in the family has a place. A place on a turned-off
+  # slot still counts as the family's; only enabled slots can need someone.
   def needs_for(sheet, family_ids)
-    slots = upcoming_slots.where(disabled: false, signup_position_id: sheet.signup_positions.select(:id))
-      .includes(:event, :signup_position).to_a
-    signed_up = Signup.active.where(signup_slot_id: slots.map(&:id))
-      .where(person_id: family_ids).or(Signup.active.where(signup_slot_id: slots.map(&:id), on_behalf_of_id: family_ids))
+    sheet_slots = upcoming_slots.where(signup_position_id: sheet.signup_positions.select(:id))
+    signups = Signup.active.where(signup_slot_id: sheet_slots.select(:id))
+    signed_up = signups.where(person_id: family_ids).or(signups.where(on_behalf_of_id: family_ids))
       .joins(:signup_slot).distinct.pluck("signup_slots.event_id")
+    slots = sheet_slots.where(disabled: false).includes(:event, :signup_position).to_a
 
     slots.reject { |slot| signed_up.include?(slot.event_id) }.group_by(&:event).filter_map do |event, event_slots|
       names = event_slots.select { |slot| needs_someone?(slot) }

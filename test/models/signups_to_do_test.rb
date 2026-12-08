@@ -148,6 +148,23 @@ class SignupsToDoTest < ActiveSupport::TestCase
     assert_empty sheet_lines(person(:student))
   end
 
+  test "a family's place on a turned-off slot still counts as signed up" do
+    @sheet.update!(mention_in_infodump: true)
+    give_guardians(person(:student), person(:parent))
+    create_world_signup(@snacks, :parent)
+    slot_for(@snacks).update!(disabled: true)
+
+    assert_empty sheet_lines(person(:student)), "a guardian's place on a turned-off slot"
+    assert_empty sheet_lines(person(:parent)), "outside the audience"
+
+    # Bottled water still needs people; Cashier, where student2 has a place, is off.
+    slot_for(@snacks).update!(disabled: false)
+    create_world_signup(@cashier, :student2)
+    slot_for(@cashier).update!(disabled: true)
+    assert_empty sheet_lines(person(:student2)), "their own place on a turned-off slot"
+    assert_equal [ "<strong>Snack Stand</strong> still needs: Bottled water" ], sheet_lines(person(:worker))
+  end
+
   test "names five positions, then how many more" do
     @sheet.update!(mention_in_infodump: true)
     %w[ Chips Fruit Juice Napkins Plates ].each { |name| @sheet.signup_positions.create!(name: name, kind: :items, capacity: 1) }
