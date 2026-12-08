@@ -46,7 +46,7 @@ In production, three item sign-ups by one family on a snack sheet each have a qu
 - One sign-up: the subject and body match today's reminder.
 - Recipients differ across sign-ups (one on someone else's behalf, one not): each person's email lists only the sign-ups they're a recipient of.
 - Two jobs for the same event performed together send one email per recipient (the lock).
-- Cancelled sign-ups, sign-ups that already got a reminder, and sign-ups in another slot or at another event are left out.
+- Cancelled sign-ups, sign-ups that already got a reminder, and sign-ups at another event are left out.
 
 ## Fork notes
 

@@ -36,8 +36,8 @@ Code:
 
 ### The seam (`feature/digests`)
 
-1. Add `GatherPack::Digests.register_to_do(key, label:, build:)`. `build.call(reader)` returns `ToDo` items. `ToDo = Data.define(:person, :kind, :text, :due, :link)`, where `person` is who has to act and `kind` is the feature's label ("Forms", "Sign-ups").
-2. The seam registers a section, `:to_do` with the label "To do". It is weekly by default, and each person can choose for themselves on Email notices as with other sections. Its `build` collects every registered feature's items for the reader and renders them:
+1. Add `GatherPack::Digests.register_to_do(key, label:, order:, build:)`; `order` sorts the kinds (Forms 10, Sign-ups 20). A source whose key names a feature that is off is skipped. `build.call(reader)` returns `ToDo` items. `ToDo = Data.define(:person, :kind, :text, :due, :link)`, where `person` is who has to act and `kind` is the feature's label ("Forms", "Sign-ups").
+2. The seam registers a section, `:to_do` with the label "To do". It is weekly by default, and each person can choose daily, weekly or off on Email notices (no "each time": nothing sends to-dos one at a time). Its `build` collects every registered feature's items for the reader and renders them:
    - One `<h3>` per person, **You** first, then each ward who has items, in first-name order. Use the ward's first name, or the full name if two wards share one.
    - Within a person, items are grouped by kind (Forms, then Sign-ups), soonest due first. Items with no due date come last and read "no deadline".
    - An item is a line of text with its link: "**Sign** Field Trip Form for Sam, due Thu Dec 10". Its wording comes from the feature.
