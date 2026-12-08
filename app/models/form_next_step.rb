@@ -67,9 +67,9 @@ class FormNextStep
     submission = response&.open_submission
     if submission&.pending?
       submitted_to_do(subject, submission, access: access, own: own, ward_name: ward_name)
-    elsif subject_acts?(subject)
+    elsif can_act?(subject_access(subject, has_response: response.present?))
       item(subject, subject, start_verb(response))
-    elsif guardians_respond? && !own
+    elsif !own && can_act?(access)
       item(reader, subject, start_verb(response), " for #{ward_name}")
     end
   end
@@ -110,10 +110,9 @@ class FormNextStep
   # A submitted response still missing answers or signatures. Answers come
   # first, since changing them clears signatures: the reader fills in what
   # they can (for a ward, on the ward's behalf), else a ward fills in what
-  # only they can. Then signatures: a guardian signs a ward's, the subject
-  # their own once no guardian or leader still has an answer to give.
-  # Anything else waits on someone outside the family (a leader,
-  # a paper signature), as the response page says.
+  # only they can. Signatures only once no answer is missing: a guardian
+  # signs a ward's, the subject their own. Anything else waits on someone
+  # else, as the response page says.
   def submitted_to_do(subject, submission, access:, own:, ward_name:)
     reader = access.viewer
     missing = submission.missing_questions
@@ -124,26 +123,44 @@ class FormNextStep
       item(reader, subject, "Fill in ", (" for #{ward_name}" unless own), link: edit)
     elsif !own && missing.any? { |question| subject_access(subject).question_writable?(question) }
       item(subject, subject, "Fill in ", link: edit)
-    elsif !own && signers.include?(:guardian)
+    elsif missing.empty? && !own && signers.include?(:guardian)
       item(reader, subject, "Sign ", " for #{ward_name}")
-    elsif signers.include?(:subject) && !(own && missing.any? { |question| answered_by_others?(question) })
+    elsif missing.empty? && signers.include?(:subject)
       item(subject, subject, "Sign ")
     else
-      text = helpers.safe_join([ helpers.content_tag(:strong, form.title), ": waiting for #{submission.waiting_for.to_sentence}" ])
+      text = helpers.safe_join([ helpers.content_tag(:strong, form.title), ": waiting for #{waiting_for(submission, access).to_sentence}" ])
       to_do_item(subject, subject, text, link: urls.form_response_url(form, subject.id))
     end
   end
 
-  # Whether a guardian or a leader can give this answer: the reader's own
-  # form then waits on them before the reader is asked to sign.
-  def answered_by_others?(question)
-    level = question.effective_write_permission
-    AudienceLevels.reaches?(level, :guardian) || AudienceLevels.reaches?(level, :leaders)
+  # What the submission still needs, in the response page's words, naming
+  # only questions the reader may see; a hidden one says who answers it.
+  def waiting_for(submission, access)
+    answers = submission.missing_questions.map do |question|
+      access.question_readable?(question) ? "an answer to #{question.label}" : "an answer from #{answerer(question)}"
+    end
+    answers.uniq + submission.missing_signatures.map { |question| "#{question.signer_waiting_text} on #{question.label}" }
+  end
+
+  def answerer(question)
+    AudienceLevels.reaches?(question.effective_write_permission, :guardian) ? "a guardian" : "a leader"
+  end
+
+  # Whether the person access is for can do anything on the form now: as on
+  # the Forms tab (FormsHelper::Entry#viewer_can_act?), by each question's
+  # own write level and, for questions that update the profile, the field's.
+  def can_act?(access)
+    return false unless access.can_respond?
+
+    questions = form.form_questions.to_a
+    return true if questions.none? { |question| question.answerable? || question.signature? }
+
+    questions.any? { |question| access.question_writable?(question) || (question.signature? && access.can_sign?(question)) }
   end
 
   # The subject acting for themselves.
-  def subject_access(subject)
-    FormAccess.new(subject, subject, form, in_audience: true, has_response: true)
+  def subject_access(subject, has_response: true)
+    FormAccess.new(subject, subject, form, in_audience: true, has_response: has_response)
   end
 
   # The Forms tab's word for starting: Review for a re-confirmation.

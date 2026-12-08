@@ -44,6 +44,7 @@ class FormNextStepTest < ActiveSupport::TestCase
 
   test "a ward's form moves to the reader once the ward submits and a guardian's signature is left" do
     form = create_world_form
+    add_choice(form, "Sandwich", [ "Slim 1", "Big John" ])
     add_signature(form, signer: "guardian")
     assert_item to_dos(:parent_a1).sole, person: :a1, text: "Fill in <strong>Meal Choices</strong>", link: edit_link(form, :a1)
 
@@ -118,6 +119,7 @@ class FormNextStepTest < ActiveSupport::TestCase
   test "two wards' forms and the guardian's own each go under whoever acts" do
     relate_world(:parent_a1, :a2, @parent_of)
     form = create_world_form(include: [ @pack, person(:parent_a1) ])
+    add_choice(form, "Sandwich", [ "Slim 1", "Big John" ])
     add_signature(form, signer: "guardian_if_minor")
     respond(form, :a2, as: :a2, answers: {})
 
@@ -183,6 +185,60 @@ class FormNextStepTest < ActiveSupport::TestCase
     assert_item to_dos(:parent_a1).sole, person: :parent_a1, text: "Fill in <strong>Meal Choices</strong> for A1", link: edit_link(form, :a1)
   end
 
+  test "a ward's form waits on a leader's answer before the guardian is asked to sign" do
+    form = create_world_form
+    add_choice(form, "Leader Check", [ "Done" ], required: true, write_permission: "leaders")
+    add_signature(form, signer: "guardian")
+    respond(form, :a1, as: :a1, answers: {})
+
+    assert_item to_dos(:parent_a1).sole, person: :a1,
+      text: "<strong>Meal Choices</strong>: waiting for an answer to Leader Check and a guardian&#39;s signature on Consent",
+      link: show_link(form, :a1)
+  end
+
+  test "a question the reader may not see is named only by who answers it" do
+    form = create_world_form
+    add_choice(form, "Confidential Review", [ "Done" ], required: true, read_permission: "leaders", write_permission: "leaders")
+    add_choice(form, "Custody Notes", [ "None" ], required: true, read_permission: "guardians", write_permission: "guardians")
+    respond(form, :a1, as: :a1, answers: {})
+
+    assert_item to_dos(:a1).sole, person: :a1,
+      text: "<strong>Meal Choices</strong>: waiting for an answer from a leader and an answer from a guardian", link: show_link(form, :a1)
+    assert_item to_dos(:parent_a1).sole, person: :parent_a1, text: "Fill in <strong>Meal Choices</strong> for A1", link: edit_link(form, :a1)
+
+    respond(form, :a1, as: :parent_a1, answers: { "custody_notes" => "None" })
+    assert_item to_dos(:parent_a1).sole, person: :a1,
+      text: "<strong>Meal Choices</strong>: waiting for an answer from a leader", link: show_link(form, :a1)
+  end
+
+  test "a form whose only question a guardian can change goes to the guardian" do
+    with_settings(feature_person_fields: "true") do
+      photo_release = create_world_field("Photo Release", read: "family", write: "guardians")
+      form = create_world_form
+      add_profile_question(form, photo_release, "update_profile")
+
+      assert_empty to_dos(:a1)
+      assert_item to_dos(:parent_a1).sole, person: :parent_a1, text: "Fill in <strong>Meal Choices</strong> for A1", link: edit_link(form, :a1)
+    end
+  end
+
+  test "a form with nothing for the ward to answer, only a guardian's signature, goes to the guardian" do
+    form = create_world_form
+    add_signature(form, signer: "guardian")
+
+    assert_empty to_dos(:a1)
+    assert_item to_dos(:parent_a1).sole, person: :parent_a1, text: "Fill in <strong>Meal Choices</strong> for A1", link: edit_link(form, :a1)
+  end
+
+  test "a form only leaders can fill in isn't listed for the family" do
+    create_world_form("Leaders Respond", respond: "leaders", read: "family")
+    questions = create_world_form("Leaders Answer")
+    add_choice(questions, "Leader Check", [ "Done" ], required: true, write_permission: "leaders")
+
+    assert_empty to_dos(:a1)
+    assert_empty to_dos(:parent_a1)
+  end
+
   test "an answer only the student can give stays with the student, linking to the fill-in page" do
     form = create_world_form
     add_choice(form, "Shirt Size", [ "S", "M" ], required: true, write_permission: "self")
@@ -204,6 +260,7 @@ class FormNextStepTest < ActiveSupport::TestCase
 
   test "a re-confirmation reads Review, and once submitted waits on the guardian's signature" do
     form = create_world_form
+    add_choice(form, "Sandwich", [ "Slim 1", "Big John" ])
     add_signature(form, signer: "guardian")
     respond(form, :a1, as: :a1, answers: {})
     sign(form, :a1, as: :parent_a1)

@@ -22,6 +22,7 @@ class DigestsFormsTest < ActiveSupport::TestCase
   test "a guardian's infodump lists their own signature under You and the ward's form under the ward" do
     relate_world(:parent_a1, :a2, @parent_of)
     signed = create_world_form("Field Trip", closes_at: Time.utc(2030, 12, 10, 18))
+    add_choice(signed, "Seat", [ "Front", "Back" ])
     add_signature(signed, signer: "guardian")
     respond(signed, :a2, as: :a2, answers: {})
     open = create_world_form("Club Rules")
