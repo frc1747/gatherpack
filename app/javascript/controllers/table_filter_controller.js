@@ -11,7 +11,14 @@ import { Controller } from "@hotwired/stimulus"
 // the column's values with counts across every table here; ticking some
 // shows only rows with any of them, and filters on several columns combine.
 // Over 12 values, a search box narrows the list. "Clear filters" sits beside
-// Columns while any filter is on. Neither is remembered.
+// Columns while any filter is on.
+// The page's URL holds both: each sort or filter change writes them into it
+// (history.replaceState, no new history entry) in the carried form below,
+// and connect() reads them back, so a reload, Back or a copied link opens
+// the table as it was left. Keys no heading here has, and values no row
+// has, are skipped. On a page with several such tables, each writes only its
+// own filters, and the sort last changed is the one kept. A hidden column
+// (Columns) keeps sorting and filtering.
 // A cell's value: its data-filter-value, else its text; it sorts by its
 // data-sort-value, else that value (numbers and dates compared as such);
 // rows that tie on every sorted column keep their order from when the page
@@ -30,17 +37,80 @@ import { Controller } from "@hotwired/stimulus"
 // tf_dir=asc,desc (one direction per key, first sort first). <key> is the
 // heading's data-column-key, else its text; in tf_sort, its % is written
 // %25 and its commas %2C.
-// A link gets them in its URL; a button, as hidden fields in its form.
+// A link gets them in its URL; a button, as hidden fields in its form. A
+// form marked data-table-filter-carry (a filter bar's) gets them on submit,
+// and a marked link outside these tables when clicked, from the page's URL.
 const SEARCH_AFTER = 12
 const MAX_SORTS = 3
 const FIELDS = "input:not([type=hidden]), select, textarea"
 const CONTROLS = "a, button, .dropdown, " + FIELDS
 const CARRIED = /^tf(\[|_sort$|_dir$)/
 
+const MAX_PIECES = 20 // of tf_sort and tf_dir read, as TableFilterParams
+
 // A key in the tf_sort list: % then , escaped, so a comma in it stays put.
 function escapeKey(key) {
   return key.replace(/%/g, "%25").replace(/,/g, "%2C")
 }
+
+function unescapeKey(key) {
+  return key.replace(/%2C|%25/g, (escaped) => (escaped === "%2C" ? "," : "%"))
+}
+
+function pieces(list) {
+  return list ? list.split(",").slice(0, MAX_PIECES) : []
+}
+
+// The heading key in tf[<key>] or tf[<key>][], else null.
+function filterKey(name) {
+  if (!name.startsWith("tf[")) return null
+  if (name.endsWith("][]")) return name.slice(3, -3)
+  return name.endsWith("]") ? name.slice(3, -1) : null
+}
+
+// Puts the carried params on a link's URL, or as hidden fields in a form
+// (replacing any carried before).
+function carryInto(target, pairs) {
+  if (target.matches("a[href]")) {
+    const url = new URL(target.getAttribute("href"), window.location.href)
+    for (const name of [ ...url.searchParams.keys() ]) if (CARRIED.test(name)) url.searchParams.delete(name)
+    for (const [ name, value ] of pairs) url.searchParams.append(name, value)
+    target.setAttribute("href", url.origin === window.location.origin ? url.pathname + url.search + url.hash : url.href)
+    return
+  }
+  const form = target.matches("form") ? target : target.form || target.closest("form")
+  if (!form) return
+  for (const field of [ ...form.elements ]) {
+    if (field.hasAttribute("data-table-filter-carried") || (field.type === "hidden" && CARRIED.test(field.name))) field.remove()
+  }
+  for (const [ name, value ] of pairs) {
+    const field = document.createElement("input")
+    field.type = "hidden"
+    field.name = name
+    field.value = value
+    field.setAttribute("data-table-filter-carried", "")
+    form.append(field)
+  }
+}
+
+function pageParams() {
+  return [ ...new URLSearchParams(window.location.search) ].filter(([ name ]) => CARRIED.test(name))
+}
+
+// Marked forms anywhere, and marked links outside these tables, carry what
+// the page's URL holds. Capturing runs before Turbo reads the form or link.
+function carryFromPage(event) {
+  const target = event.target.closest?.("[data-table-filter-carry]")
+  if (!target) return
+  if (event.type === "submit") {
+    if (target === event.target && (target.method || "get").toLowerCase() === "get") carryInto(target, pageParams())
+  } else if (target.matches("a[href]") && !target.closest("[data-controller~='table-filter']")) {
+    carryInto(target, pageParams())
+  }
+}
+document.addEventListener("submit", carryFromPage, true)
+document.addEventListener("click", carryFromPage, true)
+document.addEventListener("auxclick", carryFromPage, true)
 
 // As the Columns chooser reads it: the labelled element's text, else the
 // heading's text without the funnel menu or the sort arrow.
@@ -52,8 +122,12 @@ function headingText(cell) {
     .map((node) => node.textContent).join("").trim()
 }
 
+function clean(value) {
+  return value.replace(/\s+/g, " ").trim()
+}
+
 function cellValue(cell) {
-  return (cell.dataset.filterValue ?? cell.textContent).replace(/\s+/g, " ").trim()
+  return clean(cell.dataset.filterValue ?? cell.textContent)
 }
 
 function sortKey(cell) {
@@ -94,6 +168,7 @@ export default class extends Controller {
     this.sorts = [] // { text, ascending }, the first decides first
     this.columns = this.findColumns()
     for (const [ text, column ] of this.columns) column.headings.forEach((heading) => this.decorate(heading, text, column))
+    this.restore()
   }
 
   disconnect() {
@@ -106,26 +181,8 @@ export default class extends Controller {
   // Runs before Turbo or the browser reads the link's URL or the form.
   carry(event) {
     const target = event.target.closest("[data-table-filter-carry]")
-    if (!target || target.closest("[data-controller~='table-filter']") !== this.element) return
-    const pairs = this.carriedParams()
-    if (target.matches("a[href]")) {
-      const url = new URL(target.getAttribute("href"), window.location.href)
-      for (const name of [ ...url.searchParams.keys() ]) if (CARRIED.test(name)) url.searchParams.delete(name)
-      for (const [ name, value ] of pairs) url.searchParams.append(name, value)
-      target.setAttribute("href", url.origin === window.location.origin ? url.pathname + url.search + url.hash : url.href)
-    } else {
-      const form = target.form || target.closest("form")
-      if (!form) return
-      form.querySelectorAll("[data-table-filter-carried]").forEach((field) => field.remove())
-      for (const [ name, value ] of pairs) {
-        const field = document.createElement("input")
-        field.type = "hidden"
-        field.name = name
-        field.value = value
-        field.setAttribute("data-table-filter-carried", "")
-        form.append(field)
-      }
-    }
+    if (!target || target.matches("form") || target.closest("[data-controller~='table-filter']") !== this.element) return
+    carryInto(target, this.carriedParams())
   }
 
   carriedParams() {
@@ -144,6 +201,44 @@ export default class extends Controller {
   }
 
   // private
+
+  // The filters and sort the page's URL holds, as TableFilterParams reads
+  // them: up to three sort keys this table has, each once.
+  restore() {
+    const params = new URLSearchParams(window.location.search)
+    for (const [ name, value ] of params) {
+      const key = filterKey(name)
+      const column = key !== null && this.columns.get(key)
+      if (!column || !column.counts.has(clean(value))) continue
+      const ticked = this.filters.get(key) || new Set()
+      ticked.add(clean(value))
+      this.filters.set(key, ticked)
+    }
+    const dirs = pieces(params.get("tf_dir"))
+    pieces(params.get("tf_sort")).forEach((escaped, index) => {
+      const key = unescapeKey(escaped)
+      if (this.sorts.length === MAX_SORTS || !this.columns.has(key) || this.sorts.some(({ text }) => text === key)) return
+      this.sorts.push({ text: key, ascending: dirs[index] !== "desc" })
+    })
+    if (this.filters.size > 0) this.apply()
+    if (this.sorts.length > 0) this.order()
+  }
+
+  // Writes this table's filters and sort into the page's URL, keeping what
+  // other tables wrote there. Turbo's state for the entry stays.
+  record() {
+    const url = new URL(window.location.href)
+    for (const name of [ ...url.searchParams.keys() ]) {
+      const key = filterKey(name)
+      if (key !== null && this.columns.has(key)) url.searchParams.delete(name)
+    }
+    if (this.sorts.length > 0 || pieces(url.searchParams.get("tf_sort")).some((key) => this.columns.has(unescapeKey(key)))) {
+      url.searchParams.delete("tf_sort")
+      url.searchParams.delete("tf_dir")
+    }
+    for (const [ name, value ] of this.carriedParams()) url.searchParams.append(name, value)
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash)
+  }
 
   bodyRows(table) {
     return (table ? [ table ] : this.tables).flatMap((t) => [ ...t.tBodies ].flatMap((body) => [ ...body.rows ]))
@@ -282,11 +377,13 @@ export default class extends Controller {
     if (ticked.size === 0) this.filters.delete(text)
     else this.filters.set(text, ticked)
     this.apply()
+    this.record()
   }
 
   clear() {
     this.filters.clear()
     this.apply()
+    this.record()
   }
 
   apply() {
@@ -336,11 +433,13 @@ export default class extends Controller {
     else if (at > 0) this.sorts.unshift(...this.sorts.splice(at, 1))
     else this.sorts = [ { text, ascending: true }, ...this.sorts ].slice(0, MAX_SORTS)
     this.order()
+    this.record()
   }
 
   clearSort() {
     this.sorts = []
     this.order()
+    this.record()
   }
 
   // Each table by the sorted columns it has, then the loaded order.
