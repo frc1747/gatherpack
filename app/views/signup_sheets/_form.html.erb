@@ -46,4 +46,6 @@
   <%= f.input :on_behalf_of_mode, as: :radio_buttons, label: "A sign-up can be on behalf of",
         collection: [ [ "Only the person taking the place", "nobody_else" ], [ "Someone they're related to (as above)", "related_people" ], [ "Anyone the sheet is open to", "anyone" ] ],
         item_wrapper_tag: :div, item_label_html: { class: "form-check-label" } %>
+
+  <%= render "signup_sheets/infodump_choice", f: f %>
 </div>
