@@ -10,6 +10,10 @@ class EventType < ApplicationRecord
     [ "name", "updated_at" ]
   end
 
+  def self.ransackable_associations(auth_object = nil)
+    [ "checkin_fields", "events" ]
+  end
+
   # Answers held by the type's check-in fields. A type with no events can
   # still have some: answers kept from events that moved to another type.
   def checkin_answer_count
