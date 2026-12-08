@@ -18,19 +18,27 @@
     <% if @names_visible && counted.any? %>
       <ul class="list-unstyled small mb-0">
         <% counted.each do |signup| %>
-          <li><%= signup.person.identifier_name %> <%= render "sheet_signup_details", signup: signup %></li>
+          <% holder = signup.on_behalf_of || signup.person %>
+          <li>
+            <%= holder.identifier_name %> <%= render "sheet_signup_details", signup: signup %>
+            <% if holder.id != signup.person_id %>
+              <span class="text-body-secondary">(signed up by <%= signup.person.identifier_name %>)</span>
+            <% end %>
+          </li>
         <% end %>
       </ul>
     <% end %>
   </div>
   <div class="text-end">
     <% if @signup_sheet.open? && @takers.any? %>
+      <%# The viewer brings items themselves; a place can be taken by anyone they can sign up. %>
+      <% candidates = position.items? ? [ @viewer ] : @takers %>
       <% if cap && used >= cap %>
         <span class="text-body-secondary">Full</span>
-      <% elsif @takers.any? { |taker| position.eligible?(taker, event, viewer: @viewer, age_check: @age_check) } %>
+      <% elsif candidates.any? { |taker| position.eligible?(taker, event, viewer: @viewer, age_check: @age_check) } %>
         <%= link_to "Sign up", new_signup_sheet_signup_path(@signup_sheet, slot_id: slot.id), class: "btn btn-sm btn-primary" %>
       <% else %>
-        <% taker = @takers.find { |someone| someone.id == @viewer.id } || @takers.first %>
+        <% taker = candidates.find { |someone| someone.id == @viewer.id } || candidates.first %>
         <span class="text-body-secondary"><%= to_sentence(position.eligibility_failures(taker, event, viewer: @viewer, age_check: @age_check)) %></span>
       <% end %>
     <% end %>

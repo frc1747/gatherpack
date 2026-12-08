@@ -51,13 +51,17 @@ class SignupNoticesTest < ActiveSupport::TestCase
     own = create_world_signup(@cashier, :student2, signed_up_by: person(:parent))
     clear_enqueued_jobs
 
+    # Both are due together, so one job reminds everyone on either.
     travel_to @event.start_time - 2.days
     SignupReminderJob.perform_now(placed, placed.signup_slot_id, @event.start_time.iso8601)
-    assert_equal [ email_of(:student) ], enqueued_email_addresses
+    assert_equal [ email_of(:parent), email_of(:student), email_of(:student2) ].sort, enqueued_email_addresses
+    bodies = enqueued_emails.to_h { |address, _subject, body| [ address, body ] }
+    assert_match "Student World is signed up", bodies[email_of(:student)]
+    assert_match "StudentTwo World is signed up", bodies[email_of(:parent)]
 
     clear_enqueued_jobs
-    SignupReminderJob.perform_now(own, own.signup_slot_id, @event.start_time.iso8601)
-    assert_equal [ email_of(:parent), email_of(:student2) ].sort, enqueued_email_addresses
+    SignupReminderJob.perform_now(Signup.find(own.id), own.signup_slot_id, @event.start_time.iso8601)
+    assert_empty enqueued_emails
   end
 
   test "a time change goes to the taker of a roster placement, not the organizer" do

@@ -1,0 +1,64 @@
+<%# "Who is this for?" (on_behalf_of), then "Who's doing it?" (person) for
+    people positions when the person it's for could take the place
+    themselves. Each person it could be for has their own "Who's doing it
+    for …?", all shown and enabled without JavaScript; signup-who-for shows
+    (and enables) only the picked person's. Only the picked person's answer
+    is read, and none after "Someone else…" (the signer covers).
+    A re-render (an error, or editing) keeps what was chosen: someone who
+    isn't another answer is "Someone else…" with the picker filled in, or,
+    on sheets not open to anyone, stays offered as an answer of their own. %>
+<% signer = current_user.person %>
+<% someone_else = someone_else_offered? %>
+<% picked_someone_else = someone_else_picked?(signup) %>
+<% kept = signup.on_behalf_of unless someone_else || signup.on_behalf_of.nil? || for_choices.include?(signup.on_behalf_of) %>
+<% offered = (for_choices + [ kept ]).compact.uniq %>
+<% picked_id = picked_someone_else ? nil : signup.on_behalf_of_id || offered.first&.id %>
+
+<% if someone_else || offered.map(&:id) != [ signer.id ] %>
+  <div data-controller="signup-who-for" data-action="change->signup-who-for#toggle">
+    <fieldset class="mb-3">
+      <legend class="form-label fs-6">Who is this for?</legend>
+      <% offered.each do |someone| %>
+        <div class="form-check form-check-inline">
+          <%= radio_button_tag "signup[on_behalf_of_id]", someone.id, someone.id == picked_id, class: "form-check-input", id: "signup_for_#{someone.id}" %>
+          <%= label_tag "signup_for_#{someone.id}", class: "form-check-label" do %>
+            <% if someone == signer %>
+              <% hint = Signups.extensions.on_behalf_of_hint(@signup_sheet, someone) %>
+              Me (<%= someone.display_name.to_s.split.first || someone.first_name %>)<% if hint %> <span class="small text-body-secondary signup-hint">(<%= hint %>)</span><% end %>
+            <% else %>
+              <%= signup_on_behalf_of_label(@signup_sheet, someone) %>
+            <% end %>
+          <% end %>
+        </div>
+      <% end %>
+      <% if someone_else %>
+        <div class="form-check form-check-inline">
+          <%= radio_button_tag "signup[on_behalf_of_id]", SignupsController::SOMEONE_ELSE, picked_someone_else, class: "form-check-input", id: "signup_for_someone_else" %>
+          <%= label_tag "signup_for_someone_else", "Someone else…", class: "form-check-label" %>
+        </div>
+      <% end %>
+    </fieldset>
+
+    <% offered.each do |someone| %>
+      <% doers = doer_choices(someone) %>
+      <% doers = (doers + [ signup.person ]).uniq if signup.persisted? && someone.id == signup.on_behalf_of_id && someone != signer %>
+      <% next if doers.size < 2 %>
+      <% doer_id = someone.id == signup.on_behalf_of_id && doers.include?(signup.person) ? signup.person_id : doers.first.id %>
+      <fieldset class="mb-3" id="<%= "doer_for_#{someone.id}" %>" data-signup-who-for-target="doer" data-for-id="<%= someone.id %>">
+        <legend class="form-label fs-6">Who's doing it for <%= someone.identifier_name %>?</legend>
+        <% doers.each do |doer| %>
+          <div class="form-check form-check-inline">
+            <%= radio_button_tag "signup[doer_ids][#{someone.id}]", doer.id, doer.id == doer_id, class: "form-check-input", id: "doer_#{someone.id}_#{doer.id}" %>
+            <%= label_tag "doer_#{someone.id}_#{doer.id}", doer == signer ? "Me" : doer.identifier_name, class: "form-check-label" %>
+          </div>
+        <% end %>
+      </fieldset>
+    <% end %>
+
+    <% if someone_else %>
+      <div data-signup-who-for-target="picker">
+        <%= render "on_behalf_of_picker", signup: signup, slot: slot, picked: someone_else_person(signup) %>
+      </div>
+    <% end %>
+  </div>
+<% end %>
