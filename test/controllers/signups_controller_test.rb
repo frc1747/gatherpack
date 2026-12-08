@@ -52,7 +52,8 @@ class SignupsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", new_signup_sheet_signup_path(@sheet, slot_id: @slot.id), text: "Sign up"
     get new_signup_sheet_signup_path(@sheet, slot_id: @slot.id)
     assert_response :success
-    assert_select "input[name='signup[person_id]']", count: 0
+    assert_select "legend", text: "Who is this for?", count: 0
+    assert_select "input[name^='signup[doer_ids]']", count: 0
     assert_select "input[name='signup[on_behalf_of_id]']", count: 0
 
     assert_difference "Signup.count" do
@@ -72,23 +73,24 @@ class SignupsControllerTest < ActionDispatch::IntegrationTest
     sign_in person(:parent).user
 
     assert_no_difference "Signup.count" do
-      post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: @slot.id, person_id: person(:student).id } }
+      post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: @slot.id, on_behalf_of_id: person(:student).id } }
     end
     get signup_sheet_path(@sheet)
     assert_redirected_to root_path
 
     @sheet.update!(others_relationship_type_ids: [ @parent_of.id ])
     get new_signup_sheet_signup_path(@sheet, slot_id: @slot.id)
-    assert_select "input[name='signup[person_id]'][value=?]", person(:student).id
+    assert_select "input[name='signup[on_behalf_of_id]'][value=?][checked]", person(:student).id
+    assert_select "input[name='signup[on_behalf_of_id]'][value=?]", person(:parent).id, { count: 0 }, "the parent can't take a place on a sheet not open to them"
 
     assert_no_difference "Signup.count" do
-      post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: @slot.id, person_id: person(:student2).id } }
+      post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: @slot.id, on_behalf_of_id: person(:student2).id } }
     end
     assert_difference "Signup.count" do
-      post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: @slot.id, person_id: person(:student).id } }
+      post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: @slot.id, on_behalf_of_id: person(:student).id } }
     end
     signup = Signup.find_by!(signup_slot: @slot, signed_up_by: person(:parent))
-    assert_equal [ person(:student), person(:parent) ], [ signup.person, signup.signed_up_by ]
+    assert_equal [ person(:student), person(:student), person(:parent) ], [ signup.person, signup.on_behalf_of, signup.signed_up_by ]
 
     get signup_sheet_path(@sheet)
     assert_select "#places_for_others strong", text: "Student World"
@@ -279,14 +281,69 @@ class SignupsControllerTest < ActionDispatch::IntegrationTest
     assert signup.reload.active?
   end
 
-  test "related people mode offers the signer's relatives as on behalf of" do
+  test "a parent with two children is asked who it's for, themselves first and once" do
     Membership.create!(person: person(:parent), team: @students)
-    @sheet.update!(others_relationship_type_ids: [ @parent_of.id ], on_behalf_of_mode: :related_people)
+    Relationship.create!(parent: person(:parent), child: person(:student2), relationship_type: @parent_of, created_by: person(:admin))
+    @sheet.update!(others_relationship_type_ids: [ @parent_of.id ])
     sign_in person(:parent).user
 
     get new_signup_sheet_signup_path(@sheet, slot_id: @slot.id)
+    assert_select "fieldset legend", text: "Who is this for?"
+    assert_select "input[name='signup[on_behalf_of_id]']", count: 3
+    assert_select "input[name='signup[on_behalf_of_id]'][value=?][checked]", person(:parent).id
+    assert_select "label[for=?]", "signup_for_#{person(:parent).id}", text: "Me (Parent)"
+    assert_select "label[for=?]", "signup_for_#{person(:student).id}", text: "Student World"
+    assert_select "label[for=?]", "signup_for_#{person(:student2).id}", text: "StudentTwo World"
+    assert_select "main form" do |form|
+      assert_no_match "Parent World", form.text
+      assert_no_match "Whoever takes the place", form.text
+    end
+    assert_select "input[value=?]", "someone_else", count: 0
+    assert_select "#on_behalf_of_picker", count: 0
+
+    assert_difference "Signup.count" do
+      post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: @slot.id, on_behalf_of_id: person(:parent).id } }
+    end
+    signup = Signup.order(:created_at).last
+    assert_equal [ person(:parent), person(:parent) ], [ signup.person, signup.on_behalf_of ]
+  end
+
+  test "an item for a child is brought by the parent" do
+    pizza = @sheet.signup_positions.create!(name: "Pizza", kind: :items, unit: "pizzas", capacity: 6)
+    slot = slot_for(pizza)
+    @sheet.update!(others_relationship_type_ids: [ @parent_of.id ])
+    sign_in person(:parent).user
+
+    get new_signup_sheet_signup_path(@sheet, slot_id: slot.id)
+    assert_select "input[name='signup[on_behalf_of_id]'][value=?][checked]", person(:parent).id
     assert_select "input[name='signup[on_behalf_of_id]'][value=?]", person(:student).id
-    assert_select "input[name='signup[on_behalf_of_id]'][value=?]", person(:student2).id, count: 0
+    assert_select "legend", text: "Who's doing it?", count: 0
+
+    assert_difference "Signup.count" do
+      post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: slot.id, on_behalf_of_id: person(:student).id, quantity: 2 } }
+    end
+    signup = Signup.order(:created_at).last
+    assert_equal [ person(:parent), person(:student), person(:parent) ], [ signup.person, signup.on_behalf_of, signup.signed_up_by ]
+
+    get signup_sheet_path(@sheet)
+    assert_select "#your_places", text: /Pizza/
+  end
+
+  test "a place for a child who could take it asks who's doing it, the child first" do
+    Membership.create!(person: person(:parent), team: @students)
+    @sheet.update!(others_relationship_type_ids: [ @parent_of.id ])
+    sign_in person(:parent).user
+    student = person(:student)
+
+    get new_signup_sheet_signup_path(@sheet, slot_id: @slot.id)
+    assert_select "fieldset#doer_for_#{student.id}[hidden]" do
+      assert_select "legend", text: "Who's doing it?"
+      assert_select "input[name=?][value=?][checked]", "signup[doer_ids][#{student.id}]", student.id
+      assert_select "input[name=?][value=?]:not([checked])", "signup[doer_ids][#{student.id}]", person(:parent).id
+      assert_select "label", text: "Student World"
+      assert_select "label", text: "Me"
+    end
+    assert_select "fieldset#doer_for_#{person(:parent).id}", count: 0
 
     assert_no_difference "Signup.count" do
       post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: @slot.id, on_behalf_of_id: person(:student2).id } }
@@ -294,11 +351,54 @@ class SignupsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_select ".alert", text: /You can't sign up on behalf of StudentTwo World/
 
+    post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: @slot.id, on_behalf_of_id: student.id, doer_ids: { student.id => student.id } } }
+    assert Signup.exists?(signup_slot: @slot, person: student, on_behalf_of: student)
+
+    post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: @slot.id, on_behalf_of_id: student.id, doer_ids: { student.id => person(:parent).id } } }
+    assert Signup.exists?(signup_slot: @slot, person: person(:parent), on_behalf_of: student)
+    assert_equal 2, Signup.count
+  end
+
+  test "a place for a child too young for it is taken by the parent, without asking" do
+    @cashier.signup_position_rules.create!(kind: :age, min_age: 18)
+    person(:parent).update!(birthday: Date.new(1980, 5, 1))
+    Membership.create!(person: person(:parent), team: @students)
+    @sheet.update!(others_relationship_type_ids: [ @parent_of.id ])
+    sign_in person(:parent).user
+
+    get new_signup_sheet_signup_path(@sheet, slot_id: @slot.id)
+    assert_select "input[name='signup[on_behalf_of_id]'][value=?]", person(:student).id
+    assert_select "legend", text: "Who's doing it?", count: 0
+
     assert_difference "Signup.count" do
       post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: @slot.id, on_behalf_of_id: person(:student).id } }
     end
-    signup = Signup.find_by!(signup_slot: @slot, person: person(:parent))
-    assert_equal person(:student), signup.on_behalf_of
+    signup = Signup.order(:created_at).last
+    assert_equal [ person(:parent), person(:student) ], [ signup.person, signup.on_behalf_of ]
+  end
+
+  test "covering for another family offers Someone else and the picker" do
+    Membership.create!(person: person(:parent), team: @students)
+    @sheet.update!(others_relationship_type_ids: [ @parent_of.id ], on_behalf_of_mode: :anyone)
+    sign_in person(:parent).user
+
+    get new_signup_sheet_signup_path(@sheet, slot_id: @slot.id)
+    assert_select "input[name='signup[on_behalf_of_id]']", count: 3
+    assert_select "input[name='signup[on_behalf_of_id]'][value=someone_else]"
+    assert_select "label[for=signup_for_someone_else]", text: "Someone else…"
+    assert_select "[data-signup-who-for-target=picker] #on_behalf_of_picker input[name='signup[someone_else_id]']"
+
+    assert_no_difference "Signup.count" do
+      post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: @slot.id, on_behalf_of_id: "someone_else", someone_else_id: "" } }
+    end
+    assert_response :unprocessable_entity
+    assert_select ".alert", text: /Pick who it's for/
+
+    assert_difference "Signup.count" do
+      post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: @slot.id, on_behalf_of_id: "someone_else", someone_else_id: person(:student2).id } }
+    end
+    signup = Signup.order(:created_at).last
+    assert_equal [ person(:parent), person(:student2) ], [ signup.person, signup.on_behalf_of ], "the signer covers for them"
   end
 
   test "changing a sign-up keeps an on behalf of the editor couldn't have picked" do
@@ -316,16 +416,24 @@ class SignupsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ person(:student2), "Running late" ], [ signup.on_behalf_of, signup.note ]
   end
 
-  test "changing who takes the place moves on behalf of to them too" do
+  test "changing who it's for moves the place to them, or keeps it with the signer" do
     Membership.create!(person: person(:parent), team: @students)
     @sheet.update!(others_relationship_type_ids: [ @parent_of.id ])
     signup = Signup.place!(slot: @slot, person: person(:parent), signed_up_by: person(:parent))
     sign_in person(:parent).user
 
-    patch signup_sheet_signup_path(@sheet, signup), params: { signup: { person_id: person(:student).id, note: "Sending my kid" } }
+    get edit_signup_sheet_signup_path(@sheet, signup)
+    assert_select "input[name='signup[on_behalf_of_id]'][value=?][checked]", person(:parent).id
+
+    patch signup_sheet_signup_path(@sheet, signup), params: { signup: { on_behalf_of_id: person(:student).id, note: "Sending my kid" } }
     assert_redirected_to signup_sheet_path(@sheet)
     signup.reload
     assert_equal [ person(:student), person(:student), "Sending my kid" ], [ signup.person, signup.on_behalf_of, signup.note ]
+
+    get edit_signup_sheet_signup_path(@sheet, signup)
+    assert_select "fieldset#doer_for_#{person(:student).id}:not([hidden]) input[value=?][checked]", person(:student).id
+    patch signup_sheet_signup_path(@sheet, signup), params: { signup: { on_behalf_of_id: person(:student).id, doer_ids: { person(:student).id => person(:parent).id } } }
+    assert_equal [ person(:parent), person(:student) ], [ signup.reload.person, signup.on_behalf_of ]
   end
 
   test "organizers can't use the member pages to sign up people they couldn't sign up as members" do
@@ -341,7 +449,7 @@ class SignupsControllerTest < ActionDispatch::IntegrationTest
       assert_select ".alert", text: /You can't sign up on behalf of Outsider World/
 
       signup = Signup.place!(slot: @slot, person: person(:worker), signed_up_by: person(:worker))
-      patch signup_sheet_signup_path(@sheet, signup), params: { signup: { person_id: person(:outsider).id } }
+      patch signup_sheet_signup_path(@sheet, signup), params: { signup: { on_behalf_of_id: person(:worker).id, doer_ids: { person(:worker).id => person(:outsider).id } } }
       assert_response :unprocessable_entity
       assert_select ".alert", text: /You can't sign up Outsider World on this sheet/
 

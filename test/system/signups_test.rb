@@ -33,18 +33,46 @@ class SignupsTest < ApplicationSystemTestCase
     assert Signup.find_by!(person: person(:student)).cancelled?
   end
 
-  test "on a sheet open to anyone, a member picks who it's on behalf of by typing a name" do
+  test "on a sheet open to anyone, a member picks Someone else, then who by typing a name" do
     @sheet.on_behalf_of_anyone!
     sign_in person(:student).user
     visit signup_sheet_path(@sheet)
 
     click_on "Sign up"
+    assert_no_selector "#on_behalf_of_picker"
+    choose "Someone else…"
     find("#on_behalf_of_picker input[role=combobox]").fill_in(with: "Two")
     find("[role=option]", text: "StudentTwo World").click
     click_on "Sign up"
 
     assert_text "You're signed up for Cashier."
     assert_equal person(:student2), Signup.find_by!(person: person(:student)).on_behalf_of
+  end
+
+  test "a parent is asked who's doing it only for a child who could take the place" do
+    Membership.create!(person: person(:parent), team: @students)
+    @sheet.update!(others_relationship_type_ids: [ @parent_of.id ])
+    sign_in person(:parent).user
+    visit signup_sheet_path(@sheet)
+
+    click_on "Sign up"
+    assert_checked_field "Me (Parent)"
+    assert_no_text "Who's doing it?"
+
+    choose "Student World"
+    assert_text "Who's doing it?"
+    within "#doer_for_#{person(:student).id}" do
+      assert_checked_field "Student World"
+      choose "Me"
+    end
+    choose "Me (Parent)"
+    assert_no_text "Who's doing it?"
+    choose "Student World"
+    click_button "Sign up"
+
+    assert_text "You're signed up for Cashier."
+    signup = Signup.find_by!(on_behalf_of: person(:student))
+    assert_equal person(:parent), signup.person
   end
 
   test "an organizer adds a date with no time yet, then sets its time" do

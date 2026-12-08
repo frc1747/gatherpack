@@ -146,7 +146,7 @@ class SignupAgeRulesTest < ActionDispatch::IntegrationTest
     get signup_sheet_path(@sheet)
     assert_no_match "Must be", response.body
     assert_no_difference "Signup.count" do
-      post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: @slot.id, person_id: person(:student).id } }
+      post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: @slot.id, on_behalf_of_id: person(:student).id, doer_ids: { person(:student).id => person(:student).id } } }
     end
     assert_response :unprocessable_entity
     assert_match SignupPositionRule::AGE_HIDDEN_REASON, response.body
@@ -159,7 +159,7 @@ class SignupAgeRulesTest < ActionDispatch::IntegrationTest
     sign_in person(:worker).user
 
     assert_no_difference "Signup.count" do
-      post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: @slot.id, person_id: person(:student).id } }
+      post signup_sheet_signups_path(@sheet), params: { signup: { signup_slot_id: @slot.id, on_behalf_of_id: person(:student).id, doer_ids: { person(:student).id => person(:student).id } } }
     end
     assert_match SignupPositionRule::AGE_HIDDEN_REASON, response.body
     assert_no_match "Must be", response.body

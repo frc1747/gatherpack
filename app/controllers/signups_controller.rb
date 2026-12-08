@@ -7,12 +7,17 @@ class SignupsController < InternalController
   before_action :set_signup_sheet
   before_action :set_signup, only: %i[ edit update destroy ]
 
-  helper_method :taker_choices, :on_behalf_of_choices
+  helper_method :for_choices, :doer_choices
+
+  # The "Who is this for?" answer that opens the picker on sheets open to
+  # anyone.
+  SOMEONE_ELSE = "someone_else".freeze
 
   # GET /signup_sheets/1/signups/new?slot_id=...
   def new
     @slot = find_slot(params[:slot_id])
-    @signup = Signup.new(signup_slot: @slot, person: default_taker, signed_up_by: signer)
+    for_person = for_choices.first || signer
+    @signup = Signup.new(signup_slot: @slot, person: default_doer(for_person), signed_up_by: signer, on_behalf_of: for_person)
     authorize @signup, :create?
 
     respond_to do |format|
@@ -32,8 +37,8 @@ class SignupsController < InternalController
   # POST /signup_sheets/1/signups
   def create
     @slot = find_slot(params.dig(:signup, :signup_slot_id))
-    taker = chosen_person(:person_id) || default_taker
-    on_behalf_of = chosen_person(:on_behalf_of_id) || taker
+    on_behalf_of = chosen_for || for_choices.first || signer
+    taker = chosen_doer(on_behalf_of)
     @signup = authorize Signup.new(signup_slot: @slot, person: taker, signed_up_by: signer, on_behalf_of: on_behalf_of, **detail_params), :create?
     return render_search(:new) if params[:find].present?
 
@@ -53,11 +58,9 @@ class SignupsController < InternalController
   # PATCH/PUT /signup_sheets/1/signups/1
   def update
     changes = detail_params
-    changes[:person] = chosen_person(:person_id) if signup_params[:person_id].present?
-    if signup_params.key?(:on_behalf_of_id)
-      changes[:on_behalf_of] = chosen_person(:on_behalf_of_id) || changes[:person] || @signup.person
-    elsif changes[:person] && changes[:person] != @signup.person
-      changes[:on_behalf_of] = changes[:person]
+    if (on_behalf_of = chosen_for)
+      changes[:on_behalf_of] = on_behalf_of
+      changes[:person] = chosen_doer(on_behalf_of)
     end
 
     @signup.assign_attributes(changes)
@@ -97,24 +100,63 @@ class SignupsController < InternalController
       current_user.person
     end
 
-    # The signer if they can take the place, or else the first person they
-    # can sign up.
-    def default_taker
-      taker_choices.find { |taker| taker.id == signer&.id } || taker_choices.first || signer
+    def position
+      @slot.signup_position
     end
 
-    # Who the signer may sign up to take the place.
-    def taker_choices
-      @taker_choices ||= @signup_sheet.takers_for(signer).order(:last_name, :first_name).to_a
+    # The answers to "Who is this for?", the signer first when they're one
+    # (SignupSheet#for_choices_for).
+    def for_choices
+      @for_choices ||= @signup_sheet.for_choices_for(signer, position)
     end
 
-    # Everyone a sign-up by this signer could be on behalf of, for any of
-    # the takers. Signup.place! checks the pair that's picked.
-    def on_behalf_of_choices
-      @on_behalf_of_choices ||= begin
-        ids = taker_choices.flat_map { |taker| @signup_sheet.on_behalf_of_choices_for(signer, taker).ids }
-        Person.where(id: ids).order(:last_name, :first_name).to_a
-      end
+    # The answers to "Who's doing it?" when the sign-up is for this person:
+    # them, if they could take the place themselves, then the signer. Empty
+    # when the signer brings it (items) or it's for the signer.
+    def doer_choices(for_person)
+      return [] if position.items? || for_person.nil? || for_person == signer
+
+      choices = []
+      choices << for_person if can_take_place?(for_person)
+      choices << signer if choices.any? && @signup_sheet.may_sign_up?(signer, signer, position)
+      choices
+    end
+
+    def can_take_place?(someone)
+      @signup_sheet.takers_for(signer).exists?(id: someone.id) && position.eligible?(someone, @slot.event, viewer: signer)
+    end
+
+    # Who takes the place (or brings the items) when the sign-up is for this
+    # person: the answer to "Who's doing it?"; an edited sign-up's person
+    # while it stays for the same person; the signer for items, their own
+    # sign-up, or someone picked by name (covering for them); otherwise the
+    # person it's for if they can take the place.
+    def chosen_doer(for_person)
+      picked = signup_params.dig(:doer_ids, for_person.id).presence unless position.items?
+      return Person.find(picked) if picked
+      return @signup.person if @signup&.persisted? && @signup.on_behalf_of_id == for_person.id
+      return signer if position.items? || for_person == signer
+      return signer if for_choices.exclude?(for_person) && @signup_sheet.may_sign_up?(signer, signer, position)
+
+      default_doer(for_person)
+    end
+
+    # The person it's for if they can take the place; else the signer, or
+    # the person it's for when the signer can't take it either (the reason
+    # shows on saving).
+    def default_doer(for_person, choices = doer_choices(for_person))
+      return signer if position.items? || for_person == signer
+      return choices.first if choices.any?
+
+      @signup_sheet.may_sign_up?(signer, signer, position) ? signer : for_person
+    end
+
+    # The answer to "Who is this for?", or the person picked after "Someone
+    # else…".
+    def chosen_for
+      id = signup_params[:on_behalf_of_id]
+      id = signup_params[:someone_else_id] if id == SOMEONE_ELSE
+      Person.find(id) if id.present?
     end
 
     # The member pages only take people the signer could sign up themselves,
@@ -124,7 +166,8 @@ class SignupsController < InternalController
     def check_choices!(signup)
       new_taker = signup.new_record? || signup.person_id_changed?
       problems = []
-      problems << "You can't sign up #{signup.person.identifier_name} on this sheet" if new_taker && taker_choices.exclude?(signup.person)
+      problems << "Pick who it's for" if signup_params[:on_behalf_of_id] == SOMEONE_ELSE && signup_params[:someone_else_id].blank?
+      problems << "You can't sign up #{signup.person.identifier_name} on this sheet" if new_taker && !@signup_sheet.may_sign_up?(signer, signup.person, position)
       if (new_taker || signup.on_behalf_of_id_changed?) && !@signup_sheet.on_behalf_of_choices_for(signer, signup.person).exists?(id: signup.on_behalf_of_id)
         problems << "You can't sign up on behalf of #{signup.on_behalf_of.identifier_name}"
       end
@@ -150,11 +193,6 @@ class SignupsController < InternalController
       render template, formats: :html
     end
 
-    def chosen_person(key)
-      id = signup_params[key]
-      Person.find(id) if id.present?
-    end
-
     # The fields that fit the position's kind: a quantity for items.
     def detail_params
       details = signup_params.slice(:answer, :note).to_h.symbolize_keys
@@ -163,6 +201,6 @@ class SignupsController < InternalController
     end
 
     def signup_params
-      params.fetch(:signup, {}).permit(:signup_slot_id, :person_id, :on_behalf_of_id, :quantity, :answer, :note)
+      params.fetch(:signup, {}).permit(:signup_slot_id, :on_behalf_of_id, :someone_else_id, :quantity, :answer, :note, doer_ids: {})
     end
 end

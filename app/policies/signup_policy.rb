@@ -6,7 +6,7 @@
 # #self_approval_reason says why.
 class SignupPolicy < ApplicationPolicy
   def create?
-    sheet.open? && sheet.takers_for(person).exists?(id: record.person_id || person&.id)
+    sheet.open? && sheet.may_sign_up?(person, record.person || person, record.signup_position)
   end
 
   def update?

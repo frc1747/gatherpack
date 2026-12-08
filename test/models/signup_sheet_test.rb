@@ -104,20 +104,66 @@ class SignupSheetTest < ActiveSupport::TestCase
     assert_includes @sheet.reload.takers_for(person(:student)), person(:sibling), "a type that reads the same both ways works both ways"
   end
 
-  test "on behalf of choices follow the sheet's mode" do
-    @sheet.update!(others_relationship_type_ids: [ @parent_of.id ])
-    parent, student = person(:parent), person(:student)
+  test "the mode follows the ticked relationships, and anyone is kept" do
+    assert @sheet.on_behalf_of_nobody_else?
 
+    @sheet.update!(others_relationship_type_ids: [ @parent_of.id ])
+    assert @sheet.on_behalf_of_related_people?
+
+    @sheet.update!(on_behalf_of_mode: :related_people, others_relationship_type_ids: [])
+    assert @sheet.on_behalf_of_nobody_else?, "related people needs a ticked relationship"
+
+    @sheet.update!(on_behalf_of_mode: :anyone)
+    assert @sheet.on_behalf_of_anyone?
+    @sheet.update!(others_relationship_type_ids: [ @parent_of.id ])
+    assert @sheet.on_behalf_of_anyone?
+
+    @sheet.update!(on_behalf_of_mode: :nobody_else)
+    assert @sheet.on_behalf_of_related_people?
+  end
+
+  test "on behalf of choices are the taker and the signer's family, and anyone on sheets open to anyone" do
+    parent, student = person(:parent), person(:student)
     assert_equal [ parent ], @sheet.on_behalf_of_choices_for(parent, parent).to_a
 
-    @sheet.on_behalf_of_related_people!
+    @sheet.update!(others_relationship_type_ids: [ @parent_of.id ])
     assert_equal [ parent, student ].sort_by(&:id), @sheet.on_behalf_of_choices_for(parent, parent).to_a.sort_by(&:id)
 
     @sheet.on_behalf_of_anyone!
     choices = @sheet.on_behalf_of_choices_for(parent, parent)
     assert_includes choices, parent
+    assert_includes choices, student
     assert_includes choices, person(:student2)
     assert_not_includes choices, person(:outsider)
+  end
+
+  test "who it's for: the signer, then their family" do
+    cashier = @sheet.signup_positions.create!(name: "Cashier")
+    pizza = @sheet.signup_positions.create!(name: "Pizza", kind: :items)
+    parent, student, student2 = person(:parent), person(:student), person(:student2)
+    Relationship.create!(parent: parent, child: student2, relationship_type: @parent_of, created_by: person(:admin))
+
+    assert_equal [ student ], @sheet.for_choices_for(student, cashier), "no relationships ticked"
+    assert_empty @sheet.for_choices_for(parent, cashier)
+
+    @sheet.update!(others_relationship_type_ids: [ @parent_of.id ])
+    assert_equal [ student, student2 ], @sheet.for_choices_for(parent, cashier), "a parent the sheet isn't open to can't take a place"
+    assert_equal [ parent, student, student2 ], @sheet.for_choices_for(parent, pizza), "but brings items"
+
+    Membership.create!(person: parent, team: @students)
+    assert_equal [ parent, student, student2 ], @sheet.reload.for_choices_for(parent, cashier)
+  end
+
+  test "a signer the sheet isn't open to only brings items for family it is open to" do
+    cashier = @sheet.signup_positions.create!(name: "Cashier")
+    pizza = @sheet.signup_positions.create!(name: "Pizza", kind: :items)
+    parent = person(:parent)
+
+    assert_not @sheet.may_sign_up?(parent, parent, pizza)
+    @sheet.update!(others_relationship_type_ids: [ @parent_of.id ])
+    assert @sheet.may_sign_up?(parent, parent, pizza)
+    assert_not @sheet.may_sign_up?(parent, parent, cashier)
+    assert @sheet.may_sign_up?(parent, person(:student), cashier)
   end
 
   test "organizer team ids are the union of the person's grants" do
