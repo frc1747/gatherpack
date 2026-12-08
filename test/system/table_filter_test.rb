@@ -384,6 +384,47 @@ class TableFilterTest < ApplicationSystemTestCase
     assert_equal({ "tf_sort" => "Amount,Name", "tf_dir" => "asc,asc" }, current_query)
   end
 
+  test "a carry-marked button in a form outside the table carries the sort" do
+    helpers = ApplicationController.helpers
+    form = helpers.tag.form(helpers.hidden_field_tag(:kind, "list", id: nil) + helpers.tag.button("Download", type: "submit", class: "btn btn-secondary", data: { table_filter_carry: true }),
+      action: badge_types_path, method: "get", id: "kit-download")
+    add_sort_table outside: form
+    within("#kit-sort") { sort_by_pizza_then_name }
+    within("#kit-download") { click_on "Download" }
+    assert_current_path(/kind=list/)
+    assert_equal({ "kind" => "list", "tf_sort" => "Pizza,Name", "tf_dir" => "asc,asc" }, current_query)
+  end
+
+  test "a status pill inside one table's wrapper carries every table's filters and the page's sort" do
+    add_two_tables before_a: shift_bar(statuses: [ { label: "All", value: nil }, { label: "Late", count: 2, value: "late" } ])
+    within("#kit-b") { click_heading "Amount" }
+    within "#kit-a" do
+      open_filter "Team"
+      check "Build"
+    end
+    within "#kit-b" do
+      open_filter "Name"
+      check "Cleo"
+    end
+    within("#kit-a") { click_on "Late (2)" }
+    assert_current_path(/status=late/)
+    assert_equal({ "status" => "late", "tf" => { "Team" => "Build", "Name" => "Cleo" }, "tf_sort" => "Amount", "tf_dir" => "asc" }, current_query)
+  end
+
+  test "the URL is left alone while Turbo shows a cached copy of the page" do
+    visit badge_types_path(tf: { "Drink" => "Milk" })
+    execute_script("localStorage.clear(); document.documentElement.setAttribute('data-turbo-preview', '')")
+    add_sort_table again: true
+    within("#kit-sort") { assert_equal %w[Cleo ana Ben Dev Abe Bea], first_cells }
+    assert_equal({ "tf" => { "Drink" => "Milk" } }, current_query)
+
+    # The page itself: the same table, and now the URL is tidied.
+    execute_script("document.documentElement.removeAttribute('data-turbo-preview'); document.getElementById('kit-sort').remove()")
+    add_sort_table again: true
+    assert_no_current_path(/Milk/)
+    assert_equal({}, current_query)
+  end
+
   private
 
   def sort_by_pizza_then_name
@@ -438,15 +479,16 @@ class TableFilterTest < ApplicationSystemTestCase
   end
 
   # Two Columns tables on the badge types page, both with a Name heading:
-  # #kit-a with Team, #kit-b with Amount.
-  def add_two_tables(again: false)
+  # #kit-a with Team, #kit-b with Amount; before_a: HTML in #kit-a ahead of
+  # its table.
+  def add_two_tables(again: false, before_a: "")
     helpers = ApplicationController.helpers
-    build = ->(id, headings, rows) do
+    build = ->(id, headings, rows, before = "") do
       head = helpers.tag.thead(helpers.tag.tr(helpers.safe_join(headings.map { |heading| helpers.tag.th(heading) })))
       body = helpers.tag.tbody(helpers.safe_join(rows.map { |row| helpers.tag.tr(helpers.safe_join(row.map { |cell| helpers.tag.td(cell) })) }))
-      helpers.tag.div(helpers.tag.div(helpers.tag.table(head + body, class: "table"), class: "table-responsive"), id: id, data: helpers.column_chooser_data(id))
+      helpers.tag.div(before.html_safe + helpers.tag.div(helpers.tag.table(head + body, class: "table"), class: "table-responsive"), id: id, data: helpers.column_chooser_data(id))
     end
-    html = build.call("kit-a", %w[Name Team], [ %w[Ana Build], %w[Ben Design] ]) + build.call("kit-b", %w[Name Amount], [ %w[Ana 5], %w[Cleo 3] ])
+    html = build.call("kit-a", %w[Name Team], [ %w[Ana Build], %w[Ben Design] ], before_a) + build.call("kit-b", %w[Name Amount], [ %w[Ana 5], %w[Cleo 3] ])
     unless again
       visit badge_types_path
       execute_script("localStorage.clear()")

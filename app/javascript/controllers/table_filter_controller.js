@@ -43,7 +43,9 @@ import { Controller } from "@hotwired/stimulus"
 // %25 and its commas %2C.
 // A link gets them in its URL; a button, as hidden fields in its form. A
 // form marked data-table-filter-carry (a filter bar's) gets them on submit,
-// and a marked link outside these tables when clicked, from the page's URL.
+// and a marked link or button outside these tables when clicked, from the
+// page's URL. data-table-filter-carry="page" (a filter bar's pills, which
+// open the whole page again) takes the page's URL wherever it is.
 const SEARCH_AFTER = 12
 const MAX_SORTS = 3
 const FIELDS = "input:not([type=hidden]), select, textarea"
@@ -105,10 +107,17 @@ function pageParams() {
 const connected = new Set()
 let tidying = false
 
+// Turbo is showing a cached copy while the page itself loads.
+function previewing() {
+  return document.documentElement.hasAttribute("data-turbo-preview")
+}
+
 // Once every table on the page has connected, takes out of the page's URL
-// the filters and sorts none of them applied. Left alone with no tables.
+// the filters and sorts none of them applied. Left alone with no tables,
+// and while Turbo shows a cached copy (the URL is the coming page's).
 function tidyPageUrl() {
   tidying = false
+  if (previewing()) return
   const controllers = [ ...connected ].filter((controller) => controller.element.isConnected)
   if (controllers.length === 0) return
   const has = (key) => controllers.some((controller) => controller.columns.has(key))
@@ -149,16 +158,21 @@ function replaceUrl(url) {
   window.history.replaceState(window.history.state, "", path)
 }
 
-// Marked forms anywhere, and marked links outside these tables, carry what
-// the page's URL holds. Capturing runs before Turbo reads the form or link.
+// Marked forms anywhere, marked links and buttons outside these tables, and
+// page-wide ones (="page") anywhere carry what the page's URL holds.
+// Capturing runs before Turbo reads the form or link.
 function carryFromPage(event) {
   const target = event.target.closest?.("[data-table-filter-carry]")
   if (!target) return
   if (event.type === "submit") {
     if (target === event.target && (target.getAttribute("method") || "get").toLowerCase() === "get") carryInto(target, pageParams())
-  } else if (target.matches("a[href]") && !target.closest("[data-controller~='table-filter']")) {
+  } else if (!target.matches("form") && (pageWide(target) || !target.closest("[data-controller~='table-filter']"))) {
     carryInto(target, pageParams())
   }
+}
+
+function pageWide(target) {
+  return target.getAttribute("data-table-filter-carry") === "page"
 }
 document.addEventListener("submit", carryFromPage, true)
 document.addEventListener("click", carryFromPage, true)
@@ -222,7 +236,7 @@ export default class extends Controller {
     for (const [ text, column ] of this.columns) column.headings.forEach((heading) => this.decorate(heading, text, column))
     this.restore()
     connected.add(this)
-    if (!tidying) {
+    if (!tidying && !previewing()) {
       tidying = true
       queueMicrotask(tidyPageUrl)
     }
@@ -239,7 +253,7 @@ export default class extends Controller {
   // Runs before Turbo or the browser reads the link's URL or the form.
   carry(event) {
     const target = event.target.closest("[data-table-filter-carry]")
-    if (!target || target.matches("form") || target.closest("[data-controller~='table-filter']") !== this.element) return
+    if (!target || target.matches("form") || pageWide(target) || target.closest("[data-controller~='table-filter']") !== this.element) return
     carryInto(target, this.carriedParams())
   }
 
