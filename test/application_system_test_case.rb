@@ -15,8 +15,11 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   # A late response from the previous test can put its session cookie back after
   # Capybara clears it, and Devise then signs the new user out if that session
   # looks idle, as it does after a test that travelled in time. A sign_in starts
-  # from a fresh session, as a new browser would.
+  # from a fresh session, as a new browser would. Warden only queues sign_ins
+  # once a test has loaded its test helpers.
   Warden::Manager.on_request({}, :unshift) do |proxy|
+    next unless Warden.respond_to?(:_on_next_request)
+
     proxy.raw_session.clear if Warden._on_next_request.any? && !proxy.asset_request?
   end
 
