@@ -1,0 +1,33 @@
+<%# Type-to-search after "Someone else…" on sheets open to anyone, so the
+    page never lists the whole audience; picked is who it's filled in with.
+    Without JavaScript, Find shows the matches as more answers to "Who is
+    this for?", none ticked, so "Someone else…" keeps the person it's for
+    until one is picked. %>
+<div class="mb-3" id="on_behalf_of_picker">
+  <%= fields_for :signup, Struct.new(:someone_else_id, :someone_else).new(picked&.id, picked) do |picker| %>
+    <%= picker.combobox :someone_else_id, new_signup_sheet_signup_path(@signup_sheet, slot_id: slot.id),
+          placeholder: "Type a name", aria: { label: "Someone else" } %>
+  <% end %>
+  <div class="form-text">The person you're covering for.</div>
+
+  <noscript>
+    <div class="input-group mt-2">
+      <%= text_field_tag :on_behalf_of_search, params[:on_behalf_of_search], class: "form-control", autocomplete: "off",
+            placeholder: "Type at least 2 letters of a name", aria: { label: "Search for who it's for" } %>
+      <%= button_tag "Find", name: "find", value: "1", class: "btn btn-outline-secondary" %>
+    </div>
+    <% if @on_behalf_of_matches %>
+      <div class="mt-2">
+        <% @on_behalf_of_matches.each do |someone| %>
+          <div class="form-check form-check-inline">
+            <%= radio_button_tag "signup[on_behalf_of_id]", someone.id, false, class: "form-check-input", id: "on_behalf_of_#{someone.id}" %>
+            <%= label_tag "on_behalf_of_#{someone.id}", signup_on_behalf_of_label(@signup_sheet, someone), class: "form-check-label" %>
+          </div>
+        <% end %>
+        <% if @on_behalf_of_matches.empty? %>
+          <div class="form-text">No one found. Type at least 2 letters of a name.</div>
+        <% end %>
+      </div>
+    <% end %>
+  </noscript>
+</div>
