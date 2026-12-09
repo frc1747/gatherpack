@@ -1,4 +1,5 @@
 <% breadcrumb :orders_to_buy %>
+<% content_for :head, stylesheet_link_tag("orders_to_buy") %>
 
 <%= tag.div data: column_chooser_data("orders-to-buy") do %>
 <div class="card mb-4">
@@ -27,7 +28,7 @@
 
 <% @groups.each_with_index do |group, index| %>
   <% form_id = "to_buy_#{index}" %>
-  <div class="card mb-4" id="<%= group.not_sure? ? "vendor_not_chosen" : "vendor_group_#{index}" %>">
+  <div class="card mb-4" id="<%= group.not_sure? ? "vendor_not_chosen" : "vendor_group_#{index}" %>" data-controller="select-all">
     <div class="card-header">
       <h2 class="h5 mb-0">
         <%= group.name %>
@@ -41,10 +42,14 @@
       <% end %>
     </div>
     <div class="table-responsive">
-      <table class="table table-sm align-middle mb-0">
+      <table class="table table-sm align-middle mb-0 orders-to-buy">
         <thead>
           <tr>
-            <th scope="col" data-column-chooser-fixed><span class="visually-hidden">Buy</span></th>
+            <th scope="col" data-column-chooser-fixed>
+              <%= tag.input type: "checkbox", class: "form-check-input", aria: { label: "Tick all from #{group.name}" },
+                    data: { select_all_target: "all", action: "select-all#toggle" } %>
+              <span class="visually-hidden">Buy</span>
+            </th>
             <th scope="col">Item</th>
             <th scope="col">Part</th>
             <th scope="col" class="text-end">Qty</th>
@@ -55,40 +60,9 @@
             <th scope="col"></th>
           </tr>
         </thead>
-        <tbody>
-          <% group.lines.each do |line| %>
-            <tr id="<%= dom_id(line) %>">
-              <td>
-                <%= check_box_tag "line_ids[]", line.id, false, form: form_id, id: "buy_#{line.id}",
-                      class: "form-check-input", aria: { label: "Buy #{line.display_name}" } %>
-              </td>
-              <td>
-                <label for="buy_<%= line.id %>"><%= orders_external_link(line.display_name, line.url) %></label>
-                <% if line.note.present? %><br><small class="text-muted"><%= line.note %></small><% end %>
-              </td>
-              <td>
-                <small>
-                  <%= line.vendor_part_number %>
-                  <% if line.manufacturer.present? || line.manufacturer_part_number.present? %>
-                    <br><span class="text-muted"><%= [ line.manufacturer, line.manufacturer_part_number ].compact_blank.join(" ") %></span>
-                  <% end %>
-                </small>
-              </td>
-              <td class="text-end" data-sort-value="<%= line.quantity %>">
-                <%= line.quantity %>
-                <% if line.unit.present? %><small class="text-muted"><%= line.unit %><%= " of #{line.units_per}" if line.units_per %></small><% end %>
-              </td>
-              <td class="text-end"><%= orders_money(line.estimated_unit_price_cents && line.cost_cents) %></td>
-              <td data-filter-value="<%= line.order_request.display_title %>">
-                <%= link_to line.order_request.display_title, orders_request_path(line.order_request) %>
-                <br><small class="text-muted"><%= line.order_request.team.name %></small>
-              </td>
-              <td><%= render "orders/requester", person: line.order_request.requested_by %></td>
-              <td data-sort-value="<%= line.order_request.needed_by&.iso8601 %>"><%= line.order_request.needed_by ? l(line.order_request.needed_by, format: :short) : "No rush" %></td>
-              <td class="text-end"><%= render "orders/purchases/line_actions", line: line %></td>
-            </tr>
-          <% end %>
-        </tbody>
+        <% group.lines.group_by(&:order_request).each do |order_request, lines| %>
+          <%= render "orders/purchases/to_buy_request", order_request: order_request, lines: lines, form_id: form_id %>
+        <% end %>
       </table>
     </div>
     <div class="card-footer d-flex justify-content-between align-items-center">
