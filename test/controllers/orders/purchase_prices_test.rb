@@ -93,6 +93,8 @@ class Orders::PurchasePricesTest < ActionDispatch::IntegrationTest
         "12.50.00" => "Price each is not a number",
         "abc" => "Price each is not a number",
         "$" => "Price each is not a number",
+        "-" => "Price each is not a number",
+        "1e900000000" => "Price each is not a number",
         "100000000" => "Price each must be less than or equal to $21,474,836.47"
       }.each do |typed, message|
         patch orders_purchase_url(purchase), params: { purchase: { vendor_order_number: "A-9" }, prices: { line.id => typed } }

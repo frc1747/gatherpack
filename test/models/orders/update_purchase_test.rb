@@ -72,6 +72,36 @@ class Orders::UpdatePurchaseTest < ActiveSupport::TestCase
     end
   end
 
+  test "a received line's note gives this edit's rise, not its distance from the estimate" do
+    with_orders(@world, orders_price_tolerance: "10%, 25") do
+      order_request = approved_request(@world, lines: [ { description: "Gear", price: 100 } ])
+      line = order_request.order_lines.first
+      purchase = buy(@world, [ line ], prices: { line.id => 5000 })
+      line.reload.record_delivery!(by: @world.requester, quantity: 1)
+
+      assert update(purchase, prices: { line.id => 20_000 })
+      assert_equal "Price from Corner Store; over the approved price by $150.00",
+        order_request.events.where(action: "edited").last.comment
+    end
+  end
+
+  test "a received line whose rise didn't take the request past the tolerance gets no note" do
+    with_orders(@world, orders_price_tolerance: "10%, 25") do
+      order_request = approved_request(@world, lines: [ { description: "Gear", price: 100 }, { description: "Belt", price: 100 } ])
+      gear, belt = order_request.order_lines.to_a
+      purchase = buy(@world, [ gear, belt ], prices: { gear.id => 5000 })
+      gear.reload.record_delivery!(by: @world.requester, quantity: 1)
+
+      assert update(purchase, prices: { gear.id => 8000, belt.id => 20_000 })
+
+      assert belt.reload.needs_reapproval?
+      assert gear.reload.received?
+      comments = order_request.events.where(action: "edited").pluck(:order_line_id, :comment).to_h
+      assert_equal "Price from Corner Store", comments[gear.id]
+      assert_equal "Price from Corner Store", comments[belt.id]
+    end
+  end
+
   test "a received line's rise within the tolerance gets the plain entry" do
     with_orders(@world, orders_price_tolerance: "10%, 25") do
       order_request = approved_request(@world, lines: [ { description: "Gear", price: 100 } ])

@@ -91,13 +91,16 @@ module Orders
       valid
     end
 
-    # Cents for a price given as cents or as typed text, or :not_a_number.
+    # Cents for a price given as cents or as typed text ("12.50", "$1,200",
+    # "-5"), or :not_a_number. Checked before converting, so an exponent
+    # can't make it build a huge number.
     def price_cents(price)
       return price if price.nil? || price.is_a?(Integer)
 
-      (BigDecimal(price.to_s.delete("$,").strip) * 100).round
-    rescue ArgumentError, FloatDomainError
-      :not_a_number
+      text = price.to_s.strip.delete("$,")
+      return :not_a_number unless text.match?(/\A-?\d+(\.\d{0,2})?\z/)
+
+      (text.to_d * 100).round
     end
 
     def reprice(requests, lines)
@@ -115,14 +118,15 @@ module Orders
         own.each { |line| line.update!(actual_unit_price_cents: @cents[line.id.to_s]) }
         order_request.order_lines.reset
         # Re-approval puts a line back to ordered, so one already delivered
-        # stays as it is; its timeline entry says when it is over instead.
+        # stays as it is; its timeline entry says when its rise took the
+        # request past the tolerance instead.
         open = own.select { |line| line.ordered? || line.backordered? || line.needs_reapproval? }
         delivered = own.select { |line| line.received? || line.partly_received? || line.problem? }
-        over = over_tolerance?(order_request)
+        over = delivered.any? && over_tolerance?(order_request, order_request.total_cents - open.sum { |line| rise(line, before) })
         own.each do |line|
           comment = "Price from #{purchase.vendor_name}"
-          if over && delivered.include?(line) && line.cost_rose?
-            comment += "; over the approved price by #{over_approved(line).format}"
+          if over && delivered.include?(line) && rise(line, before).positive?
+            comment += "; over the approved price by #{Money.new(rise(line, before)).format}"
           end
           order_request.log!(:edited, by: by, line: line, comment: comment,
             changes: { "actual_unit_price_cents" => [ before[line.id], line.actual_unit_price_cents ] })
@@ -131,18 +135,20 @@ module Orders
       end
     end
 
-    # Whether the request's total is now past the tolerance over its
-    # approved total, as check_price_tolerance reckons it.
-    def over_tolerance?(order_request)
+    # Whether a total for the request is past the tolerance over its
+    # approved total, as check_price_tolerance reckons it. The total leaves
+    # out the rises of lines that go back for re-approval, so a delivered
+    # line is only noted when the delivered lines' rises took it there.
+    def over_tolerance?(order_request, total_cents)
       approved = order_request.approved_total_cents
       return false if approved.nil?
 
-      order_request.total_cents - approved > Orders::Config.price_tolerance.allowance_cents(approved)
+      total_cents - approved > Orders::Config.price_tolerance.allowance_cents(approved)
     end
 
-    # How far the line's cost is over its approved (estimated) price.
-    def over_approved(line)
-      Money.new((line.actual_unit_price_cents.to_i - line.estimated_unit_price_cents.to_i) * line.quantity.to_i)
+    # How much this edit changed the line's cost.
+    def rise(line, before)
+      (line.actual_unit_price_cents.to_i - before[line.id].to_i) * line.quantity.to_i
     end
   end
 end
