@@ -136,7 +136,7 @@ class Orders::RequesterTest < ActionDispatch::IntegrationTest
           post orders_requests_url, params: { order_request: { lines: line_params(description: "Gear", estimated_unit_price: price) } }
         end
         assert_response :unprocessable_entity
-        assert_match "Item 1: the price isn&#39;t a number", response.body
+        assert_match "Item 1: the price must be less than or equal to $21,474,836.47", response.body
       end
 
       order_request = create_request(submit: false, lines: line_params(description: "Gear", estimated_unit_price: "21474836.47"))

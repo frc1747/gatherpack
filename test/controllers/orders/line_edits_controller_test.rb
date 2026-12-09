@@ -173,9 +173,10 @@ class Orders::LineEditsControllerTest < ActionDispatch::IntegrationTest
       line = order_request.order_lines.first
       sign_in @world.mentor.user
 
-      patch orders_request_line_edit_url(order_request, line), params: { line: form_values(line, estimated_unit_price: "-5") }
-
-      assert_match "must be greater than or equal to 0", flash[:alert]
+      [ "-5", "-99999999999" ].each do |price|
+        patch orders_request_line_edit_url(order_request, line), params: { line: form_values(line, estimated_unit_price: price) }
+        assert_match "must be greater than or equal to 0", flash[:alert], price
+      end
       assert_equal 500, line.reload.estimated_unit_price_cents
     end
   end
@@ -186,9 +187,9 @@ class Orders::LineEditsControllerTest < ActionDispatch::IntegrationTest
       line = order_request.order_lines.first
       sign_in @world.mentor.user
 
-      [ "99999999999", "21474836.48", "-99999999999" ].each do |price|
+      [ "99999999999", "21474836.48" ].each do |price|
         patch orders_request_line_edit_url(order_request, line), params: { line: form_values(line, estimated_unit_price: price) }
-        assert_equal "Enter the price as a number, like 12.50.", flash[:alert], price
+        assert_equal "Price each must be less than or equal to $21,474,836.47.", flash[:alert], price
       end
       assert_equal 500, line.reload.estimated_unit_price_cents
     end

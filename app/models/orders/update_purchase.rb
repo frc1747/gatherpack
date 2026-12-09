@@ -18,8 +18,6 @@ module Orders
   class UpdatePurchase
     FIELDS = %w[vendor_order_number ordered_on expected_on tracking_url shipping_cents tax_cents payment_method_id note].freeze
     TIMELINE_FIELDS = %w[ordered_on expected_on].freeze
-    # The most order_lines.actual_unit_price_cents (an integer column) holds.
-    MAX_PRICE_CENTS = 2_147_483_647
 
     attr_reader :purchase, :attributes, :by, :receipts, :prices
 
@@ -78,8 +76,7 @@ module Orders
           if cents == :not_a_number then I18n.t("errors.messages.not_a_number")
           elsif cents.nil? && !line.actual_unit_price_cents.nil? then I18n.t("errors.messages.blank")
           elsif cents&.negative? then I18n.t("errors.messages.greater_than_or_equal_to", count: 0)
-          elsif cents && cents > MAX_PRICE_CENTS
-            I18n.t("errors.messages.less_than_or_equal_to", count: Money.new(MAX_PRICE_CENTS).format)
+          elsif cents && cents > MAX_PRICE_CENTS then Orders.price_too_big
           end
         if error
           purchase.errors.add(self.class.price_error_key(line), error)

@@ -39,6 +39,9 @@ module Orders
   # The Setup page heading orders' buttons go under, shared with inventory.
   SETUP_SECTION = "Orders and Inventory".freeze
 
+  # The most an item's price column (an integer, in cents) holds.
+  MAX_PRICE_CENTS = 2_147_483_647
+
   # A domain action that isn't allowed in the request's current state, or
   # by this person. The message is fit to show.
   class Refused < StandardError; end
@@ -100,6 +103,11 @@ module Orders
   # The classes a line entry extension may link a line to (item_type).
   def self.line_item_types
     line_entry_extensions.all.flat_map(&:item_types).uniq
+  end
+
+  # What a price over MAX_PRICE_CENTS is told, after the box's name.
+  def self.price_too_big
+    I18n.t("errors.messages.less_than_or_equal_to", count: Money.new(MAX_PRICE_CENTS).format)
   end
 
   def self.enabled?

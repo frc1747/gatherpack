@@ -24,8 +24,6 @@ module Orders
       description url other_vendor_name vendor_part_number manufacturer manufacturer_part_number
       unit units_per estimated_unit_price note
     ].freeze
-    # The most the price column holds.
-    MAX_PRICE_CENTS = 2_147_483_647
 
     # One item on the form: its key, the line it edits (new or saved) and
     # whether the requester removed it.
@@ -154,8 +152,12 @@ module Orders
     # Checks each item before anything is saved, so an error names its item.
     def check_entries
       entries.reject(&:remove).each_with_index do |entry, index|
-        if entry.attributes.key?("estimated_unit_price_cents") && entry.attributes["estimated_unit_price_cents"] == :invalid
+        case entry.attributes["estimated_unit_price_cents"]
+        when :invalid
           errors << "Item #{index + 1}: the price isn't a number"
+          entry.attributes.delete("estimated_unit_price_cents")
+        when :too_big
+          errors << "Item #{index + 1}: the price #{Orders.price_too_big}"
           entry.attributes.delete("estimated_unit_price_cents")
         end
         if entry.attributes["item_type"] == :invalid
@@ -205,15 +207,15 @@ module Orders
       end
     end
 
-    # "12.50", "$1,200" → cents; blank → nil; anything else, or a price too
-    # big to store, → :invalid.
+    # "12.50", "$1,200" → cents; blank → nil; a price too big to store →
+    # :too_big; anything else → :invalid.
     def price_cents(text)
       text = text.to_s.strip.delete("$,")
       return nil if text.empty?
       return :invalid unless text.match?(/\A\d+(\.\d{0,2})?\z/)
 
       cents = (text.to_d * 100).round
-      cents > MAX_PRICE_CENTS ? :invalid : cents
+      cents > MAX_PRICE_CENTS ? :too_big : cents
     end
   end
 end

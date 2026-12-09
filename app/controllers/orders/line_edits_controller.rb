@@ -53,15 +53,19 @@ module Orders
 
     # The text is checked before BigDecimal, which reads "1e900000000" and
     # would tie up the server working it out. A number too big for the column
-    # is refused too; a negative one gets the model's own message.
+    # is refused too; a negative one, however large, gets the model's own
+    # message.
     def price_cents(value)
       return nil if value.blank?
 
       text = value.to_s.delete("$, ").strip
-      cents = (BigDecimal(text) * 100).round if text.match?(/\A-?(\d+(\.\d{0,2})?|\.\d{1,2})\z/)
-      raise Orders::Refused, "Enter the price as a number, like 12.50." unless cents && cents.abs <= Orders::RequestForm::MAX_PRICE_CENTS
+      raise Orders::Refused, "Enter the price as a number, like 12.50." unless text.match?(/\A-?(\d+(\.\d{0,2})?|\.\d{1,2})\z/)
 
-      cents
+      cents = (BigDecimal(text) * 100).round
+      raise Orders::Refused, "Price each #{Orders.price_too_big}." if cents > MAX_PRICE_CENTS
+
+      # Any negative is refused by the model, and -1 always fits the column.
+      [ cents, -1 ].max
     end
   end
 end
