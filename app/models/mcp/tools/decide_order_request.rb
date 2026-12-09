@@ -27,7 +27,7 @@ class Mcp::Tools::DecideOrderRequest < Mcp::Tool
       order_request_id: { type: "string", description: "The request's ID (ordr_)" },
       decision: { type: "string", enum: %w[approve ask_for_changes decline] },
       comment: { type: "string", description: "Shown to the requester; required to ask for changes or decline" },
-      fits_restriction: { type: "boolean", description: "This request fits the funding source's restriction (default false)" },
+      fits_restriction: { type: "boolean", description: "The order follows the funding source's terms (its restriction); needed to approve one paid from a restricted source." },
       funding_source_id: { type: "string", description: "Paid from (fund_), when the request has no funding source yet" }
     },
     required: %w[order_request_id decision],
