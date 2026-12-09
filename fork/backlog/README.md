@@ -131,6 +131,7 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-121](BL-121-to-buy-tick-all.md) | To buy: items grouped under each order on a store's card, with "tick all" boxes per order and per card (shared select-all controller moves to the screen kit) | fork-only (change) | medium | not started | 2026-12-07 |
 | [BL-122](BL-122-menu-system-tests-order.md) | My GatherPack menu system tests pass in any order and on their own branch (Edit menu state and hover assumption) | fork-only (tests) | medium | not started | 2026-12-07 |
 | [BL-123](BL-123-edit-price-paid-after-purchase.md) | Edit the price paid for each item on a recorded purchase (Edit order), with timeline entry and price tolerance check | fork-only (change) | medium | not started | 2026-12-07 |
+| [BL-124](BL-124-line-edit-price-exponent.md) | Fix an item's price: a huge exponent (1e900000000) ties up a server worker; check the text before BigDecimal | fork-only (bug) | low | not started | 2026-12-08 |
 
 ## Fields
 
