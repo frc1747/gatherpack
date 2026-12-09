@@ -41,7 +41,7 @@
     <tbody>
       <% @records.each do |record| %>
         <tr>
-          <td><%= check_box_tag "ids[]", record.id, false, id: "select_#{record.id}", class: "form-check-input", data: { select_all_target: "item" } %></td>
+          <td><%= check_box_tag "ids[]", record.id, false, id: "select_#{record.id}", class: "form-check-input", data: { select_all_target: "item", action: "select-all#sync" } %></td>
           <td><%= label_tag "select_#{record.id}", record.identifier_name, class: "form-check-label" %> <%= link_to "Open", record, class: "small ms-1" %></td>
           <td><% if (ended = @type.ended_on(record)) %><%= l(ended, format: :long) %><% else %><span class="text-body-secondary">Not yet</span><% end %></td>
         </tr>

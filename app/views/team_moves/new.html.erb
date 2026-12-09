@@ -29,7 +29,7 @@
         <% since = @team.memberships.where(person_id: @people.map(&:id)).pluck(:person_id, :created_at).to_h %>
         <% @people.each do |person| %>
           <tr>
-            <td><%= check_box_tag "ids[]", person.id, false, id: "select_#{person.id}", class: "form-check-input", data: { select_all_target: "item" } %></td>
+            <td><%= check_box_tag "ids[]", person.id, false, id: "select_#{person.id}", class: "form-check-input", data: { select_all_target: "item", action: "select-all#sync" } %></td>
             <td><%= label_tag "select_#{person.id}", person.display_name, class: "form-check-label" %></td>
             <td><%= l(since[person.id].to_date, format: :long) if since[person.id] %></td>
           </tr>

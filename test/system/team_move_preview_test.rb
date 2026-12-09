@@ -40,4 +40,21 @@ class TeamMovePreviewTest < ApplicationSystemTestCase
       assert_not @members.memberships.exists?(person: @first)
     end
   end
+
+  test "the all box follows the people ticked and cleared" do
+    with_settings(feature_checklists: "true", feature_housekeeping: "true") do
+      login_as person(:admin).user
+      visit team_move_people_path(@members)
+
+      check "select_all"
+      uncheck "select_#{@first.id}"
+      assert_field "select_all", checked: false
+      assert evaluate_script("document.getElementById('select_all').indeterminate")
+
+      all("input[name='ids[]']").each { |box| box.set(false) }
+      all("input[name='ids[]']").each { |box| box.set(true) }
+      assert_field "select_all", checked: true
+      assert_not evaluate_script("document.getElementById('select_all').indeterminate")
+    end
+  end
 end
