@@ -152,12 +152,9 @@ module Orders
     # Checks each item before anything is saved, so an error names its item.
     def check_entries
       entries.reject(&:remove).each_with_index do |entry, index|
-        case entry.attributes["estimated_unit_price_cents"]
-        when :invalid
-          errors << "Item #{index + 1}: the price isn't a number"
-          entry.attributes.delete("estimated_unit_price_cents")
-        when :too_big
-          errors << "Item #{index + 1}: the price #{Orders.price_too_big}"
+        price = entry.attributes["estimated_unit_price_cents"]
+        if (message = Orders.price_error(price))
+          errors << "Item #{index + 1}: the price #{price == :not_a_number ? "isn't a number" : message}"
           entry.attributes.delete("estimated_unit_price_cents")
         end
         if entry.attributes["item_type"] == :invalid
@@ -180,7 +177,7 @@ module Orders
       attributes["quantity"] ||= 1 if values.key?("quantity")
       attributes["url"] = self.class.normalize_url(attributes["url"]) if attributes["url"]
       attributes.merge!(vendor_attributes(values)) if values.key?("vendor_choice")
-      attributes["estimated_unit_price_cents"] = price_cents(values["estimated_unit_price"]) if values.key?("estimated_unit_price")
+      attributes["estimated_unit_price_cents"] = Orders.price_cents(values["estimated_unit_price"].to_s) if values.key?("estimated_unit_price")
       attributes.merge!(item_attributes(values)) if values.key?("item_type")
       attributes
     end
@@ -205,17 +202,6 @@ module Orders
       else
         { "vendor_id" => Vendor.find_by(id: values["vendor_choice"])&.id, "other_vendor_name" => nil }
       end
-    end
-
-    # "12.50", "$1,200" → cents; blank → nil; a price too big to store →
-    # :too_big; anything else → :invalid.
-    def price_cents(text)
-      text = text.to_s.strip.delete("$,")
-      return nil if text.empty?
-      return :invalid unless text.match?(/\A\d+(\.\d{0,2})?\z/)
-
-      cents = (text.to_d * 100).round
-      cents > MAX_PRICE_CENTS ? :too_big : cents
     end
   end
 end

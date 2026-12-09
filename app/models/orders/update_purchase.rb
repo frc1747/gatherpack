@@ -71,13 +71,9 @@ module Orders
       lines.each do |line|
         next unless prices.key?(line.id.to_s)
 
-        cents = price_cents(prices[line.id.to_s])
-        error =
-          if cents == :not_a_number then I18n.t("errors.messages.not_a_number")
-          elsif cents.nil? && !line.actual_unit_price_cents.nil? then I18n.t("errors.messages.blank")
-          elsif cents&.negative? then I18n.t("errors.messages.greater_than_or_equal_to", count: 0)
-          elsif cents && cents > MAX_PRICE_CENTS then Orders.price_too_big
-          end
+        cents = Orders.price_cents(prices[line.id.to_s])
+        error = Orders.price_error(cents)
+        error ||= I18n.t("errors.messages.blank") if cents.nil? && !line.actual_unit_price_cents.nil?
         if error
           purchase.errors.add(self.class.price_error_key(line), error)
           valid = false
@@ -86,18 +82,6 @@ module Orders
         end
       end
       valid
-    end
-
-    # Cents for a price given as cents or as typed text ("12.50", ".99",
-    # "$1,200", "-5"), or :not_a_number. Checked before converting, so an exponent
-    # can't make it build a huge number.
-    def price_cents(price)
-      return price if price.nil? || price.is_a?(Integer)
-
-      text = price.to_s.strip.delete("$,")
-      return :not_a_number unless text.match?(/\A-?(\d+(\.\d{0,2})?|\.\d{1,2})\z/)
-
-      (text.to_d * 100).round
     end
 
     def reprice(requests, lines)

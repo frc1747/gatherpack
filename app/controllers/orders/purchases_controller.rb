@@ -74,8 +74,8 @@ module Orders
       end
       redirect_to orders_purchase_path(purchase), notice: notice
     rescue ActiveRecord::RecordInvalid => e
-      prefix = e.record.is_a?(OrderLine) ? "#{e.record.display_name}: " : ""
-      @errors = e.record.errors.full_messages.map { |message| prefix + message }
+      @price_errors = price_errors(e.record)
+      @errors = record_errors(e.record)
       link_line_requesters(@group.lines)
       render :new, status: :unprocessable_content
     end
@@ -159,19 +159,34 @@ module Orders
       end
     end
 
-    # { line id => cents } for the prices typed in; a blank one keeps the
-    # estimate.
+    # { line id => text } for the prices typed in; Orders::RecordPurchase
+    # reads the text, refuses what isn't a price and keeps the estimate for
+    # a blank one.
     def line_prices
-      params.fetch(:prices, {}).permit(@group.lines.map(&:id)).to_h.filter_map do |line_id, text|
-        [ line_id, Monetize.parse(text).cents ] if text.present?
+      params.fetch(:prices, {}).permit(@group.lines.map(&:id)).to_h.transform_values(&:to_s)
+    end
+
+    # { line id => message } for the price boxes Record purchase refused.
+    def price_errors(record)
+      @group.lines.filter_map do |line|
+        messages = record.errors[Orders::UpdatePurchase.price_error_key(line)]
+        [ line.id, "Price each #{messages.to_sentence}" ] if messages.any?
       end.to_h
+    end
+
+    # The messages above the form, naming the item each one is about.
+    def record_errors(record)
+      keys = @group.lines.map { |line| Orders::UpdatePurchase.price_error_key(line) }
+      prefix = record.is_a?(OrderLine) ? "#{record.display_name}: " : ""
+      others = record.errors.reject { |error| keys.include?(error.attribute) }.map { |error| prefix + error.full_message }
+      others + @group.lines.filter_map { |line| "#{line.display_name}: #{@price_errors[line.id]}" if @price_errors[line.id] }
     end
 
     # { line id => text } for the purchase's items' price boxes on Edit
     # order; Orders::UpdatePurchase reads the text and refuses what isn't a
     # price.
     def edited_prices
-      params.fetch(:prices, {}).permit(@purchase.order_lines.map(&:id)).to_h
+      params.fetch(:prices, {}).permit(@purchase.order_lines.map(&:id)).to_h.transform_values(&:to_s)
     end
 
     # The ledger to record the purchase in, when Record in ledger is ticked

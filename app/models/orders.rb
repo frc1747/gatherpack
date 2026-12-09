@@ -41,6 +41,9 @@ module Orders
 
   # The most an item's price column (an integer, in cents) holds.
   MAX_PRICE_CENTS = 2_147_483_647
+  # What a price box may hold once "$", commas and spaces are out: "12.50",
+  # ".99", "-5".
+  PRICE_PATTERN = /\A-?(\d+(\.\d{0,2})?|\.\d{1,2})\z/
 
   # A domain action that isn't allowed in the request's current state, or
   # by this person. The message is fit to show.
@@ -103,6 +106,35 @@ module Orders
   # The classes a line entry extension may link a line to (item_type).
   def self.line_item_types
     line_entry_extensions.all.flat_map(&:item_types).uniq
+  end
+
+  # A price typed in a box, or already in cents, as cents: nil when blank,
+  # or :not_a_number, :negative or :too_big. Text is checked before it is
+  # converted, so an exponent ("1e900000000") can't tie up the server.
+  def self.price_cents(price)
+    return if price.blank?
+
+    cents = price
+    unless price.is_a?(Integer)
+      text = price.to_s.delete("$, ").strip
+      return :not_a_number unless text.match?(PRICE_PATTERN)
+
+      cents = (BigDecimal(text) * 100).round
+    end
+    if cents.negative? then :negative
+    elsif cents > MAX_PRICE_CENTS then :too_big
+    else cents
+    end
+  end
+
+  # What the problem price_cents found is told, after the box's name; nil
+  # for a price that is fine.
+  def self.price_error(cents)
+    case cents
+    when :not_a_number then I18n.t("errors.messages.not_a_number")
+    when :negative then I18n.t("errors.messages.greater_than_or_equal_to", count: 0)
+    when :too_big then price_too_big
+    end
   end
 
   # What a price over MAX_PRICE_CENTS is told, after the box's name.

@@ -46,6 +46,7 @@
           </thead>
           <tbody>
             <% @group.lines.each do |line| %>
+              <% price_error = @price_errors&.dig(line.id) %>
               <tr>
                 <td>
                   <%= orders_external_link(line.display_name, line.url) %>
@@ -60,11 +61,15 @@
                 <td class="text-end"><%= orders_money(line.estimated_unit_price_cents) %></td>
                 <td>
                   <label class="visually-hidden" for="price_<%= line.id %>">Price each for <%= line.display_name %></label>
-                  <div class="input-group input-group-sm">
+                  <div class="input-group input-group-sm<%= " has-validation" if price_error %>">
                     <span class="input-group-text">$</span>
                     <%= number_field_tag "prices[#{line.id}]",
                           params.dig(:prices, line.id) || orders_price_value(line.unit_price_cents),
-                          step: "0.01", min: 0, inputmode: "decimal", id: "price_#{line.id}", class: "form-control" %>
+                          step: "0.01", min: 0, inputmode: "decimal", id: "price_#{line.id}",
+                          class: [ "form-control", ("is-invalid" if price_error) ] %>
+                    <% if price_error %>
+                      <div class="invalid-feedback"><%= price_error %></div>
+                    <% end %>
                   </div>
                 </td>
               </tr>

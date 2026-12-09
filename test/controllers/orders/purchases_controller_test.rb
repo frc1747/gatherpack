@@ -91,6 +91,51 @@ class Orders::PurchasesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a price that can't be one is refused at its box and nothing is recorded" do
+    with_orders(@world) do
+      order_request = approved_request(@world, lines: [
+        { description: "Gear", price: 10, vendor_id: @world.preferred_vendor.id },
+        { description: "Belt", price: 20, vendor_id: @world.preferred_vendor.id }
+      ])
+      gear, belt = order_request.order_lines.to_a
+      sign_in @world.buyer.user
+
+      {
+        "abc" => "Price each is not a number",
+        "1e9" => "Price each is not a number",
+        "$" => "Price each is not a number",
+        "-5" => "Price each must be greater than or equal to 0",
+        "99999999999" => "Price each must be less than or equal to $21,474,836.47"
+      }.each do |typed, message|
+        post orders_purchases_url, params: { line_ids: [ gear.id, belt.id ], prices: { gear.id => typed, belt.id => "21" },
+          purchase: { payment_method_id: payment_method("Team card").id } }
+
+        assert_response :unprocessable_content, typed
+        assert_select "input.is-invalid[name='prices[#{gear.id}]'][value=?]", typed
+        assert_select "input.is-invalid[name='prices[#{belt.id}]']", false
+        assert_select ".invalid-feedback", text: message
+        assert_select ".alert-danger", text: "Gear: #{message}"
+        assert_equal 0, Purchase.count
+        assert gear.reload.approved?
+        assert_nil gear.actual_unit_price_cents
+        assert_nil belt.reload.actual_unit_price_cents
+      end
+    end
+  end
+
+  test "a price may start with the point when recording a purchase" do
+    with_orders(@world) do
+      line = approved_request(@world, lines: [ { description: "Gear", price: 5, vendor_id: @world.preferred_vendor.id } ]).order_lines.first
+      sign_in @world.buyer.user
+
+      post orders_purchases_url, params: { line_ids: [ line.id ], prices: { line.id => ".99" },
+        purchase: { payment_method_id: payment_method("Team card").id } }
+
+      assert_redirected_to orders_purchase_url(Purchase.last)
+      assert_equal 99, line.reload.actual_unit_price_cents
+    end
+  end
+
   test "a Not sure item takes the vendor the buyer names" do
     with_orders(@world) do
       order_request = approved_request(@world, lines: [ { description: "Mystery part", price: 5 } ])
