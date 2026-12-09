@@ -91,14 +91,14 @@ module Orders
       valid
     end
 
-    # Cents for a price given as cents or as typed text ("12.50", "$1,200",
-    # "-5"), or :not_a_number. Checked before converting, so an exponent
+    # Cents for a price given as cents or as typed text ("12.50", ".99",
+    # "$1,200", "-5"), or :not_a_number. Checked before converting, so an exponent
     # can't make it build a huge number.
     def price_cents(price)
       return price if price.nil? || price.is_a?(Integer)
 
       text = price.to_s.strip.delete("$,")
-      return :not_a_number unless text.match?(/\A-?\d+(\.\d{0,2})?\z/)
+      return :not_a_number unless text.match?(/\A-?(\d+(\.\d{0,2})?|\.\d{1,2})\z/)
 
       (text.to_d * 100).round
     end
@@ -122,7 +122,7 @@ module Orders
         # request past the tolerance instead.
         open = own.select { |line| line.ordered? || line.backordered? || line.needs_reapproval? }
         delivered = own.select { |line| line.received? || line.partly_received? || line.problem? }
-        over = delivered.any? && over_tolerance?(order_request, order_request.total_cents - open.sum { |line| rise(line, before) })
+        over = delivered.any? && over_tolerance?(order_request, order_request.total_cents - open.sum { |line| [ rise(line, before), 0 ].max })
         own.each do |line|
           comment = "Price from #{purchase.vendor_name}"
           if over && delivered.include?(line) && rise(line, before).positive?
@@ -137,7 +137,7 @@ module Orders
 
     # Whether a total for the request is past the tolerance over its
     # approved total, as check_price_tolerance reckons it. The total leaves
-    # out the rises of lines that go back for re-approval, so a delivered
+    # out the rises (not the drops) of lines that go back for re-approval, so a delivered
     # line is only noted when the delivered lines' rises took it there.
     def over_tolerance?(order_request, total_cents)
       approved = order_request.approved_total_cents

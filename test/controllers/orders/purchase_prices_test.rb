@@ -108,16 +108,18 @@ class Orders::PurchasePricesTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "a price typed with a dollar sign and commas is read as dollars" do
+  test "a price typed with a dollar sign and commas, or a leading dot, is read as dollars" do
     with_orders(@world) do
       line = approved_request(@world).order_lines.first
       purchase = buy(@world, [ line ])
       sign_in @world.buyer.user
 
-      patch orders_purchase_url(purchase), params: { purchase: { note: "" }, prices: { line.id => "$1,299.50" } }
+      { "$1,299.50" => 129_950, ".99" => 99 }.each do |typed, cents|
+        patch orders_purchase_url(purchase), params: { purchase: { note: "" }, prices: { line.id => typed } }
 
-      assert_redirected_to orders_purchase_url(purchase)
-      assert_equal 129_950, line.reload.actual_unit_price_cents
+        assert_redirected_to orders_purchase_url(purchase)
+        assert_equal cents, line.reload.actual_unit_price_cents, typed
+      end
     end
   end
 

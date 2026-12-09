@@ -102,6 +102,22 @@ class Orders::UpdatePurchaseTest < ActiveSupport::TestCase
     end
   end
 
+  test "a received line's rise offset by an open line's drop gets no note" do
+    with_orders(@world, orders_price_tolerance: "10%, 25") do
+      order_request = approved_request(@world, lines: [ { description: "Gear", price: 100 }, { description: "Belt", price: 100 } ])
+      gear, belt = order_request.order_lines.to_a
+      purchase = buy(@world, [ gear, belt ])
+      gear.reload.record_delivery!(by: @world.requester, quantity: 1)
+
+      assert update(purchase, prices: { gear.id => 14_000, belt.id => 5000 })
+
+      assert belt.reload.ordered?
+      comments = order_request.events.where(action: "edited").pluck(:order_line_id, :comment).to_h
+      assert_equal "Price from Corner Store", comments[gear.id]
+      assert_not order_request.events.exists?(action: "reapproval_needed")
+    end
+  end
+
   test "a received line's rise within the tolerance gets the plain entry" do
     with_orders(@world, orders_price_tolerance: "10%, 25") do
       order_request = approved_request(@world, lines: [ { description: "Gear", price: 100 } ])
