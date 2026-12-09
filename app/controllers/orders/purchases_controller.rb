@@ -87,7 +87,7 @@ module Orders
     # PATCH /orders/purchases/1
     def update
       if Orders::UpdatePurchase.new(@purchase, purchase_attributes, by: current_user.person,
-          receipts: params.dig(:purchase, :receipts)).call
+          receipts: params.dig(:purchase, :receipts), prices: edited_prices).call
         redirect_to orders_purchase_path(@purchase), notice: "Order updated."
       else
         render :edit, status: :unprocessable_content
@@ -165,6 +165,14 @@ module Orders
       params.fetch(:prices, {}).permit(@group.lines.map(&:id)).to_h.filter_map do |line_id, text|
         [ line_id, Monetize.parse(text).cents ] if text.present?
       end.to_h
+    end
+
+    # { line id => cents } for the purchase's items' price boxes on Edit
+    # order; a blank one is nil, which is refused.
+    def edited_prices
+      params.fetch(:prices, {}).permit(@purchase.order_lines.map(&:id)).to_h.to_h do |line_id, text|
+        [ line_id, text.present? ? Monetize.parse(text).cents : nil ]
+      end
     end
 
     # The ledger to record the purchase in, when Record in ledger is ticked

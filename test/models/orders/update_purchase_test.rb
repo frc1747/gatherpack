@@ -1,0 +1,95 @@
+require "test_helper"
+require "support/orders_world"
+
+class Orders::UpdatePurchaseTest < ActiveSupport::TestCase
+  include OrdersWorld
+
+  setup { @world = build_orders_world }
+
+  test "a changed price updates its line, goes on its request's timeline and moves the funding source's spent total" do
+    with_orders(@world) do
+      source = FundingSource.create!(team: @world.robotics, name: "Build budget")
+      order_request = approved_request(@world, funding_source: source,
+        lines: [ { description: "Gear", price: 10, quantity: 3 }, { description: "Belt", price: 20 } ])
+      gear, belt = order_request.order_lines.to_a
+      purchase = buy(@world, [ gear, belt ])
+      spent = source.reload.spent_cents
+
+      assert_difference -> { order_request.events.where(action: "edited").count }, 1 do
+        assert update(purchase, prices: { gear.id => 1250, belt.id => 2000 })
+      end
+
+      assert_equal 1250, gear.reload.actual_unit_price_cents
+      assert_equal 2000, belt.reload.actual_unit_price_cents
+      event = order_request.events.where(action: "edited").last
+      assert_equal gear, event.order_line
+      assert_equal [ 1000, 1250 ], event.field_changes["actual_unit_price_cents"]
+      assert_equal "Price from Corner Store", event.comment
+      assert_equal spent + (250 * 3), FundingSource.find(source.id).spent_cents
+    end
+  end
+
+  test "a price that doesn't change logs nothing" do
+    with_orders(@world) do
+      order_request = approved_request(@world)
+      purchase = buy(@world, order_request.order_lines.to_a)
+
+      assert_no_difference -> { OrderRequestEvent.count } do
+        assert update(purchase, prices: { order_request.order_lines.first.id => 1000 })
+      end
+    end
+  end
+
+  test "a rise past the price tolerance sends the line back for re-approval; a drop doesn't" do
+    with_orders(@world, orders_price_tolerance: "10%, 25") do
+      order_request = approved_request(@world, lines: [ { description: "Gear", price: 100 } ])
+      line = order_request.order_lines.first
+      purchase = buy(@world, [ line ])
+
+      assert update(purchase, prices: { line.id => 5000 })
+      assert line.reload.ordered?
+      assert_not order_request.events.exists?(action: "reapproval_needed")
+
+      assert update(purchase, prices: { line.id => 20_000 })
+      assert line.reload.needs_reapproval?
+      assert order_request.events.exists?(action: "reapproval_needed")
+    end
+  end
+
+  test "a received line's price changes without sending it back for re-approval" do
+    with_orders(@world, orders_price_tolerance: "10%, 25") do
+      order_request = approved_request(@world, lines: [ { description: "Gear", price: 100 } ])
+      line = order_request.order_lines.first
+      purchase = buy(@world, [ line ])
+      line.reload.record_delivery!(by: @world.requester, quantity: 1)
+
+      assert update(purchase, prices: { line.id => 20_000 })
+      assert_equal 20_000, line.reload.actual_unit_price_cents
+      assert line.received?
+    end
+  end
+
+  test "a blank or negative price is refused with a field error and nothing saves" do
+    with_orders(@world) do
+      order_request = approved_request(@world, lines: [ { description: "Gear", price: 10 }, { description: "Belt", price: 20 } ])
+      gear, belt = order_request.order_lines.to_a
+      purchase = buy(@world, [ gear, belt ])
+
+      assert_no_difference -> { OrderRequestEvent.count } do
+        assert_not update(purchase, { "vendor_order_number" => "A-9" }, prices: { gear.id => nil, belt.id => -100 })
+      end
+
+      assert_equal [ "can't be blank" ], purchase.errors[Orders::UpdatePurchase.price_error_key(gear)]
+      assert_equal [ "must be greater than or equal to 0" ], purchase.errors[Orders::UpdatePurchase.price_error_key(belt)]
+      assert_nil purchase.reload.vendor_order_number
+      assert_equal 1000, gear.reload.actual_unit_price_cents
+      assert_equal 2000, belt.reload.actual_unit_price_cents
+    end
+  end
+
+  private
+
+  def update(purchase, attributes = {}, prices: {})
+    Orders::UpdatePurchase.new(purchase, attributes, by: @world.buyer, prices: prices).call
+  end
+end
