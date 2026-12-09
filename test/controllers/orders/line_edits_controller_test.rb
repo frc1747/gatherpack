@@ -181,6 +181,27 @@ class Orders::LineEditsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a space inside a price is refused, and spaces beside the dollar sign or minus are not" do
+    with_orders(@world) do
+      order_request = submitted_request(@world, lines: [ { description: "Saw", price: 5 } ])
+      line = order_request.order_lines.first
+      sign_in @world.mentor.user
+
+      [ "12 50", "10 00" ].each do |price|
+        patch orders_request_line_edit_url(order_request, line), params: { line: form_values(line, estimated_unit_price: price) }
+        assert_equal "Enter the price as a number, like 12.50.", flash[:alert], price
+      end
+      assert_equal 500, line.reload.estimated_unit_price_cents
+
+      patch orders_request_line_edit_url(order_request, line), params: { line: form_values(line, estimated_unit_price: " $ 12.50 ") }
+      assert_equal 1250, line.reload.estimated_unit_price_cents
+
+      patch orders_request_line_edit_url(order_request, line), params: { line: form_values(line, estimated_unit_price: "- 5") }
+      assert_match "must be greater than or equal to 0", flash[:alert]
+      assert_equal 1250, line.reload.estimated_unit_price_cents
+    end
+  end
+
   test "a price too big to store is refused with a message" do
     with_orders(@world) do
       order_request = submitted_request(@world, lines: [ { description: "Saw", price: 5 } ])

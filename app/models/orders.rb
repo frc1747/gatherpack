@@ -41,8 +41,8 @@ module Orders
 
   # The most an item's price column (an integer, in cents) holds.
   MAX_PRICE_CENTS = 2_147_483_647
-  # What a price box may hold once "$", commas and spaces are out: "12.50",
-  # ".99", "-5".
+  # What a price box may hold once "$", commas and outer spaces are out:
+  # "12.50", ".99", "-5".
   PRICE_PATTERN = /\A-?(\d+(\.\d{0,2})?|\.\d{1,2})\z/
 
   # A domain action that isn't allowed in the request's current state, or
@@ -116,7 +116,8 @@ module Orders
 
     cents = price
     unless price.is_a?(Integer)
-      text = price.to_s.delete("$, ").strip
+      # Spaces go from the ends and after a leading "-", not between digits.
+      text = price.to_s.delete("$,").strip.sub(/\A-\s+/, "-")
       return :not_a_number unless text.match?(PRICE_PATTERN)
 
       cents = (BigDecimal(text) * 100).round
