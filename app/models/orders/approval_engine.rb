@@ -116,7 +116,7 @@ module Orders
         changes = {}
         if decision == "approved"
           if restricted_sources.any?
-            raise Orders::Refused, "Confirm the request fits the funding restriction." unless fits_restriction
+            raise Orders::Refused, "Confirm the order follows the funding terms." unless fits_restriction
             changes["fits_restriction"] = true
           end
           final = reapproval || needed_steps(steps).all? { |s| s.key == step.key || approved_step_keys.include?(s.key) }

@@ -94,7 +94,7 @@
                   choices.map { |source| [ source.restricted? ? "#{source.name} (restricted)" : source.name, source.id ] },
                   { include_blank: "Choose later" }, class: "form-select" %>
             <% if choices.any?(&:restricted?) %>
-              <div class="form-text">A restricted source shows its restriction here once chosen, and Approve then needs the tick.</div>
+              <div class="form-text">A restricted source shows its terms here once chosen; approving then needs you to confirm the order follows them.</div>
             <% end %>
           </div>
         <% end %>
@@ -102,11 +102,19 @@
         <div class="orders-decision-bar">
           <% restricted = sources.select(&:restricted?) %>
           <% if restricted.any? %>
-            <div class="orders-decision-tick d-flex align-items-center gap-2 mb-2">
-              <%= form.check_box :fits_restriction, { class: "form-check-input mt-0 flex-shrink-0", required: true }, "1", nil %>
-              <%= form.label :fits_restriction, class: "form-check-label" do %>
-                This request fits the restriction<%= restricted.size > 1 ? "s" : "" %> of <%= restricted.map(&:name).to_sentence %>
-              <% end %>
+            <div class="orders-decision-tick mb-2">
+              <div class="d-flex align-items-center gap-2">
+                <%= form.check_box :fits_restriction, { class: "form-check-input mt-0 flex-shrink-0", required: true, aria: { describedby: "fits-restriction-terms" } }, "1", nil %>
+                <%= form.label :fits_restriction, class: "form-check-label" do %>
+                  <span><strong>This order follows the funding terms</strong> <span class="text-muted">(needed to approve)</span></span>
+                <% end %>
+              </div>
+              <%# Indented to the label's text: the tick's width and the gap. %>
+              <div id="fits-restriction-terms" class="small ms-4 ps-2">
+                <% restricted.each do |source| %>
+                  <div class="orders-decision-term"><%= source.name %>: <em><%= source.restriction %></em></div>
+                <% end %>
+              </div>
             </div>
           <% end %>
           <%= form.label :comment, "Comment", class: "visually-hidden" %>
