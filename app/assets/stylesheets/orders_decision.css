@@ -38,8 +38,15 @@
     box-shadow: 0 -0.25rem 0.75rem rgba(0, 0, 0, 0.1);
   }
 
+  /* About three lines, so long terms don't grow the bar; the Funding box
+     has them in full. */
+  .orders-decision-terms {
+    max-height: 4.5em;
+    overflow-y: auto;
+  }
+
   /* Room under the page so the bar never covers its end. */
   body:has(.orders-decision-bar) {
-    padding-bottom: 14rem;
+    padding-bottom: 17rem;
   }
 }
