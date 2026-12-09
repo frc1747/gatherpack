@@ -10,15 +10,25 @@ import { Controller } from "@hotwired/stimulus"
 // sync() (an item's change action) makes the all box and every group box
 // follow their items: ticked when every one is ticked, indeterminate when
 // some are, clear when none are.
+//
+// Disabled items (such as those in rows the table filter hides) are left
+// alone and left out of the counts; the boxes follow again when an item is
+// enabled or disabled.
 export default class extends Controller {
   static targets = ["all", "group", "item"]
 
   connect() {
+    this.observer = new MutationObserver(() => this.sync())
+    this.observer.observe(this.element, { subtree: true, attributeFilter: ["disabled"] })
     this.sync()
   }
 
+  disconnect() {
+    this.observer.disconnect()
+  }
+
   toggle() {
-    this.itemTargets.forEach((item) => { item.checked = this.allTarget.checked })
+    this.enabledItems().forEach((item) => { item.checked = this.allTarget.checked })
     this.sync()
   }
 
@@ -30,11 +40,15 @@ export default class extends Controller {
 
   sync() {
     this.groupTargets.forEach((box) => this.follow(box, this.itemsIn(box.dataset.selectAllGroup)))
-    if (this.hasAllTarget) this.follow(this.allTarget, this.itemTargets)
+    if (this.hasAllTarget) this.follow(this.allTarget, this.enabledItems())
+  }
+
+  enabledItems() {
+    return this.itemTargets.filter((item) => !item.disabled)
   }
 
   itemsIn(key) {
-    return this.itemTargets.filter((item) => item.dataset.selectAllGroup === key)
+    return this.enabledItems().filter((item) => item.dataset.selectAllGroup === key)
   }
 
   follow(box, items) {
