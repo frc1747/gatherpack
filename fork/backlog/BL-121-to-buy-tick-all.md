@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (change) |
 | Priority | medium |
-| Status | started ([`feature/screen-kit`](https://github.com/frc1747/gatherpack/tree/feature/screen-kit), [`feature/orders`](https://github.com/frc1747/gatherpack/tree/feature/orders), [`feature/housekeeping`](https://github.com/frc1747/gatherpack/tree/feature/housekeeping)) |
+| Status | shipped hbr.62 |
 | Added | 2026-12-07 |
 | Fork base checked | `feature/orders` `a03c75844`, `feature/housekeeping` (select-all controller) |
 | Planned branch | `feature/screen-kit` (shared controller), `feature/orders` (To buy) |

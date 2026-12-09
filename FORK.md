@@ -9,7 +9,7 @@ any build, see [`fork/sample_data/README.md`](fork/sample_data/README.md).
 - Upstream: https://github.com/GatherPack/gatherpack
 - Fork: https://github.com/frc1747/gatherpack
 - Upstream base at setup: `32e8023` (2026-10-02)
-- Last sync: 2026-11-15, upstream `eeaa691` (2026-11-08). The 13 standalone branches were rebased onto it; the 60 branches that other branches merge got a merge of `upstream/main` instead, so their dependents keep one shared history.
+- Last sync: 2026-12-07, upstream `3cedf6ef9` (2026-12-07), released as hbr.62. Only branches that conflicted or broke got a merge of `upstream/main` (or of their dependency): `feature/mcp` and `feature/security-series` (Gemfile.lock: upstream's, plus `mcp` kept at 1.8.2), `feature/event-type-checkin-fields`, `feature/digests-signups`, `feature/signup-credit`, `feature/checklists-connectors`; `feature/security-series` also fitted its PKCE tests to Doorkeeper 5.9.10. Upstream's red lint is fixed by `feature/team-type-lint`. Before that: 2026-11-15, upstream `eeaa691` (2026-11-08), when the standalone branches were rebased and the shared ones merged.
 
 ## Features
 

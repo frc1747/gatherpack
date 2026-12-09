@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (change) |
 | Priority | medium |
-| Status | started ([`feature/orders`](https://github.com/frc1747/gatherpack/tree/feature/orders), [`feature/mcp-orders`](https://github.com/frc1747/gatherpack/tree/feature/mcp-orders)) |
+| Status | shipped hbr.62 |
 | Added | 2026-12-07 |
 | Fork base checked | `feature/orders` `a03c75844` |
 | Planned branch | `feature/orders` |

@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (tests) |
 | Priority | medium |
-| Status | started ([`feature/my-gatherpack`](https://github.com/frc1747/gatherpack/tree/feature/my-gatherpack), [`feature/test-hosts`](https://github.com/frc1747/gatherpack/tree/feature/test-hosts)) |
+| Status | shipped hbr.62 |
 | Added | 2026-12-07 |
 | Fork base checked | `feature/my-gatherpack` `cedf322c6`, `hbr/integration` `526c8a333` |
 | Planned branch | `feature/my-gatherpack` |

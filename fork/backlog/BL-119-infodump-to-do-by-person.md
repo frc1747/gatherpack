@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (feature) |
 | Priority | medium |
-| Status | started ([`feature/digests`](https://github.com/frc1747/gatherpack/tree/feature/digests), [`feature/digests-forms`](https://github.com/frc1747/gatherpack/tree/feature/digests-forms), [`feature/digests-signups`](https://github.com/frc1747/gatherpack/tree/feature/digests-signups)) |
+| Status | shipped hbr.62 |
 | Added | 2026-12-06 |
 | Fork base checked | `feature/digests` `9b265d217`, `feature/forms` `ff716e3a5`, `feature/signups` `66c37b3a5` |
 | Planned branch | seam on `feature/digests`; connectors `feature/digests-forms`, `feature/digests-signups` |
