@@ -202,6 +202,29 @@ class Orders::LineEditsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a comma is only a thousands separator and a dollar sign only comes first" do
+    with_orders(@world) do
+      order_request = submitted_request(@world, lines: [ { description: "Saw", price: 5 } ])
+      line = order_request.order_lines.first
+      sign_in @world.mentor.user
+
+      [ "12,50", "1,2,3", "12$50", "1000,000", "$-5" ].each do |price|
+        patch orders_request_line_edit_url(order_request, line), params: { line: form_values(line, estimated_unit_price: price) }
+        assert_equal "Enter the price as a number, like 12.50.", flash[:alert], price
+      end
+      assert_equal 500, line.reload.estimated_unit_price_cents
+
+      { "$1,299.50" => 129_950, "1,000" => 100_000 }.each do |price, cents|
+        patch orders_request_line_edit_url(order_request, line), params: { line: form_values(line, estimated_unit_price: price) }
+        assert_equal cents, line.reload.estimated_unit_price_cents, price
+      end
+
+      patch orders_request_line_edit_url(order_request, line), params: { line: form_values(line, estimated_unit_price: "-$5") }
+      assert_match "must be greater than or equal to 0", flash[:alert]
+      assert_equal 100_000, line.reload.estimated_unit_price_cents
+    end
+  end
+
   test "a price too big to store is refused with a message" do
     with_orders(@world) do
       order_request = submitted_request(@world, lines: [ { description: "Saw", price: 5 } ])
