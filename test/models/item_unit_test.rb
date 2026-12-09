@@ -4,6 +4,8 @@ require "support/inventory_world"
 class ItemUnitTest < ActiveSupport::TestCase
   include InventoryWorld
 
+  PNG = Rails.root.join("app/assets/images/default_profile.png").binread.freeze
+
   setup do
     @world = build_inventory_world
     @motor = tracked_item!(@world, name: "Motor", units: 4, reorder_point: 2)
@@ -218,7 +220,7 @@ class ItemUnitTest < ActiveSupport::TestCase
 
   test "a check can carry a photo" do
     with_inventory(@world) do
-      event = @units[0].check!(by: @world.member, photo: { io: StringIO.new("photo"), filename: "unit.jpg", content_type: "image/jpeg" })
+      event = @units[0].check!(by: @world.member, photo: { io: StringIO.new(PNG), filename: "unit.png", content_type: "image/png" })
 
       assert event.reload.photo.attached?
     end
