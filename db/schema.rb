@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_07_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_07_120100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -936,6 +936,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_120000) do
     t.uuid "created_by_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "mention_in_infodump", default: false, null: false
     t.index ["created_by_id"], name: "index_signup_sheets_on_created_by_id"
     t.index ["event_type_id"], name: "index_signup_sheets_on_event_type_id"
     t.index ["status"], name: "index_signup_sheets_on_status"
