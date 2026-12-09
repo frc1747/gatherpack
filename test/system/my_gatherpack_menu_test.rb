@@ -12,9 +12,11 @@ class MyGatherpackMenuSystemTest < ApplicationSystemTestCase
     Capybara.app_host = "http://localhost"
     Capybara.always_include_port = true
     turn_on_my_gatherpack
+    start_on_a_touch_screen_with_edit_menu_off
   end
 
   teardown do
+    emulate_touch_screen(false)
     restore_my_gatherpack
     Capybara.app_host = @saved_app_host
     Capybara.always_include_port = @saved_include_port
@@ -60,7 +62,7 @@ class MyGatherpackMenuSystemTest < ApplicationSystemTestCase
     within("[data-menu-part=money]") { assert_link "Ledgers" }
   end
 
-  # Headless Chrome reports no hover, like a phone, so the pins come from Edit menu.
+  # On a touch screen, with no hover, the pins come from Edit menu.
   test "Edit menu shows the pins, and a pin pins an item to the top or unpins it" do
     sign_in create_login("Morgan")
     visit root_path
@@ -94,5 +96,21 @@ class MyGatherpackMenuSystemTest < ApplicationSystemTestCase
     assert_field "Title", with: "Half written"
     assert_equal scrolled, page.evaluate_script("document.getElementById('mg-menu').scrollTop")
     assert_selector "button[aria-pressed=true]", text: "Edit menu"
+  end
+
+  private
+
+  # Whether headless Chrome reports hover varies by version, and Edit menu is
+  # remembered in sessionStorage, which Capybara's reset leaves for the next
+  # test. Start every test on a touch screen with Edit menu off.
+  def start_on_a_touch_screen_with_edit_menu_off
+    emulate_touch_screen(true)
+    visit new_user_session_path
+    page.execute_script("sessionStorage.removeItem('mg-menu-editing')")
+  end
+
+  # Through Capybara's driver, which reaches a remote browser's DevTools too.
+  def emulate_touch_screen(enabled)
+    page.driver.send(:execute_cdp, "Emulation.setTouchEmulationEnabled", enabled: enabled, maxTouchPoints: 1)
   end
 end
