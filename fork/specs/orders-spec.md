@@ -246,7 +246,7 @@ Mailer and reminder pattern as in forms and sign-ups, so notices reach a person 
 
 **Approver: decide.**
 1. **To approve** lists requests waiting on a step they can act on, with total, team, needed-by and flags.
-2. The request page shows lines, flags and the funding picture, and a funding source picker when the request has none. For a restricted source, the restriction is shown above the buttons with a **This request fits the restriction** tick that Approve needs. **Approve**, **Ask for changes** or **Decline**, with a comment box above the buttons. On a phone, the tick, comment box and buttons sit in a bar fixed to the bottom of the screen.
+2. The request page shows lines, flags and the funding picture, and a funding source picker when the request has none. For a restricted source, a **This order follows the funding terms** tick, marked "(needed to approve)", sits above the buttons with one line under it per restricted source: the source's name and its terms (BL-120). On a phone the terms in the bar show about three lines and scroll; the full text is in the Funding box. **Approve**, **Ask for changes** or **Decline**, with a comment box above the buttons. On a phone, the tick, comment box and buttons sit in a bar fixed to the bottom of the screen.
 
 **Buyer: buy.**
 1. **To buy**, grouped by vendor. Tick lines, **Record purchase**, fill in what the vendor's checkout said, attach the receipt.
@@ -271,7 +271,7 @@ Where a request's money comes from. Kept by orders, so it works whether the budg
 **Using it.**
 - The approver sets the funding source. Requesters don't see it unless `orders_requesters_pick_funding` is on, and then may pick one or leave it for the approver. A line can name a different one, so a request can be split. A setting, `orders_require_funding_source`, makes a source required before final approval (default off).
 - Approvers see each source the request uses: its amount, what orders has **spent** on it (purchases recorded, actual prices plus their share of shipping and tax), what's **committed** (approved and ordered lines not yet purchased, at estimated prices), and what would remain after this request. Sources without an amount show spent and committed only.
-- For a restricted source, Approve needs the **fits the restriction** tick, recorded in the timeline with the approver's name. A request dated outside the source's dates is flagged.
+- For a restricted source, Approve needs the **follows the funding terms** tick, recorded in the timeline with the approver's name. A request dated outside the source's dates is flagged.
 - Over the amount is flagged, not blocked. Approvers see the numbers and decide; the same holds for a linked Budget (§6).
 - A funding manager can move a purchased line to another source (a reallocation after the fact), with a reason. It's recorded in the timeline like any other change.
 
