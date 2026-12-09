@@ -51,7 +51,7 @@ class OrdersApproveTest < ApplicationSystemTestCase
       assert order_request.reload.submitted?
 
       within(bar) do
-        check "This request fits the restriction of Parts grant"
+        check "This order follows the funding terms (needed to approve)"
         fill_in "Comment", with: "Good choice"
         click_button "Approve"
       end
