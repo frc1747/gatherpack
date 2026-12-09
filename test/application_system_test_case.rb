@@ -44,27 +44,24 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   # The browser is shared between tests, and some of them resize it.
   setup { page.current_window.resize_to(1400, 1400) }
 
-  # A service worker outlives the test that installed it, and handles the next
-  # test's asset requests while it updates or removes itself.
-  teardown do
-    if page.current_url.start_with?("http")
-      page.evaluate_async_script(<<~JS)
-        const done = arguments[0]
-        if (!navigator.serviceWorker) return done()
-        navigator.serviceWorker.getRegistrations().then((registrations) => Promise.all(registrations.map((r) => r.unregister()))).finally(done)
-      JS
+  # Rails resets the browser to about:blank before teardown blocks run, so
+  # anything that needs the app's page happens here, after the failure
+  # screenshot.
+  def before_teardown
+    super
+  ensure
+    begin
+      record_diagnostics if failures.any? { |failure| failure.is_a?(Minitest::UnexpectedError) }
+    ensure
+      clear_browser_state
     end
-  rescue Selenium::WebDriver::Error::WebDriverError, Capybara::CapybaraError
-    nil # The page is mid-dialog or gone, which the session reset handles.
   end
 
   # When a browser test ends in an error (a page load that never finishes
   # surfaces as Net::ReadTimeout), record which requests the test server is
   # still answering and where every thread is, next to the failure screenshot
-  # that CI keeps. Runs before the teardown above, which can stall too.
-  teardown do
-    next unless failures.any? { |failure| failure.is_a?(Minitest::UnexpectedError) }
-
+  # that CI keeps. Runs before clear_browser_state, which can stall too.
+  def record_diagnostics
     dir = Rails.root.join("tmp/screenshots")
     FileUtils.mkdir_p(dir)
     File.open(dir.join("diagnostics_#{method_name.parameterize(separator: "_")}.txt"), "w") do |file|
@@ -75,6 +72,25 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
       end
     end
   end
+
+  # A service worker outlives the test that installed it, and handles the next
+  # test's asset requests while it updates or removes itself. Session storage
+  # stays with the browser tab, and the session reset clears local storage
+  # only for the origin it guesses.
+  def clear_browser_state
+    return unless page.current_url.start_with?("http")
+
+    page.evaluate_async_script(<<~JS)
+      const done = arguments[0]
+      sessionStorage.clear()
+      localStorage.clear()
+      if (!navigator.serviceWorker) return done()
+      navigator.serviceWorker.getRegistrations().then((registrations) => Promise.all(registrations.map((r) => r.unregister()))).finally(done)
+    JS
+  rescue Selenium::WebDriver::Error::WebDriverError, Capybara::CapybaraError
+    nil # The page is mid-dialog or gone, which the session reset handles.
+  end
+  private :record_diagnostics, :clear_browser_state
 
   if ENV["CAPYBARA_SERVER_PORT"]
     served_by host: "rails-app", port: ENV["CAPYBARA_SERVER_PORT"]
