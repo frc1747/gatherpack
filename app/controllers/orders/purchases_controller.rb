@@ -167,12 +167,11 @@ module Orders
       end.to_h
     end
 
-    # { line id => cents } for the purchase's items' price boxes on Edit
-    # order; a blank one is nil, which is refused.
+    # { line id => text } for the purchase's items' price boxes on Edit
+    # order; Orders::UpdatePurchase reads the text and refuses what isn't a
+    # price.
     def edited_prices
-      params.fetch(:prices, {}).permit(@purchase.order_lines.map(&:id)).to_h.to_h do |line_id, text|
-        [ line_id, text.present? ? Monetize.parse(text).cents : nil ]
-      end
+      params.fetch(:prices, {}).permit(@purchase.order_lines.map(&:id)).to_h
     end
 
     # The ledger to record the purchase in, when Record in ledger is ticked

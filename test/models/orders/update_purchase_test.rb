@@ -56,16 +56,46 @@ class Orders::UpdatePurchaseTest < ActiveSupport::TestCase
     end
   end
 
-  test "a received line's price changes without sending it back for re-approval" do
+  test "a received line's price changes without sending it back for re-approval, and its entry says how far over it is" do
+    with_orders(@world, orders_price_tolerance: "10%, 25") do
+      order_request = approved_request(@world, lines: [ { description: "Gear", price: 100, quantity: 2 } ])
+      line = order_request.order_lines.first
+      purchase = buy(@world, [ line ])
+      line.reload.record_delivery!(by: @world.requester, quantity: 2)
+
+      assert update(purchase, prices: { line.id => 20_000 })
+      assert_equal 20_000, line.reload.actual_unit_price_cents
+      assert line.received?
+      assert_not order_request.events.exists?(action: "reapproval_needed")
+      assert_equal "Price from Corner Store; over the approved price by $200.00",
+        order_request.events.where(action: "edited").last.comment
+    end
+  end
+
+  test "a received line's rise within the tolerance gets the plain entry" do
     with_orders(@world, orders_price_tolerance: "10%, 25") do
       order_request = approved_request(@world, lines: [ { description: "Gear", price: 100 } ])
       line = order_request.order_lines.first
       purchase = buy(@world, [ line ])
       line.reload.record_delivery!(by: @world.requester, quantity: 1)
 
-      assert update(purchase, prices: { line.id => 20_000 })
-      assert_equal 20_000, line.reload.actual_unit_price_cents
-      assert line.received?
+      assert update(purchase, prices: { line.id => 10_500 })
+      assert_equal "Price from Corner Store", order_request.events.where(action: "edited").last.comment
+    end
+  end
+
+  test "a line bought with no price can stay without one while the rest of the order saves" do
+    with_orders(@world) do
+      order_request = approved_request(@world, lines: [ { description: "Mystery part" } ])
+      line = order_request.order_lines.first
+      purchase = buy(@world, [ line ])
+      assert_nil line.reload.actual_unit_price_cents
+
+      assert_no_difference -> { OrderRequestEvent.count } do
+        assert update(purchase, { "tracking_url" => "https://track.example/9" }, prices: { line.id => nil })
+      end
+      assert_equal "https://track.example/9", purchase.reload.tracking_url
+      assert_nil line.reload.actual_unit_price_cents
     end
   end
 
