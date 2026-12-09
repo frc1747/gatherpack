@@ -44,12 +44,15 @@ module ScreenKitHelper
   end
 
   # Data attributes that give a table's wrapper a Columns chooser,
-  # remembered per viewer under key: tag.div(class: "table-responsive",
-  # data: column_chooser_data("orders-report")). On a wrapper that also holds
-  # a filter bar, the chooser goes in the bar's table actions. data: the
-  # wrapper's other data attributes; a controller there is kept.
+  # remembered per viewer under key, and sorting and filtering by its
+  # headings (table-filter; data-table-filter="off" inside turns that off):
+  # tag.div(class: "table-responsive", data: column_chooser_data("orders-report")).
+  # On a wrapper that also holds a filter bar, the chooser goes in the bar's
+  # table actions. data: the wrapper's other data attributes; a controller
+  # there is kept. A table action built with data: { table_filter_carry: true }
+  # sends the heading filters and sort along; TableFilterParams applies them.
   def column_chooser_data(key, **data)
-    data.merge(controller: [ data[:controller], "column-chooser" ].compact.join(" "), column_chooser_key_value: key)
+    data.merge(controller: [ data[:controller], "column-chooser table-filter" ].compact.join(" "), column_chooser_key_value: key)
   end
 
   private
