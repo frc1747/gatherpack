@@ -10,6 +10,7 @@
       <%= f.error_notification %>
       <%= f.error_notification message: f.object.errors[:base].to_sentence if f.object.errors[:base].present? %>
       <%= render "orders/purchases/fields", f: f %>
+      <%= render "orders/purchases/price_items", purchase: @purchase %>
       <div class="d-flex gap-2">
         <%= f.button :submit, "Save", class: "btn btn-primary" %>
         <%= link_to "Cancel", orders_purchase_path(@purchase), class: "btn btn-warning" %>

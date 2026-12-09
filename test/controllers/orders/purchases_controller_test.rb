@@ -426,7 +426,10 @@ class Orders::PurchasesControllerTest < ActionDispatch::IntegrationTest
       get to_buy_orders_purchases_url
       people.each do |person|
         allowed = PersonPolicy.new(@world.buyer.user, person).show?
-        assert_select "td a[href=?]", person_path(person), { count: allowed ? 1 : 0 }, person.identifier_name
+        # Once in the request's heading row and once in its item's row.
+        %w[tr.orders-to-buy-request tr.orders-to-buy-line].each do |row|
+          assert_select "#{row} td a[href=?]", person_path(person), { count: allowed ? 1 : 0 }, "#{person.identifier_name} in #{row}"
+        end
       end
     end
   end

@@ -1,0 +1,6 @@
+/* To buy: each request's items sit under a heading row in their own
+   <tbody>. The table filter hides item rows but never heading rows, so a
+   request whose items are all filtered out loses its heading row here. */
+.orders-to-buy tbody:not(:has(> tr.orders-to-buy-line:not([hidden]))) > tr.orders-to-buy-request {
+  display: none;
+}
