@@ -155,6 +155,45 @@ class Orders::LineEditsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a price may start with the point" do
+    with_orders(@world) do
+      order_request = submitted_request(@world, lines: [ { description: "Saw", price: 5 } ])
+      line = order_request.order_lines.first
+      sign_in @world.mentor.user
+
+      patch orders_request_line_edit_url(order_request, line), params: { line: form_values(line, estimated_unit_price: ".50") }
+
+      assert_equal 50, line.reload.estimated_unit_price_cents
+    end
+  end
+
+  test "a negative price is refused with the item's own message" do
+    with_orders(@world) do
+      order_request = submitted_request(@world, lines: [ { description: "Saw", price: 5 } ])
+      line = order_request.order_lines.first
+      sign_in @world.mentor.user
+
+      patch orders_request_line_edit_url(order_request, line), params: { line: form_values(line, estimated_unit_price: "-5") }
+
+      assert_match "must be greater than or equal to 0", flash[:alert]
+      assert_equal 500, line.reload.estimated_unit_price_cents
+    end
+  end
+
+  test "a price too big to store is refused with a message" do
+    with_orders(@world) do
+      order_request = submitted_request(@world, lines: [ { description: "Saw", price: 5 } ])
+      line = order_request.order_lines.first
+      sign_in @world.mentor.user
+
+      [ "99999999999", "21474836.48", "-99999999999" ].each do |price|
+        patch orders_request_line_edit_url(order_request, line), params: { line: form_values(line, estimated_unit_price: price) }
+        assert_equal "Enter the price as a number, like 12.50.", flash[:alert], price
+      end
+      assert_equal 500, line.reload.estimated_unit_price_cents
+    end
+  end
+
   test "only an approver who can decide edits items here" do
     with_orders(@world) do
       order_request = submitted_request(@world, lines: [ { description: "Saw", price: 5 } ])
