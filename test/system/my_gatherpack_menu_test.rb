@@ -17,6 +17,10 @@ class MyGatherpackMenuSystemTest < ApplicationSystemTestCase
 
   teardown do
     emulate_touch_screen(false)
+    forget_edit_menu if page.current_url.start_with?("http")
+  rescue Selenium::WebDriver::Error::WebDriverError, Capybara::CapybaraError
+    nil # The page is mid-dialog or gone, which the session reset handles.
+  ensure
     restore_my_gatherpack
     Capybara.app_host = @saved_app_host
     Capybara.always_include_port = @saved_include_port
@@ -102,10 +106,15 @@ class MyGatherpackMenuSystemTest < ApplicationSystemTestCase
 
   # Whether headless Chrome reports hover varies by version, and Edit menu is
   # remembered in sessionStorage, which Capybara's reset leaves for the next
-  # test. Start every test on a touch screen with Edit menu off.
+  # test. Start every test on a touch screen with Edit menu off. The health
+  # check page is on the app's origin and loads nothing else.
   def start_on_a_touch_screen_with_edit_menu_off
     emulate_touch_screen(true)
-    visit new_user_session_path
+    visit rails_health_check_path
+    forget_edit_menu
+  end
+
+  def forget_edit_menu
     page.execute_script("sessionStorage.removeItem('mg-menu-editing')")
   end
 
