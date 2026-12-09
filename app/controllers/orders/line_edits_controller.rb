@@ -4,8 +4,6 @@ module Orders
       description manufacturer manufacturer_part_number vendor_part_number url unit other_vendor_name
       other_vendor_reason note
     ].freeze
-    # The most the price column holds.
-    MAX_PRICE_CENTS = 2_147_483_647
 
     # PATCH /orders/requests/1/line_edits/2
     # An approver fixes an item before deciding (spec §3.3): a part number,
@@ -61,7 +59,7 @@ module Orders
 
       text = value.to_s.delete("$, ").strip
       cents = (BigDecimal(text) * 100).round if text.match?(/\A-?(\d+(\.\d{0,2})?|\.\d{1,2})\z/)
-      raise Orders::Refused, "Enter the price as a number, like 12.50." unless cents && cents.abs <= MAX_PRICE_CENTS
+      raise Orders::Refused, "Enter the price as a number, like 12.50." unless cents && cents.abs <= Orders::RequestForm::MAX_PRICE_CENTS
 
       cents
     end

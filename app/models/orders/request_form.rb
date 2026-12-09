@@ -24,6 +24,8 @@ module Orders
       description url other_vendor_name vendor_part_number manufacturer manufacturer_part_number
       unit units_per estimated_unit_price note
     ].freeze
+    # The most the price column holds.
+    MAX_PRICE_CENTS = 2_147_483_647
 
     # One item on the form: its key, the line it edits (new or saved) and
     # whether the requester removed it.
@@ -203,13 +205,15 @@ module Orders
       end
     end
 
-    # "12.50", "$1,200" → cents; blank → nil; anything else → :invalid.
+    # "12.50", "$1,200" → cents; blank → nil; anything else, or a price too
+    # big to store, → :invalid.
     def price_cents(text)
       text = text.to_s.strip.delete("$,")
       return nil if text.empty?
       return :invalid unless text.match?(/\A\d+(\.\d{0,2})?\z/)
 
-      (text.to_d * 100).round
+      cents = (text.to_d * 100).round
+      cents > MAX_PRICE_CENTS ? :invalid : cents
     end
   end
 end

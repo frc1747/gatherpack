@@ -129,6 +129,21 @@ class Orders::RequesterTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a price too big to store names its item, and the largest that fits saves" do
+    with_orders(@world) do
+      [ "99999999999", "21474836.48" ].each do |price|
+        assert_no_difference -> { OrderRequest.count } do
+          post orders_requests_url, params: { order_request: { lines: line_params(description: "Gear", estimated_unit_price: price) } }
+        end
+        assert_response :unprocessable_entity
+        assert_match "Item 1: the price isn&#39;t a number", response.body
+      end
+
+      order_request = create_request(submit: false, lines: line_params(description: "Gear", estimated_unit_price: "21474836.47"))
+      assert_equal 2_147_483_647, order_request.order_lines.sole.estimated_unit_price_cents
+    end
+  end
+
   test "a draft saves without a button, then later saves change the same draft" do
     with_orders(@world) do
       post orders_requests_url, params: { order_request: { lines: line_params(description: "Gea") } }, as: :json
