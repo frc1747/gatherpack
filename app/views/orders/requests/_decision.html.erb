@@ -110,9 +110,9 @@
                 <% end %>
               </div>
               <%# Indented to the label's text: the tick's width and the gap. %>
-              <div id="fits-restriction-terms" class="orders-decision-terms small ms-4 ps-2">
+              <div id="fits-restriction-terms" class="small ms-4 ps-2">
                 <% restricted.each do |source| %>
-                  <div><%= source.name %>: <em><%= source.restriction %></em></div>
+                  <div class="orders-decision-term"><%= source.name %>: <em><%= source.restriction %></em></div>
                 <% end %>
               </div>
             </div>
