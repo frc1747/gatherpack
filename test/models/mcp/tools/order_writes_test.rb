@@ -101,7 +101,7 @@ class Mcp::Tools::OrderWritesTest < ActionDispatch::IntegrationTest
 
     refused = call_as(@world.mentor, "decide_order_request", order_request_id: order_request.neat_id, decision: "approve",
       funding_source_id: gift.neat_id)
-    assert_equal "Confirm the request fits the funding restriction.", refused.error
+    assert_equal "Confirm the order follows the funding terms.", refused.error
     assert_equal gift, order_request.reload.funding_source, "the picked source is kept, as the page keeps it"
     assert_predicate order_request, :submitted?
 
