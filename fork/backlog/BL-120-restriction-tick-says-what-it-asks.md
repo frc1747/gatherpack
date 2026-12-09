@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (change) |
 | Priority | medium |
-| Status | not started |
+| Status | started ([`feature/orders`](https://github.com/frc1747/gatherpack/tree/feature/orders), [`feature/mcp-orders`](https://github.com/frc1747/gatherpack/tree/feature/mcp-orders)) |
 | Added | 2026-12-07 |
 | Fork base checked | `feature/orders` `a03c75844` |
 | Planned branch | `feature/orders` |
@@ -39,3 +39,8 @@ No setting: wording only.
 ## Fork notes
 
 Fork-only code on `feature/orders`; no upstream files touched.
+
+## Decisions made while building
+
+- On a phone each restricted source's line shows its name and two lines of terms with an ellipsis; the full text is in the Funding box. The page keeps 17rem free at the bottom for the bar (was 14rem).
+- Approve's refusal now reads "Confirm the order follows the funding terms."

@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (change) |
 | Priority | medium |
-| Status | not started |
+| Status | started ([`feature/screen-kit`](https://github.com/frc1747/gatherpack/tree/feature/screen-kit), [`feature/orders`](https://github.com/frc1747/gatherpack/tree/feature/orders), [`feature/housekeeping`](https://github.com/frc1747/gatherpack/tree/feature/housekeeping)) |
 | Added | 2026-12-07 |
 | Fork base checked | `feature/orders` `a03c75844`, `feature/housekeeping` (select-all controller) |
 | Planned branch | `feature/screen-kit` (shared controller), `feature/orders` (To buy) |
@@ -44,3 +44,8 @@ No setting.
 ## Fork notes
 
 Fork-only code. `feature/orders` already depends on `feature/screen-kit`; no upstream files touched.
+
+## Decisions made while building
+
+- The kit's select-all skips disabled items, so boxes never tick or count rows the table filter hides; it re-syncs when the filter enables or disables an item.
+- A request's heading row is hidden with CSS when the filter hides all its items; sorting already works within each request's rows.

@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (bug) |
 | Priority | low |
-| Status | not started |
+| Status | started ([`feature/orders`](https://github.com/frc1747/gatherpack/tree/feature/orders)) |
 | Added | 2026-12-08 |
 | Fork base checked | `feature/orders` `72129d8d0` |
 | Planned branch | `feature/orders` |
@@ -27,3 +27,7 @@ Check the text against the same pattern (after removing `$`, `,` and spaces) bef
 
 - `1e900000000` and `12.50.00` are refused with the message at once, and nothing changes.
 - `$1,299.50` still reads as 129 950 cents.
+
+## Decisions made while building
+
+- All four price boxes (request form, Fix an item, Record purchase, Edit order) check the text against one pattern (accepts ".99") and one limit, `Orders::MAX_PRICE_CENTS`, with a "too big" message.

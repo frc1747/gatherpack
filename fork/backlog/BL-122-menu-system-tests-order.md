@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (tests) |
 | Priority | medium |
-| Status | not started |
+| Status | started ([`feature/my-gatherpack`](https://github.com/frc1747/gatherpack/tree/feature/my-gatherpack), [`feature/test-hosts`](https://github.com/frc1747/gatherpack/tree/feature/test-hosts)) |
 | Added | 2026-12-07 |
 | Fork base checked | `feature/my-gatherpack` `cedf322c6`, `hbr/integration` `526c8a333` |
 | Planned branch | `feature/my-gatherpack` |
@@ -32,3 +32,8 @@ The Edit menu state lives in sessionStorage (`mg-menu-editing`, `menu_pin_contro
 - The menu test file passes 10 times in a row on `feature/my-gatherpack` alone and on the integration build, with random seeds.
 - Each test starts from a known Edit menu state and doesn't depend on Chrome's hover support.
 - The tests still check the same things, including the half-filled form and the scroll position.
+
+## Decisions made while building
+
+- The menu tests emulate a touch screen, so they don't depend on Chrome's hover support, and clear the Edit menu state before each test and before the session reset.
+- The shared browser-test cleanup on `feature/test-hosts` (service workers, session and local storage) now runs before Capybara's reset; before, the page was already blank and it did nothing.

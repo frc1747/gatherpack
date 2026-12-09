@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (change) |
 | Priority | medium |
-| Status | not started |
+| Status | started ([`feature/orders`](https://github.com/frc1747/gatherpack/tree/feature/orders)) |
 | Added | 2026-12-07 |
 | Fork base checked | `feature/orders` `a03c75844` |
 | Planned branch | `feature/orders` |
@@ -43,3 +43,8 @@ No setting.
 ## Fork notes
 
 Fork-only code on `feature/orders`; no upstream files touched.
+
+## Decisions made while building
+
+- Delivered, partly received and problem items skip re-approval (it would reset them to ordered); when this edit raises one and the request goes past its tolerance, the timeline entry says "over the approved price by" this edit's rise.
+- An item bought with no price may stay blank. A blank box refuses only when it would clear an existing price.

@@ -127,11 +127,11 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-117](BL-117-signup-who-is-this-for.md) | Signing up for family asks "who takes the place" and "on behalf of"; ask one question, "Who is this for?" | fork-only (change) | medium | started (`feature/signups`) | 2026-12-06 |
 | [BL-118](BL-118-one-reminder-per-person-per-event.md) | Sign-up reminders go out one email per sign-up; send one per person per event listing all their sign-ups | fork-only (change) | medium | started (`feature/signups`) | 2026-12-06 |
 | [BL-119](BL-119-infodump-to-do-by-person.md) | Weekly Infodump "To do": forms and sign-ups grouped by who has to act (you, then each child), plus opt-in "sheets that still need people" | fork-only (feature) | medium | started (`feature/digests`, `feature/digests-forms`, `feature/digests-signups`) | 2026-12-06 |
-| [BL-120](BL-120-restriction-tick-says-what-it-asks.md) | The restriction tick on Approve doesn't say what it asks: show the source's terms and that approving needs it | fork-only (change) | medium | not started | 2026-12-07 |
-| [BL-121](BL-121-to-buy-tick-all.md) | To buy: items grouped under each order on a store's card, with "tick all" boxes per order and per card (shared select-all controller moves to the screen kit) | fork-only (change) | medium | not started | 2026-12-07 |
-| [BL-122](BL-122-menu-system-tests-order.md) | My GatherPack menu system tests pass in any order and on their own branch (Edit menu state and hover assumption) | fork-only (tests) | medium | not started | 2026-12-07 |
-| [BL-123](BL-123-edit-price-paid-after-purchase.md) | Edit the price paid for each item on a recorded purchase (Edit order), with timeline entry and price tolerance check | fork-only (change) | medium | not started | 2026-12-07 |
-| [BL-124](BL-124-line-edit-price-exponent.md) | Fix an item's price: a huge exponent (1e900000000) ties up a server worker; check the text before BigDecimal | fork-only (bug) | low | not started | 2026-12-08 |
+| [BL-120](BL-120-restriction-tick-says-what-it-asks.md) | The restriction tick on Approve doesn't say what it asks: show the source's terms and that approving needs it | fork-only (change) | medium | started (`feature/orders`, `feature/mcp-orders`) | 2026-12-07 |
+| [BL-121](BL-121-to-buy-tick-all.md) | To buy: items grouped under each order on a store's card, with "tick all" boxes per order and per card (shared select-all controller moves to the screen kit) | fork-only (change) | medium | started (`feature/screen-kit`, `feature/orders`, `feature/housekeeping`) | 2026-12-07 |
+| [BL-122](BL-122-menu-system-tests-order.md) | My GatherPack menu system tests pass in any order and on their own branch (Edit menu state and hover assumption) | fork-only (tests) | medium | started (`feature/my-gatherpack`, `feature/test-hosts`) | 2026-12-07 |
+| [BL-123](BL-123-edit-price-paid-after-purchase.md) | Edit the price paid for each item on a recorded purchase (Edit order), with timeline entry and price tolerance check | fork-only (change) | medium | started (`feature/orders`) | 2026-12-07 |
+| [BL-124](BL-124-line-edit-price-exponent.md) | Fix an item's price: a huge exponent (1e900000000) ties up a server worker; check the text before BigDecimal | fork-only (bug) | low | started (`feature/orders`) | 2026-12-08 |
 
 ## Fields
 
