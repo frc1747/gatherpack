@@ -65,4 +65,60 @@ class CheckinsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to root_path
   end
+
+  test "a member deletes their own check-in while the event is unlocked" do
+    @user.update!(admin: false)
+
+    assert_difference("Checkin.count", -1) do
+      delete event_checkin_path(@event, checkins(:one))
+    end
+
+    assert_redirected_to event_path(@event)
+  end
+
+  test "a member can't delete their own check-in on a locked event" do
+    @user.update!(admin: false)
+    @event.update!(locked: true)
+
+    assert_no_difference("Checkin.count") do
+      delete event_checkin_path(@event, checkins(:one))
+    end
+
+    assert_redirected_to root_path
+  end
+
+  test "a member can't change their notes on a locked event" do
+    @user.update!(admin: false)
+    @event.update!(locked: true)
+
+    assert_no_changes -> { checkins(:one).reload.notes } do
+      patch event_checkin_path(@event, checkins(:one)), params: { checkin: { notes: "Stayed late" } }
+    end
+
+    assert_redirected_to root_path
+  end
+
+  test "a member answers a field on their own check-in while the event is unlocked" do
+    @user.update!(admin: false)
+    checkin_fields(:one).update!(permission: :added_by_participant)
+
+    patch field_update_event_path(@event),
+      params: { field_id: checkin_field_responses(:one).id, response: "Changed" }, as: :json
+
+    assert_response :no_content
+    assert_equal "Changed", checkin_field_responses(:one).reload.response
+  end
+
+  test "a member can't change a field answer on a locked event" do
+    @user.update!(admin: false)
+    @event.update!(locked: true)
+    checkin_fields(:one).update!(permission: :added_by_participant)
+
+    assert_no_changes -> { checkin_field_responses(:one).reload.response } do
+      patch field_update_event_path(@event),
+        params: { field_id: checkin_field_responses(:one).id, response: "Changed" }, as: :json
+    end
+
+    assert_response :forbidden
+  end
 end
