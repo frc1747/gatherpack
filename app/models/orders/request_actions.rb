@@ -195,11 +195,13 @@ module Orders
       end
     end
 
-    # A new draft for the person with this request's lines (at their last
-    # known price) and its team, title and purpose.
-    def order_again(by:, team: self.team)
+    # Duplicate: a new draft for the person with this request's lines (at
+    # their last known price) and its team, purpose, funding source (when
+    # given) and a title ending "(copy)".
+    def order_again(by:, team: self.team, funding_source: nil)
       lines = live_lines.map(&:reorder_attributes)
-      OrderRequest.draft_for(person: by, team: team, lines: lines, title: title, purpose: purpose)
+      OrderRequest.draft_for(person: by, team: team, lines: lines, title: "#{display_title} (copy)", purpose: purpose,
+        funding_source: funding_source)
     end
 
     # Records every open line on the request (or, with purchase:, only that

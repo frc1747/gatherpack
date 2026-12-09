@@ -50,8 +50,31 @@ class Orders::RequestDecisionTest < ActionDispatch::IntegrationTest
 
       assert_select ".orders-decision-funding", /Robot parts only/
       assert_select ".orders-decision-bar input[type=checkbox][name=fits_restriction][required]"
-      assert_select ".orders-decision-bar label", /This request fits the restriction of Parts grant/
+      assert_select ".orders-decision-bar label strong", "This order follows the funding terms"
+      assert_select ".orders-decision-bar label", /\(needed to approve\)/
+      assert_select "#fits-restriction-terms div", text: "Parts grant: Robot parts only", count: 1
+      assert_select "#fits-restriction-terms em", "Robot parts only"
       assert_select "button[value=declined][formnovalidate]"
+    end
+  end
+
+  test "each restricted source used has its own line of terms by the tick" do
+    with_orders(@world) do
+      parts = FundingSource.create!(team: @world.robotics, name: "Parts grant", kind: :restricted, restriction: "Robot parts only")
+      tools = FundingSource.create!(team: @world.robotics, name: "Tool grant", kind: :restricted, restriction: "Hand tools <b>only</b>")
+      order_request = submitted_request(@world, lines: [ { description: "Gear", price: 10 }, { description: "Wrench", price: 5 } ])
+      order_request.update!(funding_source: parts)
+      order_request.order_lines.find_by!(description: "Wrench").update!(funding_source: tools)
+      sign_in @world.mentor.user
+
+      get orders_request_url(order_request)
+
+      assert_select "#fits-restriction-terms > div", 2
+      assert_select "#fits-restriction-terms div", text: "Parts grant: Robot parts only"
+      # A restriction is plain text: markup in it shows as typed.
+      assert_select "#fits-restriction-terms div", text: "Tool grant: Hand tools <b>only</b>"
+      assert_select "#fits-restriction-terms b", 0
+      assert_select ".orders-decision-bar input[name=fits_restriction]", 1
     end
   end
 
@@ -69,6 +92,18 @@ class Orders::RequestDecisionTest < ActionDispatch::IntegrationTest
         assert_select "option", text: "Art budget", count: 0
       end
       assert_select ".orders-decision-flags", /No funding source/
+    end
+  end
+
+  test "the funding source picker says what choosing a restricted source asks" do
+    with_orders(@world) do
+      FundingSource.create!(team: @world.robotics, name: "Parts grant", kind: :restricted, restriction: "Robot parts only")
+      order_request = submitted_request(@world)
+      sign_in @world.mentor.user
+
+      get orders_request_url(order_request)
+
+      assert_select "#decision .form-text", "A restricted source shows its terms here once chosen; approving then needs you to confirm the order follows them."
     end
   end
 

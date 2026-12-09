@@ -35,20 +35,33 @@ class OrdersReceiveTest < ApplicationSystemTestCase
       assert_text "Parts Depot"
       assert_operator find_link("Receive", match: :first).native.size.height, :>=, 44
 
-      assert_operator find_link("Show all I can receive").native.size.height, :>=, 44
+      assert_operator find_link("All I can receive").native.size.height, :>=, 44
       click_on "Receive", match: :first
       assert_text "Receive Gear"
       fill_in "How many came?", with: "2"
       select "Good", from: "How is it?"
       fill_in "Note", with: "Two of three"
-      # The main action sits in a bar fixed to the bottom of the screen.
-      assert_equal "fixed", evaluate_script("getComputedStyle(document.querySelector('.fixed-bottom')).position")
+      # The form ends in the standard button row (pinned while Pinned form buttons is on), not a bar of its own.
+      assert_selector ".gp-form-actions input[type=submit][value='Record delivery']"
+      assert_no_selector ".fixed-bottom input[type=submit]"
       click_on "Record delivery"
 
       assert_text "Recorded: Gear"
       assert_current_path orders_deliveries_path(mine: 1)
       assert_text "1 of 3 to come"
       assert order_request.order_lines.find_by(description: "Gear").partly_received?
+    end
+  end
+
+  test "on a wide screen To receive keeps standard-size pills and buttons" do
+    with_orders(@world) do
+      ordered_request
+      login_as(@world.requester.user, scope: :user)
+      page.driver.browser.manage.window.resize_to(1400, 1000)
+
+      visit orders_deliveries_path
+      assert_operator find_link("All I can receive").native.size.height, :<, 44
+      assert_operator find_link("Receive", match: :first).native.size.height, :<, 44
     end
   end
 

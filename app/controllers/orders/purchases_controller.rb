@@ -4,18 +4,22 @@ module Orders
   # only through one of its requests gets its vendor, date and status, and
   # their own items.
   class PurchasesController < BaseController
+    include RequesterLinks
+
     PURCHASE_FIELDS = %i[vendor_order_number ordered_on expected_on tracking_url shipping tax payment_method_id note].freeze
 
     before_action :set_purchase, only: %i[show edit update make_vendor]
 
     # GET /orders/purchases
-    # mine=1 limits them to the viewer's own purchases.
+    # status=mine (or mine=1) limits them to the viewer's own purchases;
+    # status=not_in_ledger (or not_in_ledger=1) to those without an entry.
     def index
       authorize Purchase
+      @filter = purchases_filter
       @purchases = policy_scope(Purchase).includes(:vendor, :buyer, order_lines: :order_request)
         .order(Purchase.arel_table[:ordered_on].desc.nulls_last, created_at: :desc)
-      @purchases = @purchases.where(buyer: current_user.person) if params[:mine].present?
-      @purchases = @purchases.where(ledger_entry_id: nil) if params[:not_in_ledger].present? && Orders::LedgerRecording.ledger_on?
+      @purchases = @purchases.where(buyer: current_user.person) if @filter == "mine"
+      @purchases = @purchases.where(ledger_entry_id: nil) if @filter == "not_in_ledger"
       @purchases = @purchases.page(params[:page])
     end
 
@@ -24,18 +28,26 @@ module Orders
       purchase_policy = policy(@purchase)
       @full = purchase_policy.full?
       @lines = purchase_policy.visible_lines.sort_by { |line| [ line.order_request.display_title, line.position.to_i ] }
+      link_line_requesters(@lines)
     end
 
     # GET /orders/purchases/to_buy
+    # requested_by_id= limits them to one person's items.
     def to_buy
       authorize Purchase, :create?
-      @groups = Orders::ToBuy.new(current_user.person).groups
+      queue = Orders::ToBuy.new(current_user.person)
+      @requesters = queue.lines.map { |line| line.order_request.requested_by }.uniq
+        .sort_by { |person| person.identifier_name.downcase }
+      @requested_by_id = params[:requested_by_id].presence_in(@requesters.map(&:id))
+      link_requesters(@requesters.map(&:id))
+      @groups = requested_by(queue.groups, @requested_by_id)
     end
 
     # GET /orders/purchases/new?line_ids[]=…
     def new
       authorize Purchase, :create?
       @group = Orders::ToBuy.new(current_user.person).selection(params[:line_ids])
+      link_line_requesters(@group.lines)
       Orders::Lists.seed!
       @purchase = Purchase.new(ordered_on: Date.current, payment_method: PaymentMethod.active.ordered.first)
     end
@@ -64,6 +76,7 @@ module Orders
     rescue ActiveRecord::RecordInvalid => e
       prefix = e.record.is_a?(OrderLine) ? "#{e.record.display_name}: " : ""
       @errors = e.record.errors.full_messages.map { |message| prefix + message }
+      link_line_requesters(@group.lines)
       render :new, status: :unprocessable_content
     end
 
@@ -91,8 +104,30 @@ module Orders
 
     private
 
+    # The groups with only the person's items, leaving out the emptied ones.
+    def requested_by(groups, person_id)
+      return groups if person_id.nil?
+
+      groups.filter_map do |group|
+        lines = group.lines.select { |line| line.order_request.requested_by_id == person_id }
+        Orders::ToBuy::Group.new(**group.to_h.merge(lines: lines)) if lines.any?
+      end
+    end
+
+    def link_line_requesters(lines)
+      link_requesters(lines.map { |line| line.order_request.requested_by_id })
+    end
+
+    def purchases_filter
+      filter = params[:status].presence
+      filter ||= "mine" if params[:mine].present?
+      filter ||= "not_in_ledger" if params[:not_in_ledger].present?
+      filter = nil if filter == "not_in_ledger" && !Orders::LedgerRecording.ledger_on?
+      filter if filter.in?(%w[mine not_in_ledger])
+    end
+
     def set_purchase
-      @purchase = policy_scope(Purchase).includes(:vendor, :buyer, order_lines: [ :vendor, { order_request: :team } ])
+      @purchase = policy_scope(Purchase).includes(:vendor, :buyer, order_lines: [ :vendor, { order_request: %i[team requested_by] } ])
         .find(params[:id])
       authorize @purchase, action_name == "make_vendor" ? :update? : nil
     end

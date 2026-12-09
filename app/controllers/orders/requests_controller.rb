@@ -15,7 +15,7 @@ module Orders
     # their own and those they follow.
     def index
       authorize OrderRequest
-      @order_requests = policy_scope(OrderRequest).includes(:team, :order_lines).order(updated_at: :desc)
+      @order_requests = policy_scope(OrderRequest).includes(:team, :requested_by, :order_lines).order(updated_at: :desc)
       if params[:mine].present?
         person = current_person
         @order_requests = @order_requests.where(requested_by: person)
@@ -99,13 +99,15 @@ module Orders
     end
 
     # POST /orders/requests/1/order_again
-    # A new draft with the same items, for the same team when the requester
-    # can still ask for it.
+    # Duplicate: a new draft with the same items, for the same team when the
+    # requester can still ask for it, and the same funding source when they
+    # may pick funding.
     def order_again
       access = Orders::Access.for(current_person)
       team = access.may_request_for?(@order_request.team_id) ? @order_request.team : default_team
-      draft = @order_request.order_again(by: current_person, team: team)
-      redirect_to edit_orders_request_path(draft), notice: "A new draft with the same items. Check it, then submit it."
+      funding_source = @order_request.funding_source if policy(@order_request).see_funding? && @order_request.funding_source&.usable_by?(team)
+      draft = @order_request.order_again(by: current_person, team: team, funding_source: funding_source)
+      redirect_to edit_orders_request_path(draft), notice: "Duplicated. Check it, then save."
     rescue ActiveRecord::RecordInvalid => e
       redirect_to orders_request_path(@order_request), alert: e.record.errors.full_messages.to_sentence
     end

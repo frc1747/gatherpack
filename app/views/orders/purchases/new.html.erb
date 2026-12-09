@@ -31,15 +31,17 @@
         </fieldset>
       <% end %>
 
-      <div class="table-responsive mb-3">
+      <%# No heading filters: they would drop the prices typed in rows they hide. %>
+      <%= tag.div class: "table-responsive mb-3", data: column_chooser_data("orders-purchase-new", table_filter: "off") do %>
         <table class="table table-sm align-middle">
           <thead>
             <tr>
               <th scope="col">Item</th>
               <th scope="col">Request</th>
+              <th scope="col">Requested by</th>
               <th scope="col" class="text-end">Qty</th>
               <th scope="col" class="text-end">Estimate each</th>
-              <th scope="col" style="min-width: 9rem;">Price each</th>
+              <th scope="col" style="min-width: 9rem;" data-column-chooser-fixed>Price each</th>
             </tr>
           </thead>
           <tbody>
@@ -53,6 +55,7 @@
                   <%= line.order_request.display_title %>
                   <br><small class="text-muted"><%= line.order_request.team.name %></small>
                 </td>
+                <td><%= render "orders/requester", person: line.order_request.requested_by %></td>
                 <td class="text-end"><%= line.quantity %> <small class="text-muted"><%= line.unit %></small></td>
                 <td class="text-end"><%= orders_money(line.estimated_unit_price_cents) %></td>
                 <td>
@@ -68,7 +71,7 @@
             <% end %>
           </tbody>
         </table>
-      </div>
+      <% end %>
 
       <%= render "orders/purchases/fields", f: f %>
       <%= render "orders/purchases/ledger_choice" %>

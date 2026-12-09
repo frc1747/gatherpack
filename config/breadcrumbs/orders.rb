@@ -17,6 +17,11 @@ crumb :orders_vendor do |vendor|
   parent :orders_vendors
 end
 
+crumb :orders_vendor_pattern_test do
+  link "Try a link", pattern_test_orders_vendors_path
+  parent :orders_vendors
+end
+
 crumb :orders_funding_sources do
   link "Funding sources", orders_funding_sources_path
   parent :orders_requests
@@ -64,9 +69,4 @@ end
 crumb :orders_delivery_new do |order_request, line|
   link "Receive #{line.display_name}", new_orders_request_line_delivery_path(order_request, line)
   parent :order_request, order_request
-end
-
-crumb :orders_notice_preference do
-  link "Buying notices", edit_orders_notice_preference_path
-  parent :orders_requests
 end

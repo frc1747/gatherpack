@@ -336,4 +336,136 @@ class Orders::PurchasesControllerTest < ActionDispatch::IntegrationTest
       assert_select "select[name='purchase[payment_method_id]'] option[selected]", text: "Club debit card"
     end
   end
+
+  test "To buy, recording a purchase and the purchase page show who asked for each item" do
+    with_orders(@world) do
+      first = approved_request(@world, title: "Drive",
+        lines: [ { description: "Gear", price: 10, vendor_id: @world.preferred_vendor.id } ])
+      second = approved_request(@world, title: "Arm", by: @world.teammate,
+        lines: [ { description: "Belt", price: 20, vendor_id: @world.preferred_vendor.id } ])
+      lines = [ first.order_lines.first, second.order_lines.first ]
+      sign_in @world.buyer.user
+
+      [ to_buy_orders_purchases_url, new_orders_purchase_url(line_ids: lines.map(&:id)) ].each do |url|
+        get url
+        assert_select "th", "Requested by"
+        assert_select "td a[href=?]", person_path(@world.requester), @world.requester.identifier_name
+        assert_select "td a[href=?]", person_path(@world.teammate), @world.teammate.identifier_name
+      end
+
+      purchase = buy(@world, lines, vendor: @world.preferred_vendor, shipping: "6.00")
+      get orders_purchase_url(purchase)
+      assert_select "#purchase_lines td a[href=?]", person_path(@world.teammate), @world.teammate.identifier_name
+      assert_select "#extras_split td", text: /Arm\s+for\s+#{@world.teammate.identifier_name}/
+    end
+  end
+
+  test "a requester the viewer may not see is named without a link" do
+    with_orders(@world) do
+      order_request = approved_request(@world, by: @world.teammate)
+      @world.teammate.memberships.destroy_all # they've since left the team
+      purchase = buy(@world, order_request.order_lines.to_a, vendor: @world.preferred_vendor)
+      sign_in @world.buyer.user
+
+      get orders_purchase_url(purchase)
+      assert_select "#purchase_lines td", @world.teammate.identifier_name
+      assert_select "a[href=?]", person_path(@world.teammate), 0
+    end
+  end
+
+  test "To buy's Requested by lists people with waiting items and narrows to one" do
+    with_orders(@world) do
+      approved_request(@world, lines: [ { description: "Gear", price: 10, vendor_id: @world.preferred_vendor.id } ])
+      approved_request(@world, by: @world.teammate, lines: [ { description: "Belt", price: 5 } ])
+      sign_in @world.buyer.user
+
+      get to_buy_orders_purchases_url
+      assert_select "select[name=requested_by_id] option",
+        { count: 3 }
+      assert_equal [ "Anyone", @world.requester.identifier_name, @world.teammate.identifier_name ],
+        css_select("select[name=requested_by_id] option").map(&:text)
+
+      get to_buy_orders_purchases_url(requested_by_id: @world.teammate.id)
+      assert_select "select[name=requested_by_id] option[selected]", @world.teammate.identifier_name
+      assert_select "td", text: /Belt/
+      assert_select "td", text: /Gear/, count: 0
+      assert_select "h2", text: /Parts Depot/, count: 0
+    end
+  end
+
+  test "To buy runs the same queries for one requester as for four" do
+    with_orders(@world) do
+      requests = Array.new(4) { approved_request(@world) }
+      sign_in @world.buyer.user
+      get to_buy_orders_purchases_url
+
+      count = lambda do
+        ActiveRecord::Base.clear_query_caches_for_current_thread
+        queries = 0
+        counter = ->(*, payload) { queries += 1 unless payload[:cached] }
+        ActiveSupport::Notifications.subscribed(counter, "sql.active_record") { get to_buy_orders_purchases_url }
+        queries
+      end
+      before = count.call
+      others = [ @world.teammate, @world.mentor, @world.manager ]
+      requests.drop(1).zip(others).each { |order_request, person| order_request.update_columns(requested_by_id: person.id) }
+      assert_equal before, count.call
+      others.each { |person| assert_select "td a[href=?]", person_path(person) }
+    end
+  end
+
+  test "requester links follow who may see the profile" do
+    with_orders(@world) do
+      people = [ @world.requester, @world.builder, @world.outsider, @world.manager, @world.buyer ]
+      parent_manager = orders_person("Lead", teams: { @world.club => true })
+      people << parent_manager
+      requests = people.map { approved_request(@world) }
+      requests.zip(people).each { |order_request, person| order_request.update_columns(requested_by_id: person.id) }
+      sign_in @world.buyer.user
+
+      get to_buy_orders_purchases_url
+      people.each do |person|
+        allowed = PersonPolicy.new(@world.buyer.user, person).show?
+        assert_select "td a[href=?]", person_path(person), { count: allowed ? 1 : 0 }, person.identifier_name
+      end
+    end
+  end
+
+  test "To buy ignores a Requested by who has nothing waiting" do
+    with_orders(@world) do
+      approved_request(@world)
+      sign_in @world.buyer.user
+
+      get to_buy_orders_purchases_url(requested_by_id: @world.teammate.id)
+      assert_select "td", text: /Gear/
+      assert_select "select[name=requested_by_id] option[selected]", 0
+    end
+  end
+
+  test "recording a purchase keeps Price each and has no heading filters" do
+    with_orders(@world) do
+      order_request = approved_request(@world)
+      sign_in @world.buyer.user
+
+      get new_orders_purchase_url(line_ids: order_request.order_lines.map(&:id))
+      assert_select "[data-column-chooser-key-value=orders-purchase-new][data-table-filter=off]"
+      assert_select "th[data-column-chooser-fixed]", "Price each"
+    end
+  end
+
+  test "the purchase page footer has a cell for every heading, with amounts under Cost" do
+    with_orders(@world) do
+      order_request = approved_request(@world)
+      purchase = buy(@world, order_request.order_lines.to_a, vendor: @world.preferred_vendor)
+      sign_in @world.buyer.user
+
+      get orders_purchase_url(purchase)
+      headings = css_select("#purchase_lines thead th").map { |cell| cell.text.strip }
+      css_select("#purchase_lines tfoot tr").each do |row|
+        cells = row.css("td")
+        assert_equal headings.size, cells.size
+        assert_match "$", cells[headings.index("Cost")].text
+      end
+    end
+  end
 end
