@@ -15,9 +15,20 @@ class MyGatherpackMenuSystemTest < ApplicationSystemTestCase
     start_on_a_touch_screen_with_edit_menu_off
   end
 
+  # Capybara's session reset runs before the teardown callbacks, so the page
+  # is still on the app's origin only here.
+  def before_teardown
+    super
+  ensure
+    begin
+      forget_edit_menu if page.current_url.start_with?("http")
+    rescue Selenium::WebDriver::Error::WebDriverError, Capybara::CapybaraError
+      nil # The page is mid-dialog or gone, which the session reset handles.
+    end
+  end
+
   teardown do
     emulate_touch_screen(false)
-    forget_edit_menu if page.current_url.start_with?("http")
   rescue Selenium::WebDriver::Error::WebDriverError, Capybara::CapybaraError
     nil # The page is mid-dialog or gone, which the session reset handles.
   ensure
