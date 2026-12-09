@@ -1,11 +1,13 @@
 require "application_system_test_case"
 require_relative "../support/checklists_world"
+require_relative "../support/select_all_system_helper"
 
 # The preview answers the form with a plain page, so the browser must load it
 # rather than hand it to Turbo (which refuses a 200 response to a form post).
 class TeamMovePreviewTest < ApplicationSystemTestCase
   include Warden::Test::Helpers
   include ChecklistsWorld
+  include SelectAllSystemHelper
 
   setup do
     Capybara.app_host = "http://localhost"
@@ -45,16 +47,15 @@ class TeamMovePreviewTest < ApplicationSystemTestCase
     with_settings(feature_checklists: "true", feature_housekeeping: "true") do
       login_as person(:admin).user
       visit team_move_people_path(@members)
+      wait_for_select_all
 
       check "select_all"
       uncheck "select_#{@first.id}"
-      assert_field "select_all", checked: false
-      assert evaluate_script("document.getElementById('select_all').indeterminate")
+      assert_select_all :indeterminate
 
       all("input[name='ids[]']").each { |box| box.set(false) }
       all("input[name='ids[]']").each { |box| box.set(true) }
-      assert_field "select_all", checked: true
-      assert_not evaluate_script("document.getElementById('select_all').indeterminate")
+      assert_select_all :ticked
     end
   end
 end
