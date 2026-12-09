@@ -126,6 +126,35 @@ class Orders::LineEditsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a price in scientific notation or with two points is refused and nothing changes" do
+    with_orders(@world) do
+      order_request = submitted_request(@world, lines: [ { description: "Saw", price: 5 } ])
+      line = order_request.order_lines.first
+      sign_in @world.mentor.user
+
+      [ "1e900000000", "12.50.00" ].each do |price|
+        assert_no_difference -> { order_request.events.count } do
+          patch orders_request_line_edit_url(order_request, line), params: { line: form_values(line, estimated_unit_price: price, note: "Changed") }
+        end
+        assert_equal "Enter the price as a number, like 12.50.", flash[:alert], price
+      end
+      assert_equal 500, line.reload.estimated_unit_price_cents
+      assert_nil line.note
+    end
+  end
+
+  test "a price typed with a dollar sign and a comma is read as cents" do
+    with_orders(@world) do
+      order_request = submitted_request(@world, lines: [ { description: "Saw", price: 5 } ])
+      line = order_request.order_lines.first
+      sign_in @world.mentor.user
+
+      patch orders_request_line_edit_url(order_request, line), params: { line: form_values(line, estimated_unit_price: "$1,299.50") }
+
+      assert_equal 129_950, line.reload.estimated_unit_price_cents
+    end
+  end
+
   test "only an approver who can decide edits items here" do
     with_orders(@world) do
       order_request = submitted_request(@world, lines: [ { description: "Saw", price: 5 } ])

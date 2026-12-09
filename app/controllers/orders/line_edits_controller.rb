@@ -51,12 +51,15 @@ module Orders
       end
     end
 
+    # The text is checked before BigDecimal, which reads "1e900000000" and
+    # would tie up the server working it out.
     def price_cents(value)
       return nil if value.blank?
 
-      (BigDecimal(value.to_s.delete("$,").strip) * 100).round
-    rescue ArgumentError
-      raise Orders::Refused, "Enter the price as a number, like 12.50."
+      text = value.to_s.delete("$, ").strip
+      raise Orders::Refused, "Enter the price as a number, like 12.50." unless text.match?(/\A\d+(\.\d{0,2})?\z/)
+
+      (BigDecimal(text) * 100).round
     end
   end
 end
