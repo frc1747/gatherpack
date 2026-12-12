@@ -134,6 +134,7 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-124](BL-124-line-edit-price-exponent.md) | Fix an item's price: a huge exponent (1e900000000) ties up a server worker; check the text before BigDecimal | fork-only (bug) | low | shipped hbr.62 | 2026-12-08 |
 | [BL-125](BL-125-settings-file-vanishes-mid-request.md) | A browser test errors when its settings file is deleted mid-request (File.exist? then File.mtime race in lib/settings.rb) | upstream bug (latent) | low | started (`feature/test-hosts`) | 2026-12-09 |
 | [BL-126](BL-126-sign-in-shows-true-after-timeout.md) | The sign-in page shows a box saying "true" after a session times out (Devise timedout flag drawn as a flash) | fork-only bug | low | started (`feature/security-series`) | 2026-12-12 |
+| [BL-127](BL-127-message-lost-to-link-preload.md) | A confirmation message can vanish when the browser preloads a link at the same moment (the preload's older session cookie wins) | upstream bug (latent) | low | not started | 2026-12-12 |
 
 ## Fields
 
