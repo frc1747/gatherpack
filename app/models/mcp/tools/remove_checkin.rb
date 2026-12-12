@@ -1,9 +1,8 @@
 # Removes a check-in, as CheckinsController#destroy (Checkout) does (line 44): set_event
-# (line 94), set_checkin (line 85, authorize destroy?), destroy!. CheckinPolicy doesn't define
-# destroy?, so it's ApplicationPolicy's, which calls CheckinPolicy#update?: the person checked
-# in, admins, and the managers of the event's team. A locked event doesn't change that. Whatever
-# a connector does on a check-in's removal runs as on the page, so sign-ups it fulfilled stay
-# fulfilled.
+# (line 94), set_checkin (line 85, authorize destroy?), destroy!. CheckinPolicy#destroy? is its
+# #update?: admins and the managers of the event's team, locked event or not, and the person
+# checked in only while the event is unlocked. Whatever a connector does on a check-in's removal
+# runs as on the page, so sign-ups it fulfilled stay fulfilled.
 class Mcp::Tools::RemoveCheckin < Mcp::Tool
   include Mcp::CheckinRecords
 

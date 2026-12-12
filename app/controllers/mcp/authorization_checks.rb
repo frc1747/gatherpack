@@ -1,7 +1,7 @@
 # Included into Doorkeeper::AuthorizationsController by
 # config/initializers/mcp.rb. Applies only to authorization requests that ask
-# for an MCP scope; other OAuth clients are unaffected (Doorkeeper's force_pkce
-# is global, so it isn't set).
+# for an MCP scope; other OAuth clients are unaffected. (Separately, Doorkeeper's
+# force_pkce requires PKCE of every public client.)
 #
 # The feature must be on and the application's own scopes must list every MCP
 # scope requested. Doorkeeper alone would accept any server scope for an

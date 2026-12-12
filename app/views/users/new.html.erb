@@ -6,7 +6,7 @@
       <h1>Editing user information</h1>
     </div>
     <div class="card-body">
-      <%= render "form", f: f %>
+      <%= render "form", f: f, password_hint: "Leave blank to make one up; it's shown after saving." %>
     </div>
     <div class="card-footer">
       <%= link_to "Cancel", edit_person_path(@person), class: "btn btn-warning" %>

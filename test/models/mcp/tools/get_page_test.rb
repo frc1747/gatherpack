@@ -185,6 +185,16 @@ class Mcp::Tools::GetPageTest < ActionDispatch::IntegrationTest
     assert_not_includes page_for(:alpha_member, @pages[:public]).value["content"], "Sign out"
   end
 
+  test "with no session, a page's scripts still get a nonce" do
+    page = erb_page("<script>a()</script>")
+
+    html = with_settings(pages_escape_output: "true") do
+      Mcp::PageRender.new(mcp_context(user(:alpha_member)), page, {}).send(:dispatch)
+    end
+
+    assert_match(/\A[A-Za-z0-9+\/]{22}==\z/, Nokogiri::HTML5.fragment(html).at_css("script")&.[]("nonce"))
+  end
+
   test "a page's own refusal is a refusal" do
     page = erb_page("<% raise Pundit::NotAuthorizedError %>")
 

@@ -2,6 +2,9 @@ class TimeClockPeriodsController < InternalController
   before_action :set_time_clock_period, only: %i[ show summary edit update destroy ]
   before_action :permission_keys, only: %i[ new create edit update ]
 
+  # The longest span the summary lays out day by day.
+  MAX_SUMMARY_SPAN = 400.days
+
   # GET /time_clock_periods
   def index
     @q = policy_scope(TimeClockPeriod).ransack(params[:q])
@@ -11,7 +14,7 @@ class TimeClockPeriodsController < InternalController
 
   # GET /time_clock_periods/1
   def show
-    @q = policy_scope(TimeClockPunch).where(time_clock_period: @time_clock_period).ransack(params[:q])
+    @q = policy_scope(TimeClockPunch).where(time_clock_period: @time_clock_period).ransack(params[:q], auth_object: current_user)
     @time_clock_punches = @q.result(distinct: true).includes(:person).order(start_time: :desc, end_time: :desc).page(params[:page])
     @time_clock_punches.each do |punch|
       if policy(punch).edit?
@@ -29,21 +32,18 @@ class TimeClockPeriodsController < InternalController
       .where(time_clock_period: @time_clock_period)
       .where.not(end_time: nil)
 
-    starts_at = params[:starts_at].presence || @time_clock_period.start_time.in_time_zone(time_zone).to_date.beginning_of_day.iso8601
-    ends_at   = params[:ends_at].presence || @time_clock_period.end_time.in_time_zone(time_zone).to_date.end_of_day.iso8601
+    # A time that doesn't read, or a span longer than MAX_SUMMARY_SPAN, falls
+    # back to the period's own dates.
+    period_start = @time_clock_period.start_time.in_time_zone(time_zone)
+    period_end   = @time_clock_period.end_time.in_time_zone(time_zone)
+    starts_at = summary_time(params[:starts_at])
+    ends_at   = summary_time(params[:ends_at])
+    starts_at = ends_at = nil if (ends_at || period_end) - (starts_at || period_start) > MAX_SUMMARY_SPAN
+    @punches = @punches.where("start_time >= ?", starts_at) if starts_at
+    @punches = @punches.where("start_time <= ?", ends_at) if ends_at
 
-    if params[:starts_at].present?
-      starts_at = Time.zone.parse(params[:starts_at])
-      @punches = @punches.where("start_time >= ?", starts_at)
-    end
-
-    if params[:ends_at].present?
-      ends_at = Time.zone.parse(params[:ends_at])
-      @punches = @punches.where("start_time <= ?", ends_at)
-    end
-
-    @start_date = starts_at.to_date
-    @end_date   = ends_at.to_date
+    @start_date = (starts_at || period_start).to_date
+    @end_date   = (ends_at || period_end).to_date
 
     @daily_stats = (@start_date..@end_date).each_with_object({}) do |date, h|
       h[date] = { hours: 0.0, people: Set.new }
@@ -98,7 +98,12 @@ class TimeClockPeriodsController < InternalController
 
   # PATCH/PUT /time_clock_periods/1
   def update
-    if @time_clock_period.update(time_clock_period_params)
+    # set_time_clock_period checked it as stored; check it as it will be saved too, so
+    # it can't be moved somewhere the user doesn't manage.
+    @time_clock_period.assign_attributes(time_clock_period_params)
+    authorize @time_clock_period
+
+    if @time_clock_period.save
       redirect_to @time_clock_period, notice: "Time clock period was successfully updated.", status: :see_other
     else
       render :edit, status: :unprocessable_entity
@@ -124,5 +129,15 @@ class TimeClockPeriodsController < InternalController
     # Only allow a list of trusted parameters through.
     def time_clock_period_params
       params.require(:time_clock_period).permit(:name, :start_time, :end_time, :permission, :team_id)
+    end
+
+    # The summary's filter sends ISO 8601 times (datetime-local fields);
+    # anything else (junk, out of range, a year the database can't compare)
+    # is nil.
+    def summary_time(value)
+      time = Time.zone.iso8601(value) if value.is_a?(String) && value.present?
+      time if time&.year&.between?(1900, 2200)
+    rescue ArgumentError
+      nil
     end
 end

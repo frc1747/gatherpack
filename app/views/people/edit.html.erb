@@ -10,6 +10,13 @@
     </div>
     <div class="card-footer">
       <%= link_to "Cancel", @person, class: "btn btn-warning" %>
+      <% if policy(@person).update_profile? && !@person.user&.provider %>
+        <% if @person.user&.persisted? %>
+          <%= link_to "Change Email/Password", edit_person_user_path(@person), class: "btn btn-secondary" if policy(@person.user).update? %>
+        <% elsif policy(User).create? %>
+          <%= link_to "Create Email/Password", new_person_user_path(@person), class: "btn btn-secondary" %>
+        <% end %>
+      <% end %>
       <%= f.button :submit, class: "btn btn-primary" %>
     </div>
   </div>
