@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (screens) |
 | Priority | high |
-| Status | done (feature/signups, not yet released) |
+| Status | shipped hbr.52 (feature/signups) |
 | Added | 2026-11-21 |
 | Commit checked | `hbr/integration` @ `c4700b175` |
 | Planned branches | `feature/signups`, `feature/signup-credit`, `feature/checklists-connectors` (the sheet panel); after BL-062 |

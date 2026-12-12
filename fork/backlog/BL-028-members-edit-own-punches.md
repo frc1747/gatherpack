@@ -4,7 +4,7 @@
 |---|---|
 | Kind | upstream bug |
 | Priority | medium |
-| Status | waiting |
+| Status | shipped hbr.34 |
 | Added | 2026-11-04 |
 | Fork code checked | `hbr/integration` and the latest HBR release, 2026-11-04 |
 | Planned branch | none yet |

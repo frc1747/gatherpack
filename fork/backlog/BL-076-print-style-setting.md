@@ -1,5 +1,7 @@
 # BL-076: Print style as a site setting
 
+Status: shipped hbr.52
+
 Printed pages use the site's screen styles: dark backgrounds, sidebars, buttons and cramped tables on paper. HBR fixes this only for its report Pages, by hand: each Page source starts with `<style><%= raw Variable.find_by(name: "report_print_css")&.raw_value.to_s %></style>`, reading a Variable an admin edits. Fork tables printed with Print (form results, checklist reports, rosters) get none of it.
 
 ## Evidence

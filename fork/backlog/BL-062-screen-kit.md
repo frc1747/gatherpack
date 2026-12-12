@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (screens) |
 | Priority | high |
-| Status | done (feature/screen-kit, not yet released) |
+| Status | shipped hbr.52 (feature/screen-kit) |
 | Added | 2026-11-21 |
 | Commit checked | `hbr/integration` @ `c4700b175` |
 | Planned branches | new `feature/screen-kit` from `upstream/main`; manifest: right after `feature/search-and-add` |

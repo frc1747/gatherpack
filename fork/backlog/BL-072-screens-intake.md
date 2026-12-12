@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (screens) |
 | Priority | low |
-| Status | done (feature/intake, feature/intake-checklist; not yet released) |
+| Status | shipped hbr.52 (feature/intake, feature/intake-checklist) |
 | Added | 2026-11-21 |
 | Commit checked | `hbr/integration` @ `c4700b175` |
 | Planned branches | `feature/intake`, `feature/intake-checklist`; after BL-062 |

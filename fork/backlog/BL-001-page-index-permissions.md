@@ -4,7 +4,7 @@
 |---|---|
 | Kind | upstream bug (security) |
 | Priority | high |
-| Status | waiting (parked so Brad can work through our open PRs first) |
+| Status | shipped hbr.34 |
 | Added | 2026-10-03 |
 | Upstream base checked | `32e8023` |
 | Planned branch | `feature/page-index-permissions` |

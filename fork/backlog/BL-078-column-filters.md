@@ -1,5 +1,7 @@
 # BL-078: Sort and filter any fork table by its columns
 
+Status: shipped hbr.52
+
 People reading a fork table (form results, rosters, order reports) can hide columns (BL-075) but can't narrow the rows by a column's value or sort by it. The checklist report already does both in its headings (`checklist_report_controller.js`: click a heading to sort; a funnel menu ticks which values to show), but only for itself.
 
 ## Fix

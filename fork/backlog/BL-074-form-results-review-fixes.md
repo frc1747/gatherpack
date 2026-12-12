@@ -1,5 +1,7 @@
 # BL-074: Form results: totals below the table, Status and Submitted as columns
 
+Status: shipped hbr.52
+
 The form results page (BL-060) shows the Totals section above the table and always shows the Status and Submitted columns. Totals are a summary people read after the rows, and Status and Submitted take room on a printout where only the answers matter.
 
 ## Evidence

@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (screens) |
 | Priority | medium |
-| Status | done (forms, checklists, commitments-profile-tab, intake, intake-checklist, housekeeping; not yet released) |
+| Status | shipped hbr.52 (forms, checklists, commitments-profile-tab, intake, intake-checklist, housekeeping) |
 | Added | 2026-11-21 |
 | Commit checked | `hbr/integration` @ `c4700b175` |
 | Planned branches | `feature/profile-tabs`, `feature/forms`, `feature/checklists`, `feature/commitments-profile-tab`, `feature/intake`, `feature/housekeeping`; after BL-062 |

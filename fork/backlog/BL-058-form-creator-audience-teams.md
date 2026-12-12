@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (bug + small feature) |
 | Priority | medium |
-| Status | done (feature/forms, not yet released) |
+| Status | shipped hbr.52 (feature/forms) |
 | Added | 2026-11-19 |
 | Commit checked | `hbr/integration` @ `c4700b175` (hbr.51) |
 | Planned branches | `feature/forms` |

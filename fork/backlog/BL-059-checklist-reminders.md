@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (feature) |
 | Priority | medium |
-| Status | done (feature/checklists-reminders + feature/person-fields, not yet released) |
+| Status | shipped hbr.52 (feature/checklists-reminders + feature/person-fields) |
 | Added | 2026-11-21 |
 | Commit checked | `feature/checklists` @ `9bb274287`, `feature/person-fields` @ `b5aed6cbe` |
 | Planned branches | new `feature/checklists-reminders`; a small change on `feature/person-fields` |

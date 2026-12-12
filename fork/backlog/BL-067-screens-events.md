@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (screens) |
 | Priority | medium |
-| Status | done (feature/forms, feature/signups, feature/event-type-checkin-fields; not yet released) |
+| Status | shipped hbr.52 (feature/forms, feature/signups, feature/event-type-checkin-fields) |
 | Added | 2026-11-21 |
 | Commit checked | `hbr/integration` @ `c4700b175` |
 | Planned branches | `feature/forms`, `feature/signups`, `feature/event-type-checkin-fields`; after BL-062 and BL-060 |

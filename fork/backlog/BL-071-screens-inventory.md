@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only (screens) |
 | Priority | medium |
-| Status | done (feature/inventory; not yet released) |
+| Status | shipped hbr.52 (feature/inventory) |
 | Added | 2026-11-21 |
 | Commit checked | `hbr/integration` @ `c4700b175` |
 | Planned branches | `feature/inventory`, `feature/order-inventory`; after BL-062 |

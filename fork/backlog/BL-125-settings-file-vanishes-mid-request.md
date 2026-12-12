@@ -4,10 +4,10 @@
 |---|---|
 | Kind | upstream bug (latent) |
 | Priority | low |
-| Status | not started |
+| Status | started (`feature/test-hosts`) |
 | Added | 2026-12-09 |
 | Fork base checked | `hbr/integration` `d5a28f802` (v0.0.0-hbr.62) |
-| Planned branch | small branch from `upstream/main`, or a test-support fix on the branch owning `test/support/settings_test_helper.rb` |
+| Branch | `feature/test-hosts` (`e5038fadc`) |
 | Upstream issue / PR | none |
 
 ## Summary
@@ -21,7 +21,7 @@
 
 ## Change
 
-Read the mtime once and treat a missing file as "no saved values": `mtime = File.mtime(path) rescue nil` (only `Errno::ENOENT`). In production the file is never deleted, so the change has no effect there; it is upstream code, so offer it upstream only with Corey's OK. Optionally, the test helper could keep the old file until the browser session has been reset.
+`Settings#stored_values` reads the file's time once (`file_mtime`) and treats a missing file as "no saved values". In production the file is never deleted, so nothing changes there. Built on `feature/test-hosts`, the branch that keeps browser tests steady; it is upstream code, so offer it upstream only with Corey's OK.
 
 ## Tests
 

@@ -1,5 +1,7 @@
 # BL-077: Duplicate, everywhere a thing is set up again
 
+Status: shipped hbr.52
+
 Groups rerun the same things every season: sign-up sheets, events, commitments, orders. Forms have **Duplicate**; checklists and intake registrations have **Copy**; nothing else does, so people rebuild them by hand.
 
 ## Evidence

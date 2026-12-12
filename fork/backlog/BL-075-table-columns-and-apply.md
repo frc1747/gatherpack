@@ -1,5 +1,7 @@
 # BL-075: Choose a table's columns, and apply "More choices" without hunting for Show
 
+Status: shipped hbr.52
+
 Two gaps on fork screens with tables:
 
 1. **Choices don't visibly apply.** In the screen kit's filter bar, the Show button sits on the first row, above the "More choices" disclosure. Someone who opens More choices and ticks columns sees no button near the ticks and nothing changes.

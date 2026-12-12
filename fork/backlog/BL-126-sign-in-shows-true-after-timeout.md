@@ -4,10 +4,10 @@
 |---|---|
 | Kind | fork-only bug |
 | Priority | low |
-| Status | not started |
+| Status | started (`feature/security-series`) |
 | Added | 2026-12-12 |
 | Fork base checked | `hbr/integration` `d5a28f802` (v0.0.0-hbr.62), devise 5.0.4 |
-| Planned branch | `feature/security-series` (the branch that turned on Devise's timeoutable) |
+| Branch | `feature/security-series` (`e55577c46`), the branch that turned on Devise's timeoutable |
 | Upstream issue / PR | none |
 
 ## Summary
@@ -23,14 +23,17 @@ When a session ends after two idle hours, the sign-in page shows two boxes: "You
 
 ## Change
 
-On `feature/security-series`, drop the marker before any page draws its flash: a concern included into `ApplicationController` from an initializer (`to_prepare`, no upstream file edited) with `before_action { flash.delete(:timedout) }`. Devise's own controllers inherit from `ApplicationController`, so this covers the sign-in page and every layout above. Nothing reads the flag after the redirect: the failure app sets and keeps it within the timed-out request itself, before any controller action runs, and Devise's sessions controller never reads it. The "Your session expired" message (`flash[:alert]`) stays.
+`FlashHelper#flash` (`app/helpers/flash_helper.rb`, new) drops the marker when a page reads the flash to draw it. Every layout above reads it through that helper, so no upstream file is edited. The "Your session expired" message stays.
 
-Rejected: filtering non-string values in each layout. That edits upstream's `devise.html.erb`, `application.html.erb` and two more layouts for a flag only the fork sets.
+Rejected:
+
+- A `before_action` that deletes the marker. A timeout redirects to the page the person asked for first, and that request redirects on to sign-in. Reading the flash there uses up the message, and Devise's failure app still needs the marker if it refuses that second request, so "Your session expired" would be lost.
+- Filtering non-string values in each layout: that edits four layouts for a flag only the fork sets.
 
 ## Tests
 
-Integration test on the branch, with the timeout shrunk for the test so it doesn't depend on the two-hour setting: set `User.timeout_in = 1.second` (Devise's class-level setting, which `User#timeout_in` falls back to for non-kiosk logins) and put the old value back in `ensure`. Sign in, `travel 2.seconds`, `get root_path`, follow the redirect to the sign-in page; it shows "Your session expired" and has no `.alert` whose text is `true`. A second test that a normal Sign Out still shows "Signed out successfully." and nothing else.
+`test/integration/session_revocation_test.rb`: with `User.timeout_in` shrunk to one second, the sign-in page after a timeout shows "Your session expired" and nothing else.
 
 ## Fork notes
 
-No flag: it fixes a bug the branch introduced and changes nothing else. No migration. Add the concern to the branch's `FORK.md` row.
+No flag: it fixes a bug the branch introduced and changes nothing else. No migration. Noted in the branch's `FORK.md` row.
