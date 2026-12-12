@@ -73,6 +73,20 @@ class SessionRevocationTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the sign-in page after a timeout says the session expired and nothing else" do
+    with_session_timeout(1.second) do
+      sign_in_with_password
+
+      travel 2.seconds do
+        get new_user_session_path
+        follow_redirect!
+
+        assert_response :success
+        assert_equal [ "Your session expired. Please sign in again to continue." ], alert_texts
+      end
+    end
+  end
+
   test "a valid remember-me cookie keeps the session from timing out" do
     sign_in_with_password(remember_me: "1")
 
@@ -112,6 +126,19 @@ class SessionRevocationTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  # Devise's class-level setting, so the test doesn't depend on the real one.
+  def with_session_timeout(duration)
+    previous = User.timeout_in
+    User.timeout_in = duration
+    yield
+  ensure
+    User.timeout_in = previous
+  end
+
+  def alert_texts
+    css_select(".alert").map { |alert| alert.text.squish }
+  end
 
   def sign_in_with_password(remember_me: "0")
     post user_session_path, params: { user: { email: @admin.email, password: PASSWORD, remember_me: remember_me } }
