@@ -1,0 +1,56 @@
+<%# locals: (order_request:, lines:, form_id:) %>
+<%# One request's items on a To buy store card: a heading row whose box
+    ticks or clears just these items (select-all group), then the items.
+    The heading row has fewer cells than the table's headings, so the table
+    filter neither sorts nor hides it; orders_to_buy.css hides it when the
+    filter hides every item under it. %>
+<% group_key = dom_id(order_request) %>
+<tbody>
+  <tr class="table-light orders-to-buy-request">
+    <td>
+      <%= tag.input type: "checkbox", class: "form-check-input", aria: { label: "Tick all from #{order_request.display_title}" },
+            data: { select_all_target: "group", select_all_group: group_key, action: "select-all#toggleGroup" } %>
+    </td>
+    <td colspan="8">
+      <%= link_to order_request.display_title, orders_request_path(order_request), class: "fw-semibold" %>
+      <small class="text-muted">
+        · <%= render "orders/requester", person: order_request.requested_by %>
+        · <%= order_request.needed_by ? "Needed by #{l(order_request.needed_by, format: :short)}" : "No rush" %>
+        · <%= pluralize(lines.size, "item") %>, estimated <%= orders_money(lines.sum(&:cost_cents)) %>
+      </small>
+    </td>
+  </tr>
+  <% lines.each do |line| %>
+    <tr id="<%= dom_id(line) %>" class="orders-to-buy-line">
+      <td>
+        <%= check_box_tag "line_ids[]", line.id, false, form: form_id, id: "buy_#{line.id}",
+              class: "form-check-input", aria: { label: "Buy #{line.display_name}" },
+              data: { select_all_target: "item", select_all_group: group_key, action: "select-all#sync" } %>
+      </td>
+      <td>
+        <label for="buy_<%= line.id %>"><%= orders_external_link(line.display_name, line.url) %></label>
+        <% if line.note.present? %><br><small class="text-muted"><%= line.note %></small><% end %>
+      </td>
+      <td>
+        <small>
+          <%= line.vendor_part_number %>
+          <% if line.manufacturer.present? || line.manufacturer_part_number.present? %>
+            <br><span class="text-muted"><%= [ line.manufacturer, line.manufacturer_part_number ].compact_blank.join(" ") %></span>
+          <% end %>
+        </small>
+      </td>
+      <td class="text-end" data-sort-value="<%= line.quantity %>">
+        <%= line.quantity %>
+        <% if line.unit.present? %><small class="text-muted"><%= line.unit %><%= " of #{line.units_per}" if line.units_per %></small><% end %>
+      </td>
+      <td class="text-end"><%= orders_money(line.estimated_unit_price_cents && line.cost_cents) %></td>
+      <td data-filter-value="<%= line.order_request.display_title %>">
+        <%= link_to line.order_request.display_title, orders_request_path(line.order_request) %>
+        <br><small class="text-muted"><%= line.order_request.team.name %></small>
+      </td>
+      <td><%= render "orders/requester", person: line.order_request.requested_by %></td>
+      <td data-sort-value="<%= line.order_request.needed_by&.iso8601 %>"><%= line.order_request.needed_by ? l(line.order_request.needed_by, format: :short) : "No rush" %></td>
+      <td class="text-end"><%= render "orders/purchases/line_actions", line: line %></td>
+    </tr>
+  <% end %>
+</tbody>
