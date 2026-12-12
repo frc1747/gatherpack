@@ -44,6 +44,12 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   # The browser is shared between tests, and some of them resize it.
   setup { page.current_window.resize_to(1400, 1400) }
 
+  # The session reset clears cookies before it waits for the server to finish
+  # the last page's requests, so a late response can leave that test's session
+  # behind. A test that signs in through a form would then be timed out if the
+  # last one travelled in time. By now the server is idle: clear them again.
+  setup { clear_cookies }
+
   # Rails resets the browser to about:blank before teardown blocks run, so
   # anything that needs the app's page happens here, after the failure
   # screenshot.
@@ -90,7 +96,11 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   rescue Selenium::WebDriver::Error::WebDriverError, Capybara::CapybaraError
     nil # The page is mid-dialog or gone, which the session reset handles.
   end
-  private :record_diagnostics, :clear_browser_state
+
+  def clear_cookies
+    page.driver.browser.execute_cdp("Network.clearBrowserCookies")
+  end
+  private :record_diagnostics, :clear_browser_state, :clear_cookies
 
   if ENV["CAPYBARA_SERVER_PORT"]
     served_by host: "rails-app", port: ENV["CAPYBARA_SERVER_PORT"]

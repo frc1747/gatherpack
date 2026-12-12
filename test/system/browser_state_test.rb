@@ -13,4 +13,13 @@ class BrowserStateTest < ApplicationSystemTestCase
     assert_nil page.evaluate_script("sessionStorage.getItem('left')")
     assert_nil page.evaluate_script("localStorage.getItem('left')")
   end
+
+  test "clearing cookies removes a session an earlier test left behind" do
+    visit new_user_session_path
+    page.driver.browser.manage.add_cookie(name: "left", value: "behind")
+
+    clear_cookies
+
+    assert_empty page.driver.browser.manage.all_cookies
+  end
 end
