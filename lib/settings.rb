@@ -81,7 +81,7 @@ class Settings
   # again, since a second save in the same clock tick may not move its mtime.
   def stored_values
     path = store.path
-    mtime = File.exist?(path) ? File.mtime(path) : nil
+    mtime = file_mtime(path)
     loaded_path, loaded_mtime, loaded_at, values = @loaded
 
     return values if mtime && path == loaded_path && mtime == loaded_mtime && loaded_at - mtime > 1
@@ -93,6 +93,13 @@ class Settings
   end
 
   private
+
+  # nil when there is no file yet, or it was deleted just now.
+  def file_mtime(path)
+    File.mtime(path)
+  rescue Errno::ENOENT
+    nil
+  end
 
   def add_feature_setting(feature)
     add_setting(
