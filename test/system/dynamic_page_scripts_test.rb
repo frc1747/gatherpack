@@ -101,6 +101,9 @@ class DynamicPageScriptsTest < ApplicationSystemTestCase
     assert evaluate_script("window.sameDocument"), "Turbo loaded a new document"
 
     click_on "Sign Up"
+    # The sign-in page has an Email field too.
+    assert_current_path new_user_registration_path
+    assert_field "Password confirmation"
     fill_in "Email", with: "new-member@example.com"
     fill_in "Password", with: "correct-horse-1"
     fill_in "Password confirmation", with: "correct-horse-1"
