@@ -29,7 +29,7 @@ Rejected: filtering non-string values in each layout. That edits upstream's `dev
 
 ## Tests
 
-Integration test on the branch: sign in, `travel 2.hours + 1.minute`, `get root_path`, follow the redirect to the sign-in page; it shows "Your session expired" and has no `.alert` whose text is `true`. A second test that a normal Sign Out still shows "Signed out successfully." and nothing else.
+Integration test on the branch, with the timeout shrunk for the test so it doesn't depend on the two-hour setting: set `User.timeout_in = 1.second` (Devise's class-level setting, which `User#timeout_in` falls back to for non-kiosk logins) and put the old value back in `ensure`. Sign in, `travel 2.seconds`, `get root_path`, follow the redirect to the sign-in page; it shows "Your session expired" and has no `.alert` whose text is `true`. A second test that a normal Sign Out still shows "Signed out successfully." and nothing else.
 
 ## Fork notes
 
