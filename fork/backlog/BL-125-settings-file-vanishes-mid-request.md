@@ -4,7 +4,7 @@
 |---|---|
 | Kind | upstream bug (latent) |
 | Priority | low |
-| Status | started (`feature/test-hosts`) |
+| Status | shipped hbr.63 |
 | Added | 2026-12-09 |
 | Fork base checked | `hbr/integration` `d5a28f802` (v0.0.0-hbr.62) |
 | Branch | `feature/test-hosts` (`e5038fadc`) |

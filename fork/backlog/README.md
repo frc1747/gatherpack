@@ -132,8 +132,8 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-122](BL-122-menu-system-tests-order.md) | My GatherPack menu system tests pass in any order and on their own branch (Edit menu state and hover assumption) | fork-only (tests) | medium | shipped hbr.62 | 2026-12-07 |
 | [BL-123](BL-123-edit-price-paid-after-purchase.md) | Edit the price paid for each item on a recorded purchase (Edit order), with timeline entry and price tolerance check | fork-only (change) | medium | shipped hbr.62 | 2026-12-07 |
 | [BL-124](BL-124-line-edit-price-exponent.md) | Fix an item's price: a huge exponent (1e900000000) ties up a server worker; check the text before BigDecimal | fork-only (bug) | low | shipped hbr.62 | 2026-12-08 |
-| [BL-125](BL-125-settings-file-vanishes-mid-request.md) | A browser test errors when its settings file is deleted mid-request (File.exist? then File.mtime race in lib/settings.rb) | upstream bug (latent) | low | started (`feature/test-hosts`) | 2026-12-09 |
-| [BL-126](BL-126-sign-in-shows-true-after-timeout.md) | The sign-in page shows a box saying "true" after a session times out (Devise timedout flag drawn as a flash) | fork-only bug | low | started (`feature/security-series`) | 2026-12-12 |
+| [BL-125](BL-125-settings-file-vanishes-mid-request.md) | A browser test errors when its settings file is deleted mid-request (File.exist? then File.mtime race in lib/settings.rb) | upstream bug (latent) | low | shipped hbr.63 | 2026-12-09 |
+| [BL-126](BL-126-sign-in-shows-true-after-timeout.md) | The sign-in page shows a box saying "true" after a session times out (Devise timedout flag drawn as a flash) | fork-only bug | low | shipped hbr.63 | 2026-12-12 |
 | [BL-127](BL-127-message-lost-to-link-preload.md) | A confirmation message can vanish when the browser preloads a link at the same moment (the preload's older session cookie wins) | upstream bug (latent) | low | not started | 2026-12-12 |
 
 ## Fields

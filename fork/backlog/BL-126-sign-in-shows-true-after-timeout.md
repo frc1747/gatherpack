@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only bug |
 | Priority | low |
-| Status | started (`feature/security-series`) |
+| Status | shipped hbr.63 |
 | Added | 2026-12-12 |
 | Fork base checked | `hbr/integration` `d5a28f802` (v0.0.0-hbr.62), devise 5.0.4 |
 | Branch | `feature/security-series` (`e55577c46`), the branch that turned on Devise's timeoutable |
