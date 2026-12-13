@@ -10,8 +10,6 @@
 class PhoneSignIn < ApplicationRecord
   COOKIE = :phone_sign_in
   SETTING = :phone_sign_in_days
-  # last_used_at and the cookie's expiry are renewed at most this often.
-  RENEW_EVERY = 1.day
   # Phones only. Tablets and computers are often shared, so they keep the
   # ordinary idle timeout. (Android tablets leave out "Mobile".)
   PHONE = /iPhone|iPod|Android.*\bMobile\b/
@@ -23,6 +21,12 @@ class PhoneSignIn < ApplicationRecord
   class << self
     def lifetime
       Settings[SETTING].to_i.clamp(0, 3650).days
+    end
+
+    # last_used_at and the cookie's expiry are renewed at most this often:
+    # daily, or more often when the lifetime is short.
+    def renew_every
+      [ lifetime / 24, 1.day ].min
     end
 
     def enabled?
@@ -78,7 +82,7 @@ class PhoneSignIn < ApplicationRecord
 
   # Counts as use: the days start again from now.
   def renew(request)
-    return if last_used_at > RENEW_EVERY.ago
+    return if last_used_at > self.class.renew_every.ago
 
     update_columns(last_used_at: Time.current)
     self.class.write_cookie(request, request.cookie_jar.signed[COOKIE])

@@ -6,6 +6,19 @@ Rails.application.config.to_prepare do
   User.include(PhoneSignIn::Login)
   Warden::Strategies.add(:phone_sign_in, PhoneSignIn::Strategy)
 
+  # Devise skips the sign-out when the session has already ended, which would
+  # leave the phone's sign-in to sign the person straight back in.
+  Devise::SessionsController.prepend_before_action -> { PhoneSignIn.finish(request) }, only: :destroy
+
+  # Devise turns signed-in people away from these pages, but asks only the
+  # session and remember-me. Sign the phone in first, or it would show a form
+  # that can't be used.
+  signed_out_only = { Devise::SessionsController => %i[ new create ], Devise::PasswordsController => %i[ new create edit update ],
+                      Devise::RegistrationsController => %i[ new create ] }
+  signed_out_only.each do |controller, actions|
+    controller.prepend_before_action -> { warden.authenticate(:phone_sign_in, scope: :user) }, only: actions
+  end
+
   if defined?(GatherPack::PersonMerge)
     GatherPack::PersonMerge.register :phone_sign_ins, :user_id, action: :delete, owner: :user, label: "Phones signed in"
   end

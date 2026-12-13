@@ -64,6 +64,35 @@ class PhoneSignInTest < ActionDispatch::IntegrationTest
     refute_signed_in phone
   end
 
+  test "signing out on the phone works after its session was ended elsewhere" do
+    phone = device(IPHONE)
+    device(COMPUTER).delete destroy_user_session_path
+
+    phone.delete destroy_user_session_path
+
+    assert_equal 0, PhoneSignIn.count
+    refute_signed_in phone
+  end
+
+  test "a short setting still counts from the last use" do
+    Settings[:phone_sign_in_days] = "1"
+    phone = device(IPHONE)
+
+    travel(20.hours) { assert_signed_in phone }
+    travel(40.hours) { assert_signed_in phone }
+    travel(66.hours) { refute_signed_in phone }
+  end
+
+  test "a phone still signed in isn't shown the sign-in or password forms" do
+    phone = device(IPHONE)
+
+    [ new_user_session_path, new_user_password_path ].each do |path|
+      close_browser(phone)
+      phone.get path, headers: { "User-Agent" => IPHONE }
+      phone.assert_redirected_to root_path
+    end
+  end
+
   test "signing out on a computer leaves the phone signed in" do
     phone = device(IPHONE)
     computer = device(COMPUTER)
