@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_24_130000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_12_180000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -776,6 +776,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_24_130000) do
     t.index ["team_id"], name: "index_person_fields_on_team_id"
   end
 
+  create_table "phone_clock_in_codes", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "person_id", null: false
+    t.string "digest", null: false
+    t.datetime "expires_at", null: false
+    t.datetime "created_at", null: false
+    t.index ["digest"], name: "index_phone_clock_in_codes_on_digest", unique: true
+    t.index ["person_id"], name: "index_phone_clock_in_codes_on_person_id"
+  end
+
   create_table "questions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.boolean "closed", default: false, null: false
     t.text "content", null: false
@@ -1293,6 +1302,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_24_130000) do
   add_foreign_key "person_field_values", "person_fields"
   add_foreign_key "person_fields", "person_field_groups"
   add_foreign_key "person_fields", "teams"
+  add_foreign_key "phone_clock_in_codes", "people", on_delete: :cascade
   add_foreign_key "questions", "people"
   add_foreign_key "questions", "teams"
   add_foreign_key "relationships", "people", column: "child_id"
