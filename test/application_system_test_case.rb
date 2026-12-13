@@ -41,6 +41,24 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   end
   Capybara::Selenium::Driver::ChromeDriver.prepend(ClearStorageWithoutWildcardOrigin)
 
+  # Capybara asks for any free port, lets go of it and takes it again when the
+  # server starts. Two parallel workers can be given the same one, and since
+  # they are forks of one process Capybara can't tell their servers apart: the
+  # second worker's browser then tests the first one's app and database. Start
+  # from a port picked by process ID, below the range random ports come from.
+  module OwnServerPort
+    private
+
+    def find_available_port(host)
+      port = 20_000 + Process.pid % 10_000
+      TCPServer.new(host, port).close
+      port
+    rescue Errno::EADDRINUSE
+      super
+    end
+  end
+  Capybara::Server.prepend(OwnServerPort)
+
   # The browser is shared between tests, and some of them resize it.
   setup { page.current_window.resize_to(1400, 1400) }
 
