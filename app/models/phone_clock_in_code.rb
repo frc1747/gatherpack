@@ -14,6 +14,9 @@ class PhoneClockInCode < ApplicationRecord
   # overlap, so a code scanned just as the screen changes still works.
   LIFETIME = 60.seconds
   REFRESH_EVERY = 30.seconds
+  # The page stops asking after this long, so one left open doesn't keep
+  # showing codes or hold off the idle sign-out.
+  SHOW_FOR = 5.minutes
 
   belongs_to :person
 

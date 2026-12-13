@@ -31,7 +31,24 @@ class PhoneClockInTest < ApplicationSystemTestCase
 
     assert_text "Couldn't get a code"
     assert_no_selector "svg.phone-clock-in-qr"
-    assert_button "Try again"
+    assert_button "Show code"
+  end
+
+  test "a page left open stops showing codes until asked" do
+    sign_in @member.user
+    visit phone_clock_in_code_path
+    assert_selector "svg.phone-clock-in-qr"
+
+    page.execute_script <<~JS
+      const element = document.querySelector("[data-controller=phone-clock-in]")
+      const controller = window.Stimulus.getControllerForElementAndIdentifier(element, "phone-clock-in")
+      controller.shownAt -= controller.showForValue
+      controller.refresh()
+    JS
+    assert_no_selector "svg.phone-clock-in-qr"
+
+    click_button "Show code"
+    assert_selector "svg.phone-clock-in-qr"
   end
 
   test "a scanner reading the same phone twice doesn't replace the person's screen" do

@@ -2,10 +2,11 @@ import { Controller } from "@hotwired/stimulus"
 
 // Shows the person's clock-in code and replaces it before it runs out. The
 // code is taken off the screen whenever it can't be kept current: while the
-// page is in the background, or when a new one can't be fetched.
+// page is in the background, when a new one can't be fetched, or once the page
+// has been open a few minutes.
 export default class extends Controller {
-  static targets = ["code", "status", "retry"]
-  static values = { url: String, refresh: Number }
+  static targets = ["code", "status", "button"]
+  static values = { url: String, refresh: Number, showFor: Number }
 
   connect() {
     this.onVisibility = this.onVisibility.bind(this)
@@ -20,18 +21,25 @@ export default class extends Controller {
 
   onVisibility() {
     if (document.visibilityState === "visible") {
-      this.keepAwake()
-      this.refresh()
+      this.show()
     } else {
       this.stop()
     }
   }
 
+  show() {
+    this.shownAt = Date.now()
+    this.keepAwake()
+    this.refresh()
+  }
+
   async refresh() {
+    if (Date.now() - this.shownAt >= this.showForValue) return this.pause()
+
     clearTimeout(this.timer)
     this.request?.abort()
     const request = this.request = new AbortController()
-    this.retryTarget.hidden = true
+    this.buttonTarget.hidden = true
 
     try {
       const response = await fetch(this.urlValue, {
@@ -53,8 +61,14 @@ export default class extends Controller {
 
       this.codeTarget.replaceChildren()
       this.statusTarget.textContent = "Couldn't get a code. Check your connection, reload the page to sign in again, or use your card."
-      this.retryTarget.hidden = false
+      this.buttonTarget.hidden = false
     }
+  }
+
+  pause() {
+    this.stop()
+    this.statusTarget.textContent = "Tap Show code when you're at the scanner."
+    this.buttonTarget.hidden = false
   }
 
   stop() {
@@ -68,6 +82,8 @@ export default class extends Controller {
 
   // Keeps the screen on while waiting in line, where the browser can.
   async keepAwake() {
+    if (this.wakeLock && !this.wakeLock.released) return
+
     try {
       this.wakeLock = await navigator.wakeLock?.request("screen")
     } catch {

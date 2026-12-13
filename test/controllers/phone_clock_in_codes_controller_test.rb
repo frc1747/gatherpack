@@ -56,6 +56,19 @@ class PhoneClockInCodesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, PhoneClockInCode.count
   end
 
+  test "an admin viewing the site as someone else doesn't get their code" do
+    admin = User.create!(email: "admin@example.com", password: "Password1!", admin: true)
+    Person.create!(user: admin, first_name: "Ada", last_name: "Admin")
+    sign_in admin
+    post impersonate_person_path(@person)
+
+    get phone_clock_in_code_path
+    assert_redirected_to root_path
+    post phone_clock_in_code_path
+    assert_redirected_to root_path
+    assert_equal 0, PhoneClockInCode.count
+  end
+
   test "turned off, there is no page and no code" do
     sign_in @user
 
