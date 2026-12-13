@@ -42,6 +42,6 @@ grep -v '^#' fork/features.txt                                            # mani
 ## Conflict recipes
 
 - `db/schema.rb`: never hand-merge. `git show upstream/main:db/schema.rb > db/schema.rb`, then load and migrate on a fresh throwaway DB and commit. The rebuild's `bin/fork-merge-schema` driver handles the `define(version:)` line only. Check that `create_table` = upstream's tables + this branch's own (see `fork-feature` skill, "Schema hygiene").
-- `Gemfile.lock`: take upstream's, run `bundle lock`, commit, then do the platform check above.
+- `Gemfile.lock`: take upstream's, run `bundle lock`, commit, then do the platform check above. If the branch carries the `mcp` gem, that would bump `mcp` to the newest 1.x: bring `feature/mcp` up to date first, then start from its lockfile instead (`git show origin/feature/mcp:Gemfile.lock > Gemfile.lock`). Run `bundle lock` after it only if the branch's `Gemfile` has more gems than `feature/mcp`'s (`rqrcode`).
 - Repeated conflicts in routes or shared initializers mean the feature needs a seam or an engine. Say so in `FORK.md` notes.
 - Two features conflicting: rebase the later one onto the earlier and declare the dependency, or extract the shared change into its own branch.
