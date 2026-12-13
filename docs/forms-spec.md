@@ -2,7 +2,7 @@
 
 Status: **Draft for review.** Builds on `feature/person-fields` (issue #489):
 its permission levels, badge grants, guardianship, and field types.
-Date: 2026-11-04 (rev. 11: long tick-box lists on the printable list stay short (§9.4). Rev. 10: Remind opens a send screen with the count, an "Also email guardians" choice, and messages the form keeps (§11.1, §3.8). Rev. 9: the choice about earlier responses is made by the Save
+Date: 2026-11-04 (rev. 12: form creators' forms needn't be for an event (§5.4); `/forms/:id` is the one link to share, and shows each person what's theirs (§9.1). Rev. 11: long tick-box lists on the printable list stay short (§9.4). Rev. 10: Remind opens a send screen with the count, an "Also email guardians" choice, and messages the form keeps (§11.1, §3.8). Rev. 9: the choice about earlier responses is made by the Save
 button, not a banner (§7.4); a form's default audience follows its owning team, and
 a form can be for an event of a team above it (§3.9, §10). Rev. 8: the printable list starts from the form; people are everyone it
 asks or people who answered a question on any form (§9.4). Rev. 7: the printable list picks its people from general
@@ -498,7 +498,7 @@ subject in the fixture world, as for person fields.
 | Set a completion badge or badge grants | Admins only (both widen access or status) |
 | Add a profile-backed question | Anyone who may edit the form. It grants nothing: each viewer still needs the person field's own levels (§5.2) |
 | Delete a form | Admins, and only with no submitted submissions; otherwise archive |
-| **Form creators** (rev. 5) | Holders of the badge named in the `forms_creator_badge` setting (admin-assigned only; off while Badges are off) create **event forms** for, and ask, the teams they're directly in and the teams below those; plus the teams above their own up to the team named in the `forms_creator_highest_team` setting (HBR: Team 1747 - Students), never higher. They may also ask (never own forms for) the teams named in the `forms_creator_extra_audience_teams` setting ("Other teams form creators can ask", blank by default) and the teams below them; whoever asks a team reads its answers, so an admin names those teams on purpose. The Audience tab's team picker is `FormPolicy#audience_teams`, the same list the rule policy checks. They manage, see responses to, and can delete (before anyone submits) **only the forms they created**, acting as an admin of those responses and nothing else; profile fields still follow their own levels. They can't add signatures or questions linked to profile fields, or set completion badges or badge grants. Team managers still manage every form owned by their teams, including these. Losing the badge ends their access; meant for short-lived polls by student leaders |
+| **Form creators** (rev. 5, 12) | Holders of the badge named in the `forms_creator_badge` setting (admin-assigned only; off while Badges are off) create forms (an event is optional; rev. 12) for, and ask, the teams they're directly in and the teams below those; plus the teams above their own up to the team named in the `forms_creator_highest_team` setting (HBR: Team 1747 - Students), never higher. They may also ask (never own forms for) the teams named in the `forms_creator_extra_audience_teams` setting ("Other teams form creators can ask", blank by default) and the teams below them; whoever asks a team reads its answers, so an admin names those teams on purpose. The Audience tab's team picker is `FormPolicy#audience_teams`, the same list the rule policy checks. They manage, see responses to, and can delete (before anyone submits) **only the forms they created**, acting as an admin of those responses and nothing else; profile fields still follow their own levels. They can't add signatures or questions linked to profile fields, or set completion badges or badge grants. Team managers still manage every form owned by their teams, including these. Losing the badge ends their access; meant for short-lived polls by student leaders |
 
 ---
 
@@ -715,6 +715,27 @@ and only cells the viewer can read (§5.2); tallies count only those cells.
 
 `/forms/:id`: counts and lists per status (§8.1), filterable by sub-team, with
 bulk **Remind** (§11.1) and **Export CSV**.
+
+`/forms/:id` is also the form's one link to share (rev. 12; **Copy link** in
+its More menu, "Anyone the form asks can open this link."). It decides by who
+opens it:
+
+1. **Can see results** (`FormPolicy#show?`): this page. When they're asked
+   too, its action row adds **Fill in yours** (or **Fill in for <name>** per
+   ward) while that response can be filled in.
+2. **Answers for one person the form asks**: people in its audience the
+   viewer can respond for (`respondable_subjects_for`), or whose response
+   the viewer signs on one of its signature questions (`FormAccess#can_sign?`,
+   a guardian signing what a student filled in), before and after signing. Goes to their response's fill
+   page, or its own page when it can't be filled in or updated now, or waits
+   for their signature.
+3. **Answers for more than one**: "Who are you answering for?", each person
+   with their status and a button to their response.
+4. **Anyone else**, and anyone not in case 1 while the form is a draft or
+   archived: "This form isn't for you.", with nothing about the form.
+
+Signed-out visitors sign in and come back to the link. Reminder emails keep
+each person's own response link.
 
 ### 9.2 Results grid
 

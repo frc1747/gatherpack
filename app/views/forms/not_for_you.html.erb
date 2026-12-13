@@ -1,0 +1,11 @@
+<% content_for :title, "Form" %>
+<% breadcrumb :forms %>
+
+<%# Nothing about the form itself: its title and questions are only for the
+    people it asks. %>
+<div class="card">
+  <%= render "shared/page_header", title: "Form" %>
+  <div class="card-body">
+    <%= render "shared/empty_state", text: "This form isn't for you.", action: screen_action("Home", root_path, style: :primary) %>
+  </div>
+</div>
