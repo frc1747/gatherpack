@@ -195,23 +195,26 @@ module Orders
       end
     end
 
-    # A new draft for the person with this request's lines (at their last
-    # known price) and its team, title and purpose.
-    def order_again(by:, team: self.team)
+    # Duplicate: a new draft for the person with this request's lines (at
+    # their last known price) and its team, purpose, funding source (when
+    # given) and a title ending "(copy)".
+    def order_again(by:, team: self.team, funding_source: nil)
       lines = live_lines.map(&:reorder_attributes)
-      OrderRequest.draft_for(person: by, team: team, lines: lines, title: title, purpose: purpose)
+      OrderRequest.draft_for(person: by, team: team, lines: lines, title: "#{display_title} (copy)", purpose: purpose,
+        funding_source: funding_source)
     end
 
     # Records every open line on the request (or, with purchase:, only that
-    # purchase's lines) as fully received.
+    # purchase's lines) as fully received. A line with a problem is left for
+    # its own Receive and the buyer.
     def mark_all_received!(by:, purchase: nil, received_on: Date.current)
       locked do
-        lines = order_lines.select(&:open_to_receive?)
+        lines = order_lines.select { |line| line.open_to_receive? && !line.problem? }
         lines = lines.select { |line| line.purchase_id == purchase.id } if purchase
         raise Orders::Refused, "Nothing here is waiting to be received." if lines.empty?
 
         lines.each do |line|
-          line.record_delivery!(by: by, quantity: line.outstanding_quantity, received_on: received_on)
+          line.record_delivery!(by: by, quantity: line.to_come_quantity, received_on: received_on)
         end
       end
     end

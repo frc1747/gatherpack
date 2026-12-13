@@ -32,8 +32,20 @@
 #
 #   order_request_changed.gatherpack  order_request:, from:, to: (status names)
 #   order_line_received.gatherpack    order_line:, delivery:, quantity:,
-#                                     condition:, person:
+#                                     condition: ("good" or the problem
+#                                     kind's key), problem_kind: (nil when
+#                                     good), person:
 module Orders
+  # The Setup page heading orders' buttons go under, shared with inventory.
+  SETUP_SECTION = "Orders and Inventory".freeze
+
+  # The most an item's price column (an integer, in cents) holds.
+  MAX_PRICE_CENTS = 2_147_483_647
+  # What a price box may hold, outer spaces aside: "12.50", ".99", "-5",
+  # "$1,299.50". A comma only separates thousands, and a "$" comes first or
+  # right after the "-".
+  PRICE_PATTERN = /\A(?<sign>-?)\s*\$?\s*(?<amount>(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{0,2})?|\.\d{1,2})\z/
+
   # A domain action that isn't allowed in the request's current state, or
   # by this person. The message is fit to show.
   class Refused < StandardError; end
@@ -97,6 +109,40 @@ module Orders
     line_entry_extensions.all.flat_map(&:item_types).uniq
   end
 
+  # A price typed in a box, or already in cents, as cents: nil when blank,
+  # or :not_a_number, :negative or :too_big. Text is checked before it is
+  # converted, so an exponent ("1e900000000") can't tie up the server.
+  def self.price_cents(price)
+    return if price.blank?
+
+    cents = price
+    unless price.is_a?(Integer)
+      match = PRICE_PATTERN.match(price.to_s.strip)
+      return :not_a_number unless match
+
+      cents = (BigDecimal("#{match[:sign]}#{match[:amount].delete(",")}") * 100).round
+    end
+    if cents.negative? then :negative
+    elsif cents > MAX_PRICE_CENTS then :too_big
+    else cents
+    end
+  end
+
+  # What the problem price_cents found is told, after the box's name; nil
+  # for a price that is fine.
+  def self.price_error(cents)
+    case cents
+    when :not_a_number then I18n.t("errors.messages.not_a_number")
+    when :negative then I18n.t("errors.messages.greater_than_or_equal_to", count: 0)
+    when :too_big then price_too_big
+    end
+  end
+
+  # What a price over MAX_PRICE_CENTS is told, after the box's name.
+  def self.price_too_big
+    I18n.t("errors.messages.less_than_or_equal_to", count: Money.new(MAX_PRICE_CENTS).format)
+  end
+
   def self.enabled?
     GatherPack::Features.enabled?(:orders)
   end
@@ -113,7 +159,7 @@ module Orders
   def self.line_received(delivery)
     ActiveSupport::Notifications.instrument("order_line_received.gatherpack",
       order_line: delivery.order_line, delivery: delivery, quantity: delivery.quantity,
-      condition: delivery.condition, person: delivery.received_by)
+      condition: delivery.condition, problem_kind: delivery.delivery_problem_kind, person: delivery.received_by)
   end
 
   def self.run_hooks(event, record)

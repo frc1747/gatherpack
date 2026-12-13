@@ -10,6 +10,7 @@ class Purchase < ApplicationRecord
 
   belongs_to :vendor, optional: true
   belongs_to :buyer, class_name: "Person"
+  belongs_to :payment_method, optional: true
   belongs_to :reimburse_to, class_name: "Person", optional: true
   belongs_to :ledger_entry, optional: true
   has_many :order_lines, dependent: :restrict_with_error
@@ -80,17 +81,17 @@ class Purchase < ApplicationRecord
     shares
   end
 
-  def paid_with_choice
-    Orders::Config.paid_with.find { |choice| choice.label == paid_with }
-  end
-
+  # Paid with a method that pays the buyer back.
   def reimburse?
-    paid_with_choice&.reimburse || false
+    payment_method&.reimburse || false
   end
 
-  # Records the remaining quantity of every open line as received.
-  def mark_all_received!(by:)
-    open = order_lines.select(&:open_to_receive?)
+  # Records the remaining quantity of every open line as received. With
+  # only:, just the lines of those requests (the ones the person may
+  # receive for).
+  def mark_all_received!(by:, only: nil)
+    open = order_lines.select { |line| line.open_to_receive? && !line.problem? }
+    open = open.select { |line| only.map(&:id).include?(line.order_request_id) } if only
     raise Orders::Refused, "Nothing here is waiting to be received." if open.empty?
 
     transaction do

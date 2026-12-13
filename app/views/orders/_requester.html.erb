@@ -1,0 +1,4 @@
+<%# locals: (person:) %>
+<%# Who asked: their name, linked to their profile where the viewer may see
+    it (Orders::RequesterLinks). %>
+<%= link_requester?(person) ? link_to(person.identifier_name, person_path(person)) : person.identifier_name -%>

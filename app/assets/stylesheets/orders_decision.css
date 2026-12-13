@@ -38,8 +38,18 @@
     box-shadow: 0 -0.25rem 0.75rem rgba(0, 0, 0, 0.1);
   }
 
+  /* Two lines for each source, so long terms don't grow the bar and every
+     source stays in sight; the Funding box has them in full. */
+  .orders-decision-term {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+
   /* Room under the page so the bar never covers its end. */
   body:has(.orders-decision-bar) {
-    padding-bottom: 14rem;
+    padding-bottom: 17rem;
   }
 }

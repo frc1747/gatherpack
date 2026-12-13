@@ -12,13 +12,13 @@ class FundingSource < ApplicationRecord
   has_many :direct_order_lines, class_name: "OrderLine", dependent: :restrict_with_error
   has_many_attached :documents
 
-  enum :kind, { general: 0, restricted: 1 }
+  enum :kind, { general: 0, restricted: 1 }, validate: true
 
   monetize :amount_cents, allow_nil: true
   monetize :spent_outside_cents
 
   validates :name, presence: true
-  validates :restriction, presence: true, if: :restricted?
+  validates :restriction, presence: true, if: -> { kind == "restricted" }
   validate :dates_in_order
 
   scope :active, -> { where(active: true) }
@@ -72,6 +72,14 @@ class FundingSource < ApplicationRecord
 
   def remaining
     remaining_cents && Money.new(remaining_cents)
+  end
+
+  # Links the source to a GatherPack Budget, or unlinks it with nil (spec
+  # §6). Requests still pick the source, never the Budget.
+  def link_budget!(budget)
+    raise Orders::Refused, "Budgets are turned off." unless Orders::LedgerRecording.budgets_on?
+
+    update!(budget: budget)
   end
 
   def reload(*)

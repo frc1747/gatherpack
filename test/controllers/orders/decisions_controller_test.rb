@@ -147,7 +147,7 @@ class Orders::DecisionsControllerTest < ActionDispatch::IntegrationTest
       sign_in @world.mentor.user
 
       post orders_request_decisions_url(order_request), params: { decision: "approved" }
-      assert_equal "Confirm the request fits the funding restriction.", flash[:alert]
+      assert_equal "Confirm the order follows the funding terms.", flash[:alert]
       assert order_request.reload.submitted?
 
       post orders_request_decisions_url(order_request), params: { decision: "approved", fits_restriction: "1" }
@@ -179,7 +179,7 @@ class Orders::DecisionsControllerTest < ActionDispatch::IntegrationTest
 
       post orders_request_decisions_url(order_request), params: { decision: "approved", funding_source_id: grant.id }
 
-      assert_equal "Confirm the request fits the funding restriction.", flash[:alert]
+      assert_equal "Confirm the order follows the funding terms.", flash[:alert]
       assert order_request.reload.submitted?
       assert_equal grant, order_request.funding_source
     end

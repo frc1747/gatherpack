@@ -29,7 +29,7 @@ module Orders
       attributes = TEXT_FIELDS.index_with { |field| values[field].to_s.strip.presence }
       attributes[:quantity] = values[:quantity].presence&.to_i
       attributes[:units_per] = values[:units_per].presence&.to_i
-      attributes[:estimated_unit_price_cents] = price_cents(values[:estimated_unit_price])
+      attributes[:estimated_unit_price_cents] = price_cents(line, values[:estimated_unit_price])
       attributes.merge!(store(values[:store], attributes[:other_vendor_name]))
       if policy(@order_request).set_funding?
         attributes[:funding_source_id] = values[:funding_source_id].presence && policy_scope(FundingSource).find(values[:funding_source_id]).id
@@ -51,12 +51,16 @@ module Orders
       end
     end
 
-    def price_cents(value)
-      return nil if value.blank?
-
-      (BigDecimal(value.to_s.delete("$,").strip) * 100).round
-    rescue ArgumentError
-      raise Orders::Refused, "Enter the price as a number, like 12.50."
+    def price_cents(line, value)
+      case (cents = Orders.price_cents(value.to_s))
+      when :not_a_number then raise Orders::Refused, "Enter the price as a number, like 12.50."
+      when :too_big then raise Orders::Refused, "Price each #{Orders.price_too_big}."
+      when :negative
+        # The model's own message for a negative price.
+        line.errors.add(:estimated_unit_price_cents, :greater_than_or_equal_to, count: 0)
+        raise ActiveRecord::RecordInvalid, line
+      else cents
+      end
     end
   end
 end
