@@ -3,8 +3,8 @@ require_relative "../support/forms_world"
 require_relative "../support/settings_test_helper"
 
 # Form creators: holders of the badge named in forms_creator_badge (say,
-# student leaders) create event forms for their own teams and run only the
-# forms they created.
+# student leaders) create forms, with or without an event, for their own
+# teams and run only the forms they created.
 class FormCreatorsTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
   include FormsWorld
@@ -19,26 +19,49 @@ class FormCreatorsTest < ActionDispatch::IntegrationTest
     @mentor_form = create_world_form("Mentor Poll", team: @den_a, include: [ @den_a ], event: @event, created_by: person(:den_a_leader))
   end
 
-  test "a creator makes an event form for their own team, and only an event form" do
+  test "a creator makes a form for their own team, with or without an event" do
     with_creators do
       as(:a1) do
         get forms_path
         assert_select "a", text: "New Form"
 
-        post forms_path, params: { form: { title: "No Event", team_id: @den_a.id, respond_permission: "family", read_permission: "family" } }
-        assert_nil Form.find_by(key: "no_event"), "a creator can't make a form without an event"
+        get new_form_path
+        assert_select "select[name=?] option[value='']", "form[event_id]", text: "None: not for a particular event"
 
-        den_b_event = Event.create!(name: "Den B Night", event_type: event_types(:one), team: @den_b, start_time: 2.days.from_now)
-        post forms_path, params: { form: { title: "Other Den", team_id: @den_b.id, event_id: den_b_event.id, respond_permission: "family", read_permission: "family" } }
-        assert_nil Form.find_by(key: "other_den"), "not for a team they don't belong to"
-
-        post forms_path, params: { form: { title: "Pizza Poll", team_id: @den_a.id, event_id: @event.id, respond_permission: "family", read_permission: "family" } }
-        form = Form.find_by!(key: "pizza_poll")
+        post forms_path, params: { form: { title: "Shirt Sizes", team_id: @den_a.id, event_id: "", respond_permission: "family", read_permission: "family" } }
+        form = Form.find_by!(key: "shirt_sizes")
+        assert_nil form.event
         assert_equal person(:a1), form.created_by
         assert_redirected_to edit_form_path(form, tab: "questions")
+        assert FormPolicy.new(person(:a1).user, form).manage?, "they run the form they made"
+        get edit_form_path(form, tab: "details")
+        assert_response :success
 
-        patch form_path(form), params: { tab: "details", form: { event_id: "" } }
-        assert_equal @event, form.reload.event, "it stays an event form"
+        post forms_path, params: { form: { title: "Pizza Poll", team_id: @den_a.id, event_id: @event.id, respond_permission: "family", read_permission: "family" } }
+        event_form = Form.find_by!(key: "pizza_poll")
+        assert_equal @event, event_form.event
+
+        patch form_path(event_form), params: { tab: "details", form: { event_id: "" } }
+        assert_redirected_to edit_form_path(event_form, tab: "details")
+        assert_nil event_form.reload.event, "the event can be taken off"
+      end
+    end
+  end
+
+  test "a creator still only makes forms for teams they belong to" do
+    with_creators do
+      den_b_event = Event.create!(name: "Den B Night", event_type: event_types(:one), team: @den_b, start_time: 2.days.from_now)
+      as(:a1) do
+        post forms_path, params: { form: { title: "Other Den", team_id: @den_b.id, event_id: den_b_event.id, respond_permission: "family", read_permission: "family" } }
+        assert_nil Form.find_by(key: "other_den"), "not with an event"
+        post forms_path, params: { form: { title: "Other Den", team_id: @den_b.id, respond_permission: "family", read_permission: "family" } }
+        assert_nil Form.find_by(key: "other_den"), "nor without one"
+
+        own = create_world_form("Shirt Sizes", team: @den_a, include: [ @den_a ], created_by: person(:a1))
+        patch form_path(own), params: { tab: "details", form: { team_id: @den_b.id } }
+        assert_response :unprocessable_entity
+        assert_select ".form_team_id .invalid-feedback", text: /must be a team you belong to/
+        assert_equal @den_a, own.reload.team
       end
     end
   end
@@ -70,17 +93,20 @@ class FormCreatorsTest < ActionDispatch::IntegrationTest
   test "creators can't add signatures or profile questions, and only ask their own teams" do
     with_creators do
       own = create_world_form("Pizza Poll", team: @den_a, include: [ @den_a ], event: @event, created_by: person(:a1))
+      no_event = create_world_form("Shirt Sizes", team: @den_a, include: [ @den_a ], created_by: person(:a1))
+      field = create_world_field("Shirt Size", read: "family", write: "family")
       as(:a1) do
-        get edit_form_path(own, tab: "questions")
-        assert_select "a", text: "Add a signature", count: 0
+        [ own, no_event ].each do |form|
+          get edit_form_path(form, tab: "questions")
+          assert_select "a", text: "Add a signature", count: 0
 
-        post form_questions_path(own), params: { form_question: { kind: "signature", label: "Parent", signer: "guardian" } }
-        assert_empty own.form_questions.reload
+          post form_questions_path(form), params: { form_question: { kind: "signature", label: "Parent", signer: "guardian" } }
+          assert_empty form.form_questions.reload
 
-        with_settings(feature_person_fields: "true") do
-          field = create_world_field("Shirt Size", read: "family", write: "family")
-          post form_questions_path(own), params: { form_question: { kind: "input", label: "Shirt", person_field_id: field.id, profile_mode: "prefill" } }
-          assert_empty own.form_questions.reload
+          with_settings(feature_person_fields: "true") do
+            post form_questions_path(form), params: { form_question: { kind: "input", label: "Shirt", person_field_id: field.id, profile_mode: "prefill" } }
+            assert_empty form.form_questions.reload
+          end
         end
 
         post form_audience_rules_path(own), params: { form_audience_rule: { effect: "include", target_type: "team", team_id: @pack.id } }

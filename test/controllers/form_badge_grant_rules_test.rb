@@ -57,7 +57,9 @@ class FormBadgeGrantRulesTest < ActionDispatch::IntegrationTest
 
       sign_in viewer.user
       get form_path(form)
-      assert_redirected_to root_path
+      assert_select "h1", text: "Form"
+      assert_select "p", text: "This form isn't for you."
+      assert_no_match form.title, response.body
     end
   end
 

@@ -63,9 +63,9 @@
     <% if @submission.form_signatures.empty? %>
       <p class="text-muted">None.</p>
     <% else %>
-      <div class="table-responsive">
+      <div class="table-responsive" <%= tag.attributes(data: column_chooser_data("forms-submission")) %>>
         <table class="table table-sm">
-          <thead><tr><th>Signature</th><th>Signer</th><th>Typed name</th><th>Signed</th><th>Covers this version</th><th>Status</th></tr></thead>
+          <thead><tr><th data-column-chooser-fixed>Signature</th><th>Signer</th><th>Typed name</th><th>Signed</th><th>Covers this version</th><th>Status</th></tr></thead>
           <tbody>
             <% @submission.form_signatures.sort_by(&:signed_at).each do |signature| %>
               <tr id="<%= dom_id signature %>">

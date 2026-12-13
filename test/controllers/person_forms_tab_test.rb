@@ -44,6 +44,24 @@ class PersonFormsTabTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the Forms tab's tables have one Columns chooser and heading sort/filter" do
+    form = create_world_form("Trip Slip")
+    with_settings(feature_forms: "true") do
+      sign_in person(:parent_a1).user
+      get person_forms_path(person(:parent_a1))
+
+      assert_select "[data-controller~=column-chooser][data-controller~=table-filter][data-column-chooser-key-value=forms-person-form]", 1 do
+        assert_select "tr##{dom_id(form)}_#{dom_id(person(:a1))}"
+        assert_select "th[data-column-chooser-fixed]", text: "Form"
+      end
+      sign_out :user
+
+      sign_in person(:a1).user
+      get person_forms_path(person(:a1))
+      assert_select "[data-column-chooser-key-value=forms-person-form] tr##{dom_id(form)}"
+    end
+  end
+
   test "the Forms tab says so when there are no forms" do
     with_settings(feature_forms: "true") do
       sign_in person(:a1).user
