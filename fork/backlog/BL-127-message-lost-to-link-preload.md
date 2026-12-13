@@ -4,10 +4,10 @@
 |---|---|
 | Kind | upstream bug (latent) |
 | Priority | low |
-| Status | not started |
+| Status | started (`feature/security-series`) |
 | Added | 2026-12-12 |
 | Fork base checked | `hbr/integration` `7e772b5f8` (v0.0.0-hbr.63) |
-| Planned branch | to decide: see Change |
+| Branch | `feature/security-series` |
 | Upstream issue / PR | none |
 
 ## Summary
@@ -22,11 +22,12 @@ Turbo preloads a link's page when the mouse rests on it. Sessions live in a cook
 
 ## Change
 
-Choose when picked up:
+`config/initializers/preload_session.rb`: a preload (`X-Sec-Purpose` or `Sec-Purpose: prefetch`) sends no session cookie when the only thing it changed is the time of the last request.
 
-1. A preload's response sends no session cookie (Turbo marks these requests `X-Sec-Purpose: prefetch`). Fixes it for people and tests. Check that it doesn't keep a session from timing out properly, or drop the nonce `content_security_policy_enforce.rb` keeps in the session.
-2. Only steady the test: move the mouse off the action bar before "Undo".
+- Any other change is still saved: a timeout's sign-out, a remembered sign-in, the page's script nonce, a message shown or added.
+- The time is still saved once the stored one is five minutes old. Following a preloaded link makes no second request, so without this someone only reading would be signed out while active. A session can therefore end up to five minutes early.
+- What remains: a preload that does save (one of the cases above) can still race a button press. This should be rare.
 
 ## Tests
 
-An integration test that a GET with the prefetch header returns no session `Set-Cookie`, and that the same GET without it still does. Then the undo browser test repeated under load.
+`test/integration/preload_session_test.rb`: no cookie from a preload, a cookie from the same page opened normally; a message survives a late preload; preloads alone keep a session alive; a timeout, a message and the nonce are still saved. The undo browser test is repeated under load.
