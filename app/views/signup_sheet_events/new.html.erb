@@ -1,4 +1,4 @@
-<% breadcrumb @signup_sheet %>
+<% breadcrumb :edit_signup_sheet, @signup_sheet %>
 
 <h1>Add dates to <%= @signup_sheet.title %></h1>
 
@@ -38,7 +38,7 @@
       <%= f.button "More rows", name: "more", value: "1", class: "btn btn-outline-secondary btn-sm" if @rows.size < SignupSheetEventsController::MAX_ROWS %>
     </div>
     <div class="card-footer">
-      <%= link_to "Cancel", edit_signup_sheet_path(@signup_sheet, anchor: "dates"), class: "btn btn-warning" %>
+      <%= link_to "Cancel", edit_signup_sheet_path(@signup_sheet, tab: "dates"), class: "btn btn-secondary" %>
       <%= f.submit "Add these dates", class: "btn btn-primary" %>
     </div>
   <% end %>
@@ -53,17 +53,14 @@
       Or tick events that already exist. These are the upcoming events of <%= @signup_sheet.team.name %> and the teams below it.
     </p>
     <% if @event_types.many? %>
-      <%= form_with url: new_signup_sheet_signup_sheet_event_path(@signup_sheet), method: :get, class: "row g-2 align-items-end mb-3" do |f| %>
-        <div class="col-md-4">
-          <%= f.label :event_type_id, "Event type", class: "form-label" %>
-          <%= f.select :event_type_id, @event_types.map { |type| [ type.name, type.id ] },
-                { include_blank: "All event types", selected: params[:event_type_id] }, class: "form-select" %>
-        </div>
-        <div class="col-auto">
-          <%= f.submit "Filter", name: nil, class: "btn btn-secondary" %>
-          <%= link_to "Clear", new_signup_sheet_signup_sheet_event_path(@signup_sheet), class: "btn btn-link" if params[:event_type_id].present? %>
+      <% type_field = capture do %>
+        <div>
+          <%= label_tag :event_type_id, "Event type", class: "form-label" %>
+          <%= select_tag :event_type_id, options_for_select(@event_types.map { |type| [ type.name, type.id ] }, params[:event_type_id]),
+                include_blank: "All event types", class: "form-select" %>
         </div>
       <% end %>
+      <%= render "shared/filter_bar", url: new_signup_sheet_signup_sheet_event_path(@signup_sheet), fields: type_field, auto_submit: true %>
     <% end %>
   </div>
   <%= form_with url: signup_sheet_signup_sheet_events_path(@signup_sheet) do |f| %>

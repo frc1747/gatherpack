@@ -37,6 +37,33 @@ class SignupSheetsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the setup asks which family people can sign up, with anyone under More choices" do
+    sign_in person(:admin).user
+
+    get edit_signup_sheet_path(@sheet)
+    assert_select "legend", text: "People can sign up their family"
+    assert_select "input[type=checkbox][name='signup_sheet[others_relationship_type_ids][]'][value=?]", @parent_of.id
+    assert_select "details:not([open]) summary", text: "More choices"
+    assert_select "details input[type=checkbox][name='signup_sheet[on_behalf_of_mode]'][value=anyone]:not([checked])"
+    assert_select "label", text: "Let people sign up for anyone on this sheet (covering for another family)"
+    assert_select "input[type=radio][name='signup_sheet[on_behalf_of_mode]']", count: 0
+    assert_no_match "A sign-up can be on behalf of", response.body
+
+    {
+      [ [], "nobody_else" ] => "nobody_else",
+      [ [ @parent_of.id ], "nobody_else" ] => "related_people",
+      [ [], "anyone" ] => "anyone",
+      [ [ @parent_of.id ], "anyone" ] => "anyone"
+    }.each do |(types, tick), mode|
+      patch signup_sheet_path(@sheet), params: { signup_sheet: { others_relationship_type_ids: [ "" ] + types, on_behalf_of_mode: tick } }
+      assert_redirected_to signup_sheet_path(@sheet)
+      assert_equal mode, @sheet.reload.on_behalf_of_mode, "types #{types.size}, tick #{tick}"
+    end
+
+    get edit_signup_sheet_path(@sheet)
+    assert_select "details[open] input[name='signup_sheet[on_behalf_of_mode]'][value=anyone][checked]"
+  end
+
   test "a sheet with sign-ups is archived instead of deleted" do
     sign_in person(:admin).user
     position = @sheet.signup_positions.create!(name: "Cashier")

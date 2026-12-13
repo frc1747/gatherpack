@@ -131,6 +131,17 @@ class SignupTest < ActiveSupport::TestCase
     assert Signup.place!(slot: slot, person: person(:student2), signed_up_by: person(:student2), on_behalf_of: person(:student)).persisted?
   end
 
+  test "a parent the sheet isn't open to brings items for their child, and can't take a place" do
+    @sheet.update!(others_relationship_type_ids: [ @parent_of.id ])
+    parent, student = person(:parent), person(:student)
+
+    signup = Signup.place!(slot: slot_for(@pizza), person: parent, signed_up_by: parent, on_behalf_of: student, quantity: 2)
+    assert_equal [ parent, student ], [ signup.person, signup.on_behalf_of ]
+
+    error = assert_raises(ActiveRecord::RecordInvalid) { Signup.place!(slot: slot_for(@cashier), person: parent, signed_up_by: parent, on_behalf_of: student) }
+    assert_match "You can't sign up Parent World", error.message
+  end
+
   test "eligibility blocks members; organizers can override for others but not their family" do
     @cashier.signup_position_rules.create!(kind: :badge, badge_ids: [ @license_badge.id ])
     slot = slot_for(@cashier)

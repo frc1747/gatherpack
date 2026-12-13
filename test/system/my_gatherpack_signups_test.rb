@@ -94,7 +94,7 @@ class MyGatherpackSignupsSystemTest < ApplicationSystemTestCase
     page.driver.browser.manage.window.resize_to(1400, 1400)
   end
 
-  test "at 390 px a guardian picks a child under who is taking the place" do
+  test "at 390 px a guardian outside the audience picks a child, who takes the place" do
     sheet = create_world_sheet(others_relationship_type_ids: [ @parent_of.id ])
     position = sheet.signup_positions.create!(name: "Cashier", capacity: 2)
     sign_in person(:parent).user
@@ -102,12 +102,13 @@ class MyGatherpackSignupsSystemTest < ApplicationSystemTestCase
 
     visit signup_sheet_path(sheet)
     click_link "Sign up"
-    find("input[name='signup[person_id]'][value='#{person(:student).id}']").click
+    find("input[name='signup[on_behalf_of_id]'][value='#{person(:student).id}']").click
+    assert_no_text "Who's doing it for"
     click_button "Sign up"
 
     assert_text "Places you signed others up for"
     signup = Signup.find_by!(signup_slot: slot_for(position))
-    assert_equal [ person(:student), person(:parent) ], [ signup.person, signup.signed_up_by ]
+    assert_equal [ person(:student), person(:student), person(:parent) ], [ signup.person, signup.on_behalf_of, signup.signed_up_by ]
     assert_no_sideways_scroll
   ensure
     page.driver.browser.manage.window.resize_to(1400, 1400)
@@ -121,6 +122,8 @@ class MyGatherpackSignupsSystemTest < ApplicationSystemTestCase
 
     visit signup_sheet_path(sheet)
     click_link "Sign up"
+    assert_no_selector "#on_behalf_of_picker"
+    find("input[name='signup[on_behalf_of_id]'][value='someone_else']").click
     find("#on_behalf_of_picker input[role=combobox]").fill_in(with: "Two")
     find("[role=option]", text: "StudentTwo World").click
     click_button "Sign up"
@@ -161,6 +164,8 @@ class MyGatherpackSignupsSystemTest < ApplicationSystemTestCase
     visit signup_sheet_path(sheet)
     click_link "Sign up"
     find("input[name='signup[on_behalf_of_id]'][value='#{person(:student).id}']").click
+    assert_text "Who's doing it for Student World?"
+    find("input[name='signup[doer_ids][#{person(:student).id}]'][value='#{person(:parent).id}']").click
     click_button "Sign up"
 
     assert_text "Your places"

@@ -17,33 +17,46 @@
   <%= f.input :contact, hint: "Who to ask about this sheet, for example a name and email.",
         input_html: { autocomplete: "off", data: { bwignore: true } } %>
 
-  <div class="row">
-    <div class="col-12 col-md-4">
-      <%= f.input :status, as: :select, collection: SignupSheet.statuses.keys.map { |status| [ status.humanize, status ] }, include_blank: false,
-            hint: "Members can sign up while it's open." %>
+  <% if f.object.archived? %>
+    <div class="mb-3">
+      <div class="form-label">Taking sign-ups</div>
+      <div class="form-control-plaintext">No: this sheet is archived. Restore it on the sheet's page to choose again.</div>
     </div>
-    <div class="col-12 col-md-4">
+  <% else %>
+    <%= f.input :status, as: :radio_buttons, label: "Taking sign-ups", collection: signup_sheet_taking_choices,
+          value_method: :first, label_method: :last, full_error: false %>
+    <%# The message alone, without "Status" in front of it. %>
+    <%= f.error :status, class: "invalid-feedback d-block mt-n2 mb-3" %>
+  <% end %>
+
+  <div class="row">
+    <div class="col-12 col-md-6">
       <%= f.input :names_permission, as: :select, label: "Who sees names",
             collection: [ [ "Everyone who can sign up", "everyone" ], [ "Organizers only", "organizers" ] ], include_blank: false %>
     </div>
-    <div class="col-12 col-md-4">
+    <div class="col-12 col-md-6">
       <%= f.input :cancel_cutoff_hours, label: "Members can cancel until", hint: "Hours before the event starts. 0 means until it starts." %>
     </div>
   </div>
 
   <% relationship_types = SignupSheet.trusted_relationship_types.order(:parent_label) %>
   <% if relationship_types.any? %>
-    <%= f.input :others_relationship_type_ids, as: :check_boxes, label: "Members can also sign up",
+    <%= f.input :others_relationship_type_ids, as: :check_boxes, label: "People can sign up their family",
           collection: relationship_types, label_method: :identifier_name, value_method: :id,
-          hint: "Tick a relationship to let someone sign up the people they're related to through it (for example, a parent signing up their child). Only relationships that admins or managers add are listed." %>
+          hint: "Tick a relationship to let someone sign up the people they're related to through it, for example a parent signing up their child. Only relationships that admins or managers add are listed." %>
   <% else %>
     <div class="mb-3">
-      <label class="form-label">Members can also sign up</label>
+      <label class="form-label">People can sign up their family</label>
       <p class="text-body-secondary mb-0">No relationship types that only admins or managers add.</p>
     </div>
   <% end %>
 
-  <%= f.input :on_behalf_of_mode, as: :radio_buttons, label: "A sign-up can be on behalf of",
-        collection: [ [ "Only the person taking the place", "nobody_else" ], [ "Someone they're related to (as above)", "related_people" ], [ "Anyone the sheet is open to", "anyone" ] ],
-        item_wrapper_tag: :div, item_label_html: { class: "form-check-label" } %>
+  <%# The stored on_behalf_of_mode follows the ticks above (SignupSheet#derive_on_behalf_of_mode); only anyone is chosen here. %>
+  <details class="mb-3" <%= "open" if f.object.on_behalf_of_anyone? %>>
+    <summary>More choices</summary>
+    <div class="mt-2">
+      <%= f.input :on_behalf_of_mode, as: :boolean, checked_value: "anyone", unchecked_value: "nobody_else",
+            label: "Let people sign up for anyone on this sheet (covering for another family)" %>
+    </div>
+  </details>
 </div>

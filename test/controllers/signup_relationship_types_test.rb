@@ -41,7 +41,7 @@ class SignupRelationshipTypesTest < ActionDispatch::IntegrationTest
     sign_in person(:parent).user
 
     assert_difference "Signup.count" do
-      post signup_sheet_signups_path(sheet), params: { signup: { signup_slot_id: slot.id, person_id: person(:student).id } }
+      post signup_sheet_signups_path(sheet), params: { signup: { signup_slot_id: slot.id, on_behalf_of_id: person(:student).id } }
     end
     signup = Signup.order(:created_at).last
     assert_equal [ person(:student), person(:parent) ], [ signup.person, signup.signed_up_by ]
