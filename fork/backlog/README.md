@@ -135,6 +135,8 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-125](BL-125-settings-file-vanishes-mid-request.md) | A browser test errors when its settings file is deleted mid-request (File.exist? then File.mtime race in lib/settings.rb) | upstream bug (latent) | low | shipped hbr.63 | 2026-12-09 |
 | [BL-126](BL-126-sign-in-shows-true-after-timeout.md) | The sign-in page shows a box saying "true" after a session times out (Devise timedout flag drawn as a flash) | fork-only bug | low | shipped hbr.63 | 2026-12-12 |
 | [BL-127](BL-127-message-lost-to-link-preload.md) | A confirmation message can vanish when the browser preloads a link at the same moment (the preload's older session cookie wins) | upstream bug (latent) | low | started (`feature/security-series`) | 2026-12-12 |
+| [BL-128](BL-128-phone-clock-in.md) | Clock in at the kiosk with a changing, one-time code on your phone; cards keep working | fork-only | high | started (`feature/phone-clock-in`) | 2026-12-12 |
+| [BL-129](BL-129-phones-stay-signed-in.md) | Phones stay signed in; computers and tablets keep the idle timeout | fork-only | high | started (`feature/phones-stay-signed-in`) | 2026-12-12 |
 
 ## Fields
 

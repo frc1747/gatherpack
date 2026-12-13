@@ -24,6 +24,7 @@ Each spec's own status line holds the detail (which phases, which branches). [`F
 | [membership-intake-spec.md](membership-intake-spec.md) | Joining and rejoining a team: registrations, applications, checklist, person merge | shipped hbr.34 | Phase 6: waiting list, delegated organizers, "Sign again", forms age filter |
 | [modern-skin-spec.md](modern-skin-spec.md) | View overrides, modern skin, theme palette | shipped hbr.35 | Phase 2 coverage fixes (no branch) |
 | [my-gatherpack-spec.md](my-gatherpack-spec.md) | Member menu, Home, Family, phone hours, Activity page | shipped hbr.41 | Splitting My Forms from Manage Forms |
+| [phone-clock-in-spec.md](phone-clock-in-spec.md) | Clock in with a one-time code on your phone; phones stay signed in | started | Trying it with the real scanner |
 | [orders-spec.md](orders-spec.md) | Order requests: request, approve, buy, receive; bridge to inventory | shipped hbr.51 | — |
 | [sample-data-spec.md](sample-data-spec.md) | Northwind sample data in every build, one command | done (fork tooling) | — |
 | [screen-standard-spec.md](screen-standard-spec.md) | One layout per kind of screen; reasoning, screen kit, fix-up plan | shipped hbr.52 | Delete its inventory appendix now that BL-062 to BL-073 have shipped |
