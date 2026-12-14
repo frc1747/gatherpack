@@ -1,6 +1,6 @@
 # Spec: Time Kiosk Improvements
 
-Status: rev. 4, 2026-10-10. Phases 1 and 2 are built and in production since hbr.12 (`feature/kiosk-scanned-person`, `feature/kiosk-auto-clock-in`). Phase 3 was built another way: features add panels to the card after a scan through `feature/kiosk-scan-panels` (hbr.33), and checklists' "You still need" panel replaced the Reminders widget; there is no kiosk widget placement. Phase 4 (kiosk devices) is on hold until Corey starts it; BL-038 covers its device-token part.
+Status: rev. 4, 2026-10-10. Phases 1 and 2 are built and in production since hbr.12 (`feature/kiosk-scanned-person`, `feature/kiosk-auto-clock-in`). Phase 3 was built another way: features add panels to the card after a scan through `feature/kiosk-scan-panels` (hbr.33), and checklists' "You still need" panel replaced the Reminders widget; there is no kiosk widget placement. Phase 4 (kiosk devices, `feature/kiosk-devices`, BL-038) is built, in since hbr.54.
 
 Rev. 4 states what Phase 1 does and doesn't protect against (§1, §1.1, §2.2): it ties kiosk actions to a card lookup, so edited URLs and links can't act; it doesn't stop someone who has a person's card number. No design change.
 
@@ -393,9 +393,9 @@ Later, if wanted: attendance below the month's target, and concession shifts sho
 
 Privacy: the kiosk is a shared screen. Corey accepted this on 2026-10-09. Change the widget if it becomes a concern.
 
-## 8. Phase 4: Kiosk devices (on hold)
+## 8. Phase 4: Kiosk devices
 
-Start only when Corey asks. It is recorded here so the earlier phases don't box it in.
+Built on `feature/kiosk-devices` (BL-038). This is the design it started from; the code and BL-038 are current where they differ.
 
 **Idea.** A kiosk is a device, not a person. Today it borrows a person's login, so it can do everything that person can, and anyone with a login can turn a browser into a kiosk.
 
