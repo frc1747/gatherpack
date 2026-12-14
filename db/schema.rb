@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_12_180000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_12_190000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -1695,6 +1695,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_180000) do
     t.index ["person_id"], name: "index_phone_clock_in_codes_on_person_id"
   end
 
+  create_table "phone_sign_ins", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "user_id", null: false
+    t.string "digest", null: false
+    t.datetime "last_used_at", null: false
+    t.datetime "created_at", null: false
+    t.index ["digest"], name: "index_phone_sign_ins_on_digest", unique: true
+    t.index ["user_id"], name: "index_phone_sign_ins_on_user_id"
+  end
+
   create_table "purchases", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "vendor_id"
     t.string "other_vendor_name"
@@ -2532,6 +2541,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_180000) do
   add_foreign_key "person_fields", "person_field_groups"
   add_foreign_key "person_fields", "teams"
   add_foreign_key "phone_clock_in_codes", "people", on_delete: :cascade
+  add_foreign_key "phone_sign_ins", "users", on_delete: :cascade
   add_foreign_key "purchases", "ledger_entries"
   add_foreign_key "purchases", "payment_methods"
   add_foreign_key "purchases", "people", column: "buyer_id"
