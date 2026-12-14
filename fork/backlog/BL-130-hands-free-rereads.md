@@ -23,4 +23,4 @@ Try both at the kiosk with the real scanner: an iPhone, an Android phone and a p
 
 ## Not included
 
-Scanning again to clock out. It was offered and not decided; it would need a minimum time between the two scans.
+Clocking out by scanning a second time. Decided against (2026-12-14): clocking out takes a deliberate tap on **Clock Out** after the scan.
