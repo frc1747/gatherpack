@@ -10,6 +10,14 @@
   margin: 0 auto 1rem;
 }
 
+/* Above the code's corner, not on it: a scanner needs the white margin clear. */
+.phone-clock-in-countdown {
+  width: min(100%, 20rem, 55vh);
+  margin: 0 auto 0.25rem;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
 .phone-clock-in-scanned {
   font-size: min(12rem, 40vh);
   line-height: 1.2;

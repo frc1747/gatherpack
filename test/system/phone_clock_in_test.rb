@@ -31,6 +31,7 @@ class PhoneClockInTest < ApplicationSystemTestCase
 
     assert_text "Couldn't get a code"
     assert_no_selector "svg.phone-clock-in-qr"
+    assert_no_selector ".phone-clock-in-countdown"
     assert_button "Show code"
   end
 
@@ -72,6 +73,9 @@ class PhoneClockInTest < ApplicationSystemTestCase
     visit phone_clock_in_code_path
     assert_selector "svg.phone-clock-in-qr"
     assert_no_selector ".phone-clock-in-scanned"
+    seconds = find(".phone-clock-in-countdown", text: /\A\d+s\z/).text.to_i
+    assert_includes 1..30, seconds
+    assert_no_selector ".phone-clock-in-countdown", exact_text: "#{seconds}s", wait: 5
 
     # What a scan at the kiosk does to the code.
     assert_equal 1, PhoneClockInCode.where(person: @member).delete_all
@@ -79,10 +83,12 @@ class PhoneClockInTest < ApplicationSystemTestCase
     assert_text "Scanned"
     assert_selector ".phone-clock-in-scanned"
     assert_no_selector "svg.phone-clock-in-qr"
+    assert_no_selector ".phone-clock-in-countdown"
 
     click_button "Show code"
     assert_selector "svg.phone-clock-in-qr"
     assert_no_selector ".phone-clock-in-scanned"
+    assert_selector ".phone-clock-in-countdown"
   end
 
   test "a card left at the scanner is read once, and again after it has been away" do

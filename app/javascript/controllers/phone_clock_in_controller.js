@@ -12,7 +12,7 @@ const REPLACED_MS = 5000
 // whenever it can't be kept current: while the page is in the background, when
 // a new one can't be fetched, or once the page has been open a few minutes.
 export default class extends Controller {
-  static targets = ["code", "scanned", "status", "button"]
+  static targets = ["code", "countdown", "scanned", "status", "button"]
   static values = { url: String, scannedUrl: String, refresh: Number, showFor: Number }
 
   connect() {
@@ -66,6 +66,7 @@ export default class extends Controller {
       this.replaced = { id: this.codeId, until: Date.now() + REPLACED_MS }
       this.codeId = this.codeTarget.querySelector("[data-code-id]")?.dataset.codeId
       this.watch()
+      this.countDown()
       this.timer = setTimeout(() => this.refresh(), this.refreshValue)
     } catch {
       if (request !== this.request) return
@@ -74,6 +75,17 @@ export default class extends Controller {
       this.statusTarget.textContent = "Couldn't get a code. Check your connection, reload the page to sign in again, or use your card."
       this.buttonTarget.hidden = false
     }
+  }
+
+  // Seconds until the next code, beside this one.
+  countDown() {
+    clearInterval(this.countdownTimer)
+    const end = Date.now() + this.refreshValue
+    const draw = () => { this.countdownTarget.textContent = `${Math.max(Math.ceil((end - Date.now()) / 1000), 0)}s` }
+
+    draw()
+    this.countdownTarget.hidden = false
+    this.countdownTimer = setInterval(draw, 250)
   }
 
   // Asks again only after the last answer, so a slow connection gets one
@@ -124,6 +136,8 @@ export default class extends Controller {
   stop() {
     clearTimeout(this.timer)
     clearTimeout(this.watchTimer)
+    clearInterval(this.countdownTimer)
+    this.countdownTarget.hidden = true
     this.watching = null
     this.codeId = null
     this.replaced = null

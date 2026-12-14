@@ -13,6 +13,7 @@
      data-phone-clock-in-show-for-value="<%= PhoneClockInCode::SHOW_FOR.in_milliseconds.to_i %>">
   <%= render "shared/page_header", title: "Clock-in code", summary: "Hold this up to the scanner at the time kiosk." %>
   <div class="card-body text-center">
+    <div class="phone-clock-in-countdown text-muted" data-phone-clock-in-target="countdown" title="Seconds until the next code" aria-hidden="true" hidden></div>
     <div data-phone-clock-in-target="code" aria-live="off"></div>
     <div class="phone-clock-in-scanned text-success" data-phone-clock-in-target="scanned" aria-hidden="true" hidden><i class="fa-solid fa-circle-check"></i></div>
     <p class="fs-3 mb-1"><%= current_user.person.identifier_name %></p>
