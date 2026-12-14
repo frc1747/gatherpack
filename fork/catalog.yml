@@ -1251,8 +1251,7 @@ feature/phone-clock-in:
   emoji: "📱"
   description: >-
     Your phone shows a QR code, and the time kiosk's scanner reads it in place
-    of your card. The code changes every 30 seconds and works once, so a
-    screenshot can't be used later. Cards keep working.
+    of your card. Cards keep working.
   audience: Anyone who clocks in; admins set it up
   settings:
     - name: Phone Clock-in
