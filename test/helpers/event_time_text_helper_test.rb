@@ -1,6 +1,8 @@
 require "test_helper"
 
-class EventsHelperTest < ActionView::TestCase
+class EventTimeTextHelperTest < ActionView::TestCase
+  tests EventsHelper
+
   include ApplicationHelper
   include FontAwesomeHelper
 
