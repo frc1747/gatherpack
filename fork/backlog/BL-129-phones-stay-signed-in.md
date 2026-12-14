@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only |
 | Priority | high |
-| Status | started (`feature/phones-stay-signed-in`) |
+| Status | shipped hbr.64 |
 | Added | 2026-12-12 |
 | Branch | `feature/phones-stay-signed-in` |
 | Upstream issue / PR | none |

@@ -4,7 +4,7 @@
 |---|---|
 | Kind | upstream bug (latent) |
 | Priority | low |
-| Status | started (`feature/security-series`) |
+| Status | shipped hbr.64 |
 | Added | 2026-12-12 |
 | Fork base checked | `hbr/integration` `7e772b5f8` (v0.0.0-hbr.63) |
 | Branch | `feature/security-series` |
