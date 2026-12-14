@@ -104,12 +104,9 @@ class FormReminderSender
   end
 
   def body(recipient, recipient_subjects = recipients.fetch(recipient))
-    urls = Rails.application.routes.url_helpers
     items = recipient_subjects.map do |subject|
       label = subject == recipient ? "You" : h(subject.display_name)
-      # A submitted response waiting for signatures is signed on its page.
-      url = outstanding_signers(subject).any? ? urls.form_response_url(form, subject.id) : urls.edit_form_response_url(form, subject.id)
-      "<li><a href=\"#{url}\">#{label}</a></li>"
+      "<li><a href=\"#{next_step.link_for(subject)}\">#{label}</a></li>"
     end
     text = guardian?(recipient) ? guardian_message : message
     "<p>Hi #{h(recipient.first_name)},</p>#{render_message(text, recipient)}<ul>#{items.join}</ul>"
@@ -117,20 +114,12 @@ class FormReminderSender
 
   private
 
-  def subject_acts?(subject)
-    AudienceLevels.reaches?(form.respond_permission, :subject) || outstanding_signers(subject).include?(:subject)
+  # Who has to act, and where: shared with the Weekly Infodump's "To do".
+  def next_step
+    @next_step ||= FormNextStep.new(form)
   end
 
-  # Guardians are the only ones who can act: the subject can't respond, or a
-  # guardian's signature is outstanding.
-  def guardians_needed?(subject)
-    outstanding_signers(subject).include?(:guardian) ||
-      (AudienceLevels.reaches?(form.respond_permission, :guardian) && !subject_acts?(subject))
-  end
-
-  def guardians_respond?
-    AudienceLevels.reaches?(form.respond_permission, :guardian)
-  end
+  delegate :subject_acts?, :guardians_needed?, :guardians_respond?, :outstanding_signers, to: :next_step, private: true
 
   def guardians_of(subject)
     (@guardians ||= {})[subject.id] ||= subject.guardians.includes(:user).to_a
@@ -138,18 +127,6 @@ class FormReminderSender
 
   def reachable?(person)
     person.user&.email.present?
-  end
-
-  # Who still has to sign a submitted response: :subject and/or :guardian.
-  def outstanding_signers(subject)
-    (@signers ||= {})[subject.id] ||= begin
-      submission = form.response_for(subject)&.open_submission
-      if submission&.pending?
-        submission.missing_signatures.flat_map { |question| FormAccess.signer_roles(question, subject) - [ :leader ] }.uniq
-      else
-        []
-      end
-    end
   end
 
   def render_message(text, recipient)
