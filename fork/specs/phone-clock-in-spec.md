@@ -23,11 +23,13 @@ Two branches, each usable alone:
 
 **The phone page** (`/clock_in_code`) loads without a code and asks for one by POST, so link previews, the Back button and the installed app's cache never hold one. The code leaves the screen while the page is in the background or when a new one can't be fetched. The QR code is always black on white, whatever the theme. Where the browser allows, the screen stays on. After five minutes the page stops and offers **Show code**, so one left open on a shared computer doesn't keep showing codes or hold off the idle sign-out.
 
+**Once it's scanned,** a large green check and "Scanned" take the code's place within about a second, so the person knows to move on and a hands-free scanner has nothing left to read. While a code shows, the page asks every second whether the kiosk has used it up (`/clock_in_code/scanned`, about the person's own codes only). The check means the kiosk read the code, not that it clocked them in; the kiosk's screen says that. **Show code** gives a new one.
+
 **Who sees it.** Anyone signed in can open the page for themselves; no request can name another person, and an admin viewing the site as someone else is refused. The menu item and tab show only to people who have a time period to clock in to, or are clocked in, so guardians don't get them.
 
 **The kiosk.**
 - A used or expired code says so and asks for a new one.
-- A hands-free scanner can read one phone several times. The kiosk drops the same phone code typed again within 10 seconds, so the person's screen isn't replaced by "already used".
+- A hands-free scanner reads whatever is held in front of it again and again. The kiosk drops the same card or phone code for as long as it keeps coming, so the person's screen isn't replaced by "already clocked in" or "already used". It counts again once it has been away for 5 seconds (a card) or 10 (a phone code). Only while Phone Clock-in is on.
 - A code sent over GET is refused and not used up.
 
 ### Settings
@@ -53,6 +55,8 @@ Rejected: showing the card's own barcode on the phone (one screenshot works fore
 ### Scanner
 
 Any 2D scanner that reads QR codes from screens and types like a USB keyboard, with Enter after each code. Scan a card and a phone before relying on it. Set its same-code delay to a few seconds if it has one.
+
+Tera HW0002, tried 2026-12-14: hands-free needs **Sensor-activated Mode**, from the online manual ([Tera 8100 / HW0002 / HW0008](https://www.manualslib.com/manual/4004888/Tera-8100.html), printed page 30; the booklet in the box is less complete). It stopped the wrong reads seen in the mode used before. It still rereads a code held in front of it, a couple of seconds apart, and no same-code delay was found in the manual; the kiosk and the phone handle that.
 
 ## 2. Phones stay signed in
 
