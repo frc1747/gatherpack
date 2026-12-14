@@ -11,11 +11,13 @@ class Orders::FundingSourcesControllerTest < ActionDispatch::IntegrationTest
       restriction: "Robot parts only", giver: "Local Foundation", reference: "Grant 77", spent_outside: 50)
   end
 
+  PDF = "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n".freeze
+
   def gift_letter(name = "gift", text = "Thank you")
-    file = Tempfile.new([ name, ".txt" ])
-    file.write(text)
+    file = Tempfile.new([ name, ".pdf" ])
+    file.write(PDF + "% #{text}\n")
     file.close
-    Rack::Test::UploadedFile.new(file.path, "text/plain")
+    Rack::Test::UploadedFile.new(file.path, "application/pdf")
   end
 
   test "someone outside the team sees the name but not the money or the giver" do
@@ -120,25 +122,25 @@ class Orders::FundingSourcesControllerTest < ActionDispatch::IntegrationTest
 
   test "saving a source keeps its documents, adds new ones and removes ticked ones" do
     with_orders(@world) do
-      @source.documents.attach(io: StringIO.new("one"), filename: "one.txt")
-      @source.documents.attach(io: StringIO.new("two"), filename: "two.txt")
-      two = @source.documents.find { |document| document.filename.to_s == "two.txt" }
+      @source.documents.attach(io: StringIO.new(PDF), filename: "one.pdf")
+      @source.documents.attach(io: StringIO.new(PDF), filename: "two.pdf")
+      two = @source.documents.find { |document| document.filename.to_s == "two.pdf" }
       sign_in @world.funding_manager.user
 
       patch orders_funding_source_url(@source), params: { funding_source: { name: "Typo fixed", documents: [ "" ] } }
-      assert_equal %w[one.txt two.txt], @source.reload.documents.map { |document| document.filename.to_s }.sort
+      assert_equal %w[one.pdf two.pdf], @source.reload.documents.map { |document| document.filename.to_s }.sort
 
       patch orders_funding_source_url(@source), params: { funding_source: { documents: [ "", gift_letter ] }, remove_document_ids: [ two.id ] }
       names = @source.reload.documents.map { |document| document.filename.to_s }
-      assert_includes names, "one.txt"
-      assert_not_includes names, "two.txt"
+      assert_includes names, "one.pdf"
+      assert_not_includes names, "two.pdf"
       assert_equal 2, names.size
     end
   end
 
   test "a document ticked for removal stays when the save is refused" do
     with_orders(@world) do
-      @source.documents.attach(io: StringIO.new("one"), filename: "one.txt")
+      @source.documents.attach(io: StringIO.new(PDF), filename: "one.pdf")
       sign_in @world.funding_manager.user
 
       patch orders_funding_source_url(@source), params: { funding_source: { restriction: "" }, remove_document_ids: [ @source.documents.first.id ] }
