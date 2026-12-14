@@ -1,7 +1,8 @@
 # Changes a check-in's notes and field answers, as CheckinsController#update and #field_update do.
 #
-# Mirrors: set_event (line 94), set_checkin (line 85) with CheckinPolicy#update? (the person
-# checked in, admins, the managers of the event's team), which #field_update also asks (line 54).
+# Mirrors: set_event (line 94), set_checkin (line 85) with CheckinPolicy#update? (admins and the
+# managers of the event's team, and the person checked in only while the event is unlocked),
+# which #field_update also asks (line 54).
 # Notes go through the check-in's own save with created_by set (lines 34-35), so the model's
 # validations apply: its check-in limit refuses a full event's edit, as on the page. Answers go
 # through the answer's own save (line 55), since a check-in's save would quietly put back one
