@@ -9,3 +9,8 @@
   height: auto;
   margin: 0 auto 1rem;
 }
+
+.phone-clock-in-scanned {
+  font-size: min(12rem, 40vh);
+  line-height: 1.2;
+}

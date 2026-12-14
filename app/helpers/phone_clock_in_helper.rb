@@ -1,7 +1,7 @@
 require "rqrcode"
 
 module PhoneClockInHelper
-  # Lets the kiosk's scan form drop a phone code the scanner reads twice.
+  # Lets the kiosk's scan form drop a card or phone code the scanner reads again.
   def kiosk_scan_form_attributes
     return {} unless PhoneClockInCode.enabled?
 

@@ -67,6 +67,51 @@ class PhoneClockInTest < ApplicationSystemTestCase
     assert_no_text "already used"
   end
 
+  test "once the kiosk scans the code, the phone shows a check in its place" do
+    sign_in @member.user
+    visit phone_clock_in_code_path
+    assert_selector "svg.phone-clock-in-qr"
+    assert_no_selector ".phone-clock-in-scanned"
+
+    # What a scan at the kiosk does to the code.
+    assert_equal 1, PhoneClockInCode.where(person: @member).delete_all
+
+    assert_text "Scanned"
+    assert_selector ".phone-clock-in-scanned"
+    assert_no_selector "svg.phone-clock-in-qr"
+
+    click_button "Show code"
+    assert_selector "svg.phone-clock-in-qr"
+    assert_no_selector ".phone-clock-in-scanned"
+  end
+
+  test "a card left at the scanner is read once, and again after it has been away" do
+    kiosk_user = create_person("kiosk@example.com").user
+    kiosk_user.update!(kiosk: true)
+    Token.create!(value: "174712345678", tokenable: @member)
+    sign_in kiosk_user
+    visit time_kiosk_path
+    page.execute_script("window.scans = 0; document.addEventListener('turbo:submit-end', () => window.scans++)")
+
+    scan "174712345678"
+    assert_selector "h3", text: @member.identifier_name
+    assert_equal 1, page.evaluate_script("window.scans")
+
+    # Rereads for longer than the gap itself: each one puts the end off.
+    page.execute_script("window.realNow = Date.now; window.ahead = 0; Date.now = () => window.realNow.call(Date) + window.ahead")
+    3.times do
+      page.execute_script("window.ahead += 3000")
+      scan "174712345678"
+      assert_field "Token", with: ""
+    end
+    assert_equal 1, page.evaluate_script("window.scans")
+
+    page.execute_script("window.ahead += 6000")
+    scan "174712345678"
+    assert_field "Token", with: ""
+    page.document.synchronize { raise Capybara::ElementNotFound unless page.evaluate_script("window.scans") == 2 }
+  end
+
   private
 
   def scan(value)

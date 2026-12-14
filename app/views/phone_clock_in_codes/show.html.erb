@@ -8,11 +8,13 @@
 
 <div class="card phone-clock-in" data-controller="phone-clock-in"
      data-phone-clock-in-url-value="<%= phone_clock_in_code_path %>"
+     data-phone-clock-in-scanned-url-value="<%= scanned_phone_clock_in_code_path %>"
      data-phone-clock-in-refresh-value="<%= PhoneClockInCode::REFRESH_EVERY.in_milliseconds.to_i %>"
      data-phone-clock-in-show-for-value="<%= PhoneClockInCode::SHOW_FOR.in_milliseconds.to_i %>">
   <%= render "shared/page_header", title: "Clock-in code", summary: "Hold this up to the scanner at the time kiosk." %>
   <div class="card-body text-center">
     <div data-phone-clock-in-target="code" aria-live="off"></div>
+    <div class="phone-clock-in-scanned text-success" data-phone-clock-in-target="scanned" aria-hidden="true" hidden><i class="fa-solid fa-circle-check"></i></div>
     <p class="fs-3 mb-1"><%= current_user.person.identifier_name %></p>
     <p class="text-muted mb-0" data-phone-clock-in-target="status" role="status">Getting your code…</p>
     <button type="button" class="btn btn-primary mt-3" data-phone-clock-in-target="button" data-action="phone-clock-in#show" hidden>Show code</button>

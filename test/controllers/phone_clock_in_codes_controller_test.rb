@@ -81,6 +81,33 @@ class PhoneClockInCodesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, PhoneClockInCode.count
   end
 
+  test "the phone is told when its code has been scanned, without touching the session" do
+    sign_in @user
+    post phone_clock_in_code_path
+    id = css_select("[data-code-id]").first["data-code-id"]
+
+    get scanned_phone_clock_in_code_path, params: { ids: [ id ] }
+    assert_equal({ "scanned" => false }, response.parsed_body)
+    assert_nil response.headers["Set-Cookie"]
+    assert_equal "no-store", response.headers["Cache-Control"]
+
+    PhoneClockInCode.find(id).delete
+    get scanned_phone_clock_in_code_path, params: { ids: [ id ] }
+    assert_equal({ "scanned" => true }, response.parsed_body)
+  end
+
+  test "asking about no code, or in an odd shape, says not scanned" do
+    sign_in @user
+    # These requests don't save the session, so an ordinary one does it first.
+    get phone_clock_in_code_path
+
+    [ {}, { ids: "" }, { ids: [ "undefined" ] }, { ids: { a: "b" } }, { ids: [ { a: "b" } ] } ].each do |params|
+      get scanned_phone_clock_in_code_path, params: params
+      assert_response :success
+      assert_equal({ "scanned" => false }, response.parsed_body, params.inspect)
+    end
+  end
+
   test "asking for codes too fast is refused" do
     sign_in @user
     30.times { post phone_clock_in_code_path }

@@ -1,12 +1,19 @@
 import { Controller } from "@hotwired/stimulus"
 
-// Shows the person's clock-in code and replaces it before it runs out. The
-// code is taken off the screen whenever it can't be kept current: while the
-// page is in the background, when a new one can't be fetched, or once the page
-// has been open a few minutes.
+// How often to ask whether the code was scanned.
+const SCANNED_EVERY_MS = 1000
+// How long to keep asking about a code after a new one replaces it. The old one
+// still works for a while, so it may be the one the scanner read.
+const REPLACED_MS = 5000
+
+// Shows the person's clock-in code and replaces it before it runs out. Once
+// the kiosk has scanned it, a green check takes its place, so a hands-free
+// scanner has nothing left to read. The code is also taken off the screen
+// whenever it can't be kept current: while the page is in the background, when
+// a new one can't be fetched, or once the page has been open a few minutes.
 export default class extends Controller {
-  static targets = ["code", "status", "button"]
-  static values = { url: String, refresh: Number, showFor: Number }
+  static targets = ["code", "scanned", "status", "button"]
+  static values = { url: String, scannedUrl: String, refresh: Number, showFor: Number }
 
   connect() {
     this.onVisibility = this.onVisibility.bind(this)
@@ -28,6 +35,7 @@ export default class extends Controller {
   }
 
   show() {
+    this.scannedTarget.hidden = true
     this.shownAt = Date.now()
     this.keepAwake()
     this.refresh()
@@ -55,14 +63,56 @@ export default class extends Controller {
 
       this.codeTarget.innerHTML = html
       this.statusTarget.textContent = ""
+      this.replaced = { id: this.codeId, until: Date.now() + REPLACED_MS }
+      this.codeId = this.codeTarget.querySelector("[data-code-id]")?.dataset.codeId
+      this.watch()
       this.timer = setTimeout(() => this.refresh(), this.refreshValue)
     } catch {
       if (request !== this.request) return
 
-      this.codeTarget.replaceChildren()
+      this.stop()
       this.statusTarget.textContent = "Couldn't get a code. Check your connection, reload the page to sign in again, or use your card."
       this.buttonTarget.hidden = false
     }
+  }
+
+  // Asks again only after the last answer, so a slow connection gets one
+  // question at a time. A failed one is skipped: the code still works.
+  watch() {
+    clearTimeout(this.watchTimer)
+    const watching = this.watching = {}
+
+    this.watchTimer = setTimeout(async () => {
+      const scanned = await this.askScanned()
+      if (watching !== this.watching) return
+
+      if (scanned) {
+        this.done()
+      } else {
+        this.watch()
+      }
+    }, SCANNED_EVERY_MS)
+  }
+
+  async askScanned() {
+    const ids = [this.codeId, Date.now() < this.replaced?.until ? this.replaced.id : null].filter(Boolean)
+
+    try {
+      const query = new URLSearchParams(ids.map((id) => ["ids[]", id]))
+      const response = await fetch(`${this.scannedUrlValue}?${query}`, {
+        headers: { Accept: "application/json" }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000)
+      })
+      return response.ok && (await response.json()).scanned
+    } catch {
+      return false
+    }
+  }
+
+  done() {
+    this.stop()
+    this.scannedTarget.hidden = false
+    this.statusTarget.textContent = "Scanned. Check the kiosk's screen."
+    this.buttonTarget.hidden = false
   }
 
   pause() {
@@ -73,6 +123,10 @@ export default class extends Controller {
 
   stop() {
     clearTimeout(this.timer)
+    clearTimeout(this.watchTimer)
+    this.watching = null
+    this.codeId = null
+    this.replaced = null
     this.request?.abort()
     this.request = null
     this.codeTarget.replaceChildren()

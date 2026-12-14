@@ -7,4 +7,8 @@ class PhoneClockInCodePolicy < ApplicationPolicy
   def create?
     show?
   end
+
+  def scanned?
+    show?
+  end
 end

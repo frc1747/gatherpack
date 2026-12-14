@@ -3,7 +3,9 @@
 # keep working unless one of the two settings below says otherwise. Off by
 # default.
 Rails.application.routes.append do
-  resource :phone_clock_in_code, only: %i[ show create ], path: "clock_in_code"
+  resource :phone_clock_in_code, only: %i[ show create ], path: "clock_in_code" do
+    get :scanned
+  end
 end
 
 Rails.application.config.to_prepare do

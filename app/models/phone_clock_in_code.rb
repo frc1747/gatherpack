@@ -20,6 +20,9 @@ class PhoneClockInCode < ApplicationRecord
 
   belongs_to :person
 
+  # The code itself, only on the record just issued.
+  attr_accessor :code
+
   scope :live, -> { where("expires_at > ?", Time.current) }
 
   def self.enabled?
@@ -34,10 +37,23 @@ class PhoneClockInCode < ApplicationRecord
 
   # A new code for the person. Returns the code itself, which isn't kept.
   def self.issue!(person)
+    issue_record!(person).code
+  end
+
+  # The same, returning the record, whose id the phone uses to ask whether the
+  # code was scanned.
+  def self.issue_record!(person)
     where(person: person).where.not(id: live).delete_all
     code = PREFIX + Array.new(RANDOM_LENGTH) { ALPHABET.sample(random: SecureRandom) }.join
-    create!(person: person, digest: digest(code), expires_at: LIFETIME.from_now)
-    code
+    create!(person: person, digest: digest(code), expires_at: LIFETIME.from_now, code: code)
+  end
+
+  # Whether the kiosk has used up any of the person's codes with these ids. A
+  # scan deletes the code, so one that is gone was scanned; ask only about
+  # codes that haven't run out.
+  def self.scanned?(person, ids)
+    ids = Array(ids).uniq
+    ids.any? && where(person: person, id: ids).count < ids.size
   end
 
   # Uses the code up and returns whose it is, or nil when it is unknown, expired

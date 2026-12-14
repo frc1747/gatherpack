@@ -42,6 +42,29 @@ class PhoneClockInCodeTest < ActiveSupport::TestCase
     end
   end
 
+  test "a code counts as scanned once the kiosk has used it up, for its own person only" do
+    record = PhoneClockInCode.issue_record!(@person)
+    other = Person.create!(first_name: "Olly", last_name: "Other")
+    others = PhoneClockInCode.issue_record!(other)
+
+    refute PhoneClockInCode.scanned?(@person, [ record.id ])
+    refute PhoneClockInCode.scanned?(@person, [])
+    PhoneClockInCode.redeem(others.code)
+    refute PhoneClockInCode.scanned?(@person, [ record.id ])
+
+    PhoneClockInCode.redeem(record.code)
+    assert PhoneClockInCode.scanned?(@person, [ record.id ])
+  end
+
+  test "scanning the code before the latest counts as scanned" do
+    earlier = PhoneClockInCode.issue_record!(@person)
+    latest = PhoneClockInCode.issue_record!(@person)
+
+    PhoneClockInCode.redeem(earlier.code)
+    assert PhoneClockInCode.scanned?(@person, [ latest.id, earlier.id ])
+    refute PhoneClockInCode.scanned?(@person, [ latest.id ])
+  end
+
   test "only a digest of the code is stored" do
     code = PhoneClockInCode.issue!(@person)
 

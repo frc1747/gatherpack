@@ -9,6 +9,8 @@ class PhoneClockInCodesController < InternalController
   before_action :refuse_impersonation
   rate_limit to: 30, within: 1.minute, by: -> { current_user.id }, only: :create,
     store: Rails.env.test? ? TEST_STORE : Rails.cache
+  rate_limit to: 120, within: 1.minute, by: -> { current_user.id }, only: :scanned, name: "scanned",
+    store: Rails.env.test? ? TEST_STORE : Rails.cache
 
   # GET /clock_in_code
   def show
@@ -17,8 +19,18 @@ class PhoneClockInCodesController < InternalController
   # POST /clock_in_code
   def create
     response.headers["Cache-Control"] = "no-store"
-    @code = PhoneClockInCode.issue!(current_user.person)
+    @code = PhoneClockInCode.issue_record!(current_user.person)
     render partial: "code", formats: :html
+  end
+
+  # GET /clock_in_code/scanned
+  # Asked every second while a code shows, so it leaves the session cookie
+  # alone: a late answer can't undo a sign-out or hold off the idle one.
+  def scanned
+    request.session_options[:skip] = true
+    response.headers["Cache-Control"] = "no-store"
+    ids = Array(params[:ids]).grep(/\A[\h-]{36}\z/).first(2)
+    render json: { scanned: PhoneClockInCode.scanned?(current_user.person, ids) }
   end
 
   private
