@@ -1,6 +1,6 @@
 # Spec: App feel
 
-Status: rev. 3, 2026-11-08. Built and in production since hbr.35: frame links, smooth pages, local assets, install, phone notifications and form reminders (phases 1–4 and half of 5). Not built: monthly commitment reminders (§8.8; `feature/commitment-monthly-reminders` is parked, out of the manifest). Pitch: [`09-app-feel.md`](../pitches/09-app-feel.md). Code facts checked against integration `45405a02` and `turbo-rails` 2.0.23. Decisions are in §11.
+Status: rev. 3, 2026-11-08. Built and in production since hbr.35: frame links, smooth pages, local assets, install, phone notifications and form reminders (phases 1–4 and half of 5). Not built: monthly commitment reminders (§8.8; dropped, replaced by the per-person reminder in [`intake-checklists-improvements.md`](intake-checklists-improvements.md) S4). Pitch: [`09-app-feel.md`](../pitches/09-app-feel.md). Code facts checked against integration `45405a02` and `turbo-rails` 2.0.23. Decisions are in §11.
 
 Rev. 3: Phase 0 no longer blocks the build; the opt-out count is redone at build time; sidebar additions use the slots seam.
 
@@ -314,7 +314,7 @@ Neither of these exists today, by email or otherwise. They send **email first**,
 - **Who still owes:** the manual path gets this from `FormReport`, which is built for one viewer. The job has no viewer, so the "not complete" list is extracted into something both can call, with a test that the two agree.
 - Moving the deadline later clears `auto_reminded_at`, so the new date gets its own reminder. Manual reminders don't affect it. Whoever sends one by hand a day earlier may want to set this to 0.
 
-**What people still owe** (`feature/commitment-monthly-reminders`)
+**What people still owe** (dropped, never released; see the status line)
 
 - One reversible migration on `commitments`: `monthly_reminder` (boolean, default false) and `monthly_reminded_on` (date).
 - On the commitment's edit page: "Remind people who still owe, once a month."
