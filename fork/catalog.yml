@@ -1245,3 +1245,35 @@ feature/membership-application-person-show:
     A membership application opened from a person's page now loads, with
     Approve and Deny for those who can review it, instead of an error page.
   audience: Admins and team managers
+
+feature/phone-clock-in:
+  title: Clock in with your phone
+  emoji: "📱"
+  description: >-
+    Your phone shows a QR code, and the time kiosk's scanner reads it in place
+    of your card. The code changes every 30 seconds and works once, so a
+    screenshot can't be used later. Cards keep working.
+  audience: Anyone who clocks in; admins set it up
+  settings:
+    - name: Phone Clock-in
+      key: feature_phone_clock_in
+      default: "off"
+    - name: "Kiosk: Manager Button Needs a Phone Code"
+      key: time_kiosk_managers_need_phone_code
+      default: "off"
+    - name: "Kiosk: Who Must Use Their Phone"
+      key: time_kiosk_phone_only_team
+      default: nobody
+
+feature/phones-stay-signed-in:
+  title: Phones stay signed in
+  emoji: "🔓"
+  description: >-
+    Someone who signs in on a phone stays signed in there until they sign out,
+    change their password, or don't use it for the number of days an admin
+    sets. Computers and tablets still sign out when left idle.
+  audience: Everyone with a login; admins set the number of days
+  settings:
+    - name: Keep Phones Signed In (days)
+      key: phone_sign_in_days
+      default: 0 (off)

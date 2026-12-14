@@ -108,3 +108,5 @@ feature/accounting
 feature/my-gatherpack-accounting
 feature/membership-application-person-show
 feature/team-type-lint
+feature/phone-clock-in
+feature/phones-stay-signed-in
