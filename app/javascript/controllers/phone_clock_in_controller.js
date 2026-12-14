@@ -54,7 +54,7 @@ export default class extends Controller {
       if (request !== this.request) return
 
       this.codeTarget.innerHTML = html
-      this.statusTarget.textContent = "This code works once and keeps changing, so a screenshot won't work."
+      this.statusTarget.textContent = ""
       this.timer = setTimeout(() => this.refresh(), this.refreshValue)
     } catch {
       if (request !== this.request) return

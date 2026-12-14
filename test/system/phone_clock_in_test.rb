@@ -20,7 +20,7 @@ class PhoneClockInTest < ApplicationSystemTestCase
     visit phone_clock_in_code_path
 
     assert_selector "svg.phone-clock-in-qr"
-    assert_text "This code works once"
+    assert_selector "[data-phone-clock-in-target=status]", exact_text: "", visible: :all
 
     @restore_settings.call
     @restore_settings = SettingsTestHelper.apply(feature_phone_clock_in: "false")
