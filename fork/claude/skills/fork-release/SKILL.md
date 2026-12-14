@@ -11,7 +11,7 @@ Authority: `fork/STRATEGY.md` "Releases and Deployment" and "The HBR changelog".
 
 Every release is a public tag and ghcr image. The private flow (`sec/release-*`, unpushed tags, `gatherpack-private` images) ended with `hbr.34`.
 
-1. Sync first if upstream moved (`fork-sync` skill). Every manifest branch has a `fork/catalog.yml` entry and a sample data file, or the rebuild warns and CI fails.
+1. Sync first if upstream moved (`fork-sync` skill). Run `~/dev/gatherpack/bin/fork-loose-ends`: commit, push, merge or remove what it lists; a feature commit not in the last release is expected only if this release ships it. Every manifest branch has a `fork/catalog.yml` entry and a sample data file, or the rebuild warns and CI fails.
 2. Pick the tag: next `n` after the latest `git tag -l 'v*-hbr.*' --sort=-v:refname | head -1`.
 3. In `~/dev/gatherpack/integration/`: `bin/fork-rebuild --release v<upstream>-hbr.<n>`. The script refuses a tag that exists on another build or doesn't come after the latest release.
 4. Preview the changelog if needed: `bin/fork-changelog --stdout`. Its "What's new" section is the start of the release notes.
@@ -28,3 +28,5 @@ Every release is a public tag and ghcr image. The private flow (`sec/release-*`,
 ## After
 
 Record the release in `FORK.md` in the same session: `hbr.<n>` in the Shipped column of every manifest row still showing `—`. In `fork/backlog/README.md` and each item's file, move every `started` item the release includes to `live hbr.<n>` (upstream kinds) or `shipped hbr.<n>` (fork-only). Push it to `hbr/platform` directly. In the local workspace, replace the matching line in `~/dev/gatherpack/STATE.md` whenever a release lands on Ditto or Demo. If the compose file, entrypoint or seeds changed, rerun the "Try it in a container" steps from `fork/sample_data/README.md` in a scratch dir against the new image before pointing anyone at them.
+
+Last step: run `fork-loose-ends` again, now against the new tag. It must report no loose ends; anything that has to stay is named to the fork owner with the reason. Retired branches are deleted one release after they retire (ask first).
