@@ -52,8 +52,8 @@
         <% if @membership_application.pending? %>
           <% if policy(@membership_application).update? %>
             <div class="d-flex gap-2 mt-3">
-              <%= link_to "Approve", team_membership_application_path(@team, @membership_application, status: "approved"), class: "btn btn-success", data: { turbo_method: :patch } %>
-              <%= link_to "Deny", team_membership_application_path(@team, @membership_application, status: "denied"), class: "btn btn-danger", data: { turbo_method: :patch } %>
+              <%= link_to "Approve", team_membership_application_path(@membership_application.team, @membership_application, status: "approved"), class: "btn btn-success", data: { turbo_method: :patch } %>
+              <%= link_to "Deny", team_membership_application_path(@membership_application.team, @membership_application, status: "denied"), class: "btn btn-danger", data: { turbo_method: :patch } %>
             </div>
           <% end %>
           <% if policy(@membership_application).destroy? %>
