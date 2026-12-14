@@ -120,11 +120,12 @@ export default class extends Controller {
     }
   }
 
+  // No button: they're done. Opening the page again, or coming back to it,
+  // shows a new code.
   done() {
     this.stop()
     this.scannedTarget.hidden = false
     this.statusTarget.textContent = "Scanned. Check the kiosk's screen."
-    this.buttonTarget.hidden = false
   }
 
   pause() {

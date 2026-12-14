@@ -84,8 +84,10 @@ class PhoneClockInTest < ApplicationSystemTestCase
     assert_selector ".phone-clock-in-scanned"
     assert_no_selector "svg.phone-clock-in-qr"
     assert_no_selector ".phone-clock-in-countdown"
+    assert_no_button "Show code"
 
-    click_button "Show code"
+    # Coming back to the page later, to clock out.
+    page.execute_script("document.dispatchEvent(new Event('visibilitychange'))")
     assert_selector "svg.phone-clock-in-qr"
     assert_no_selector ".phone-clock-in-scanned"
     assert_selector ".phone-clock-in-countdown"
