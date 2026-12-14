@@ -1,0 +1,11 @@
+.phone-clock-in {
+  max-width: 30rem;
+  margin-inline: auto;
+}
+
+.phone-clock-in-qr {
+  display: block;
+  width: min(100%, 20rem, 55vh);
+  height: auto;
+  margin: 0 auto 1rem;
+}
