@@ -9,6 +9,11 @@ class QuestionPolicy < ApplicationPolicy
     end
   end
 
+  # Records are loaded through Scope, which decides who may see them.
+  def show?
+    true
+  end
+
   def create?
     return true if user.admin
     # The index view asks with the class (policy(Question).create?).
