@@ -197,16 +197,6 @@ feature/email-rate-limit-retry:
     dropping it.
   audience: Everyone
 
-feature/display-name-fallback:
-  title: People with only one name still show a name
-  emoji: "🪪"
-  description: >-
-    Someone added with just a first name (or just a last name) is shown by
-    that name everywhere, instead of a long ID, until a preferred name is
-    given.
-  audience: Everyone
-
-
 feature/pinned-form-buttons:
   title: Save stays in reach on long forms
   emoji: "📌"
@@ -308,15 +298,6 @@ feature/signups-widget:
     commitments, with links to the sheets and details. It hides itself for
     anyone with nothing to show.
   audience: Everyone signed in
-
-feature/team-type-lint:
-  title: The build's style check passes again
-  emoji: "🧪"
-  description: >-
-    Fixes one line of upstream's latest update that its own style check
-    rejects, so the build's checks pass. Nothing changes for anyone using
-    GatherPack.
-  audience: Developers (style only)
 
 feature/test-hosts:
   title: Tests run against the right hosts again
