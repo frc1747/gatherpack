@@ -1,0 +1,34 @@
+<% position = slot.signup_position %>
+<% remaining = slot.remaining(excluding: signup) %>
+
+<%= simple_form_for [ @signup_sheet, signup ] do |f| %>
+  <div class="card">
+    <div class="card-header">
+      <h1><%= title %></h1>
+      <%= position.name %>, <%= slot.event.name %>, <%= slot.event.start_time.strftime("%a %b %-d, %-l:%M %p") %>
+    </div>
+    <div class="card-body">
+      <%= f.error_notification message: signup.errors[:base].to_sentence if signup.errors[:base].present? %>
+      <%= md position.description if position.description.present? %>
+      <%= f.hidden_field :signup_slot_id if signup.new_record? %>
+
+      <%= render "who_for", signup: signup, slot: slot %>
+
+      <% if position.items? %>
+        <%= f.input :quantity, label: "How many #{position.unit_label}?", required: true,
+              input_html: { min: 1, max: remaining },
+              hint: remaining ? "#{remaining} still needed." : nil %>
+      <% end %>
+
+      <% if position.question.present? %>
+        <%= f.input :answer, label: position.question, required: position.question_required? %>
+      <% end %>
+
+      <%= f.input :note, label: "Anything the organizers should know?", required: false, input_html: { rows: 2 } %>
+    </div>
+    <div class="card-footer">
+      <%= link_to "Cancel", @signup_sheet, class: "btn btn-secondary" %>
+      <%= f.button :submit, submit_label, class: "btn btn-primary" %>
+    </div>
+  </div>
+<% end %>
