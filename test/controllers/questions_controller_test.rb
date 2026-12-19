@@ -95,6 +95,29 @@ class QuestionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal @other_org.id, @question.reload.team_id
   end
 
+  # --- index --------------------------------------------------------------
+
+  # Regression: policy(Question).create? receives the class on the index page,
+  # and the policy dereferenced record.team_id — a 500 for every non-admin.
+  test "a non-admin member can render the questions index" do
+    sign_in @student_a_user
+
+    get questions_path
+
+    assert_response :success
+    assert_match(/New Question/, response.body)
+  end
+
+  test "a person with no teams renders the index without the new button" do
+    solo_user, = create_person("solo")
+    sign_in solo_user
+
+    get questions_path
+
+    assert_response :success
+    assert_no_match(/New Question/, response.body)
+  end
+
   private
 
   def create_person(name, team: nil, manager: false, admin: false)
