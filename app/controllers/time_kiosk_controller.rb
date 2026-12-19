@@ -24,7 +24,10 @@ class TimeKioskController < InternalController
     if @time_kiosk.tool == "find_token"
       if @time_kiosk.token_value.blank?
         @time_kiosk.tool = "welcome"
-      elsif @time_kiosk.token
+      elsif (refusal = phone_code_refusal)
+        flash.now[:warning] = refusal
+        @time_kiosk.tool = "welcome"
+      elsif @time_kiosk.phone_code? || @time_kiosk.token
         if @time_kiosk.person
           @person = @time_kiosk.person
           if request.post? && (auto_clock_in = TimeKiosk::AutoClockIn.call(@person))
@@ -113,6 +116,16 @@ class TimeKioskController < InternalController
 
   def clocked_out(count)
     "Clocked out #{helpers.pluralize(count, "person", plural: "people")}"
+  end
+
+  # Why a scan is turned away: a phone code that can't be used, or a card
+  # from someone who has to use their phone. Only a POST uses up a code.
+  def phone_code_refusal
+    if @time_kiosk.phone_code?
+      "That code was already used or has run out. Wait for a new one on your phone, then scan again." unless request.post? && @time_kiosk.person
+    elsif TimeKiosk::Config.phone_only?(@time_kiosk.person)
+      "Use the clock-in code on your phone instead of your card, or see a mentor."
+    end
   end
 
   def card_not_recognized
