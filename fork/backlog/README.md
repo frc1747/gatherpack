@@ -137,7 +137,7 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-127](BL-127-message-lost-to-link-preload.md) | A confirmation message can vanish when the browser preloads a link at the same moment (the preload's older session cookie wins) | upstream bug (latent) | low | shipped hbr.64 | 2026-12-12 |
 | [BL-128](BL-128-phone-clock-in.md) | Clock in at the kiosk with a changing, one-time code on your phone; cards keep working | fork-only | high | shipped hbr.64 | 2026-12-12 |
 | [BL-129](BL-129-phones-stay-signed-in.md) | Phones stay signed in; computers and tablets keep the idle timeout | fork-only | high | shipped hbr.64 | 2026-12-12 |
-| [BL-130](BL-130-hands-free-rereads.md) | Walk by, beep, move on: the phone shows a check once scanned, and the kiosk ignores rereads | fork-only | high | started (`feature/phone-clock-in`) | 2026-12-14 |
+| [BL-130](BL-130-hands-free-rereads.md) | Walk by, beep, move on: the phone shows a check once scanned, and the kiosk ignores rereads | fork-only | high | shipped hbr.66 | 2026-12-14 |
 
 ## Fields
 

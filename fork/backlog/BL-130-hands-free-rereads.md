@@ -4,7 +4,7 @@
 |---|---|
 | Kind | fork-only |
 | Priority | high |
-| Status | started (`feature/phone-clock-in`) |
+| Status | shipped hbr.66 |
 | Added | 2026-12-14 |
 | Branch | `feature/phone-clock-in` |
 | Upstream issue / PR | none |
