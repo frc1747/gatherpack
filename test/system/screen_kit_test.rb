@@ -200,16 +200,17 @@ class ScreenKitTest < ApplicationSystemTestCase
     add_filter_bar more: "<label><input type='checkbox' name='late' value='1'> Late</label>".html_safe
     execute_script("document.querySelector('main').append(document.getElementById('kit-filter'))")
     find("#kit-filter summary").click
-    execute_script("document.getElementById('kit-filter').scrollIntoView()")
+    execute_script("document.getElementById('kit-filter').scrollIntoView({ behavior: 'instant' })")
     before = evaluate_script("window.scrollY")
     assert_operator before, :>, 500
     check "Late"
     assert_current_path "#{badge_types_path}?season=2026&late=1"
 
-    # The page that comes back has its own filter bar; the kit's controller
-    # restores the place when it connects.
+    # The page that comes back has its own filter bar, with More choices open
+    # as a set choice leaves it; the kit's controller restores the place when
+    # it connects.
     execute_script("document.querySelector('main').insertAdjacentHTML('afterbegin', arguments[0])", tall)
-    add_filter_bar more: "<label><input type='checkbox' name='late' value='1'> Late</label>".html_safe
+    add_filter_bar more: "<label><input type='checkbox' name='late' value='1'> Late</label>".html_safe, open: true
     after = nil
     20.times do
       after = evaluate_script("window.scrollY")
