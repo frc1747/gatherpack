@@ -45,6 +45,7 @@ export default class extends Controller {
       window.sessionStorage.removeItem(SCROLL_KEY)
     } catch { return }
     if (!saved || saved.path !== window.location.pathname) return
-    requestAnimationFrame(() => window.scrollTo(0, saved.y))
+    // Instant: the site's smooth scrolling would slide the page down from the top.
+    requestAnimationFrame(() => window.scrollTo({ top: saved.y, behavior: "instant" }))
   }
 }
