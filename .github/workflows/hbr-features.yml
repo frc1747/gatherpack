@@ -41,4 +41,4 @@ jobs:
     with:
       ref: ${{ matrix.branch }}
       mode: upstream
-      also_merge: feature/test-hosts feature/team-type-lint
+      also_merge: feature/test-hosts
