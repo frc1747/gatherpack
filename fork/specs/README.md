@@ -40,6 +40,7 @@ Each spec's own status line holds the detail (which phases, which branches). [`F
   - `shipped hbr.N`: in production; N is the release with the latest part named in the spec's status line.
   - `rolled out hbr.N`: an HBR configuration spec, applied in production.
   - `done`: fork tooling, no release.
+- **Writing a status**: start it with exactly one of the words above; put any detail in parentheses after it (e.g. `shipped hbr.54 (flag off)`). Add a new status to the list above before using it.
 - **Not built**: parts the spec describes that aren't in production. A dash means the spec is fully built.
 
 ## Adding a spec

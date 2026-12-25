@@ -13,7 +13,7 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-003](BL-003-attendance-eligibility-badge.md) | Keep a travel-eligibility badge in sync with attendance | fork-only | medium | dropped | 2026-10-03 |
 | [BL-004](BL-004-version-in-sidebar.md) | Show the deployed version under "powered by GatherPack" | upstream feature | low | shipped hbr.6 | 2026-10-03 |
 | [BL-005](BL-005-event-delete-with-checkins.md) | Deleting an event that has check-ins crashes | upstream bug | medium | shipped hbr.32 | 2026-10-04 |
-| [BL-006](BL-006-team-less-events-hidden.md) | Events with no team are hidden from everyone but admins | upstream bug | medium | live hbr.54 | 2026-10-05 |
+| [BL-006](BL-006-team-less-events-hidden.md) | Events with no team are hidden from everyone but admins | upstream bug | medium | shipped hbr.54 | 2026-10-05 |
 | [BL-007](BL-007-seeds-badge-before-membership.md) | First boot on a fresh database crashes in db/seeds.rb | upstream bug | medium | shipped hbr.32 | 2026-10-05 |
 | [BL-008](BL-008-member-info-access.md) | Restrict Member Info: its own on/off switch, and managers only by default | upstream feature (security) | high | dropped | 2026-10-05 |
 | [BL-009](BL-009-person-team-ids-return-records.md) | `Person#all_team_ids` and `#all_ancestor_team_ids` return Team records mixed with ids | upstream bug (latent) | low | shipped hbr.32 | 2026-10-06 |
@@ -45,7 +45,7 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-035](BL-035-people-search-phone.md) | The People search form fills the phone screen | upstream improvement | medium | shipped hbr.35 | 2026-11-08 |
 | [BL-036](BL-036-ransack-associations-allowlist.md) | Six admin list pages raise a Ransack allowlist error | upstream bug | medium | shipped hbr.23 | 2026-11-08 |
 | [BL-037](BL-037-calendar-note-badge-args.md) | The calendar notes page crashes when a note links to a record | upstream bug | medium | shipped hbr.41 | 2026-11-08 |
-| [BL-038](BL-038-kiosk-device-token.md) | Let a dedicated kiosk computer stay on the time clock without a user login | upstream feature | medium | live hbr.54 | 2026-11-09 |
+| [BL-038](BL-038-kiosk-device-token.md) | Let a dedicated kiosk computer stay on the time clock without a user login | upstream feature | medium | shipped hbr.54 | 2026-11-09 |
 | [BL-039](BL-039-kiosk-no-sign-out.md) | Take the Sign out button off the kiosk account's kiosk header | fork change | medium | shipped hbr.54 | 2026-11-09 |
 | [BL-040](BL-040-kiosk-serial-scanner.md) | Read the kiosk's card scanner as a serial device instead of a keyboard | fork-only | low | waiting | 2026-11-10 |
 | [BL-041](BL-041-count-done-hides-group-records.md) | A family member's credit counts toward a count item but isn't listed under Done | fork-only | medium | shipped hbr.39 | 2026-11-11 |
@@ -113,7 +113,7 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-103](BL-103-redecide-applications.md) | A membership application can be approved after it was denied, or approved twice | upstream bug | low | shipped hbr.58 (`feature/security-series`) | 2026-11-28 |
 | [BL-104](BL-104-inventory-csv-formulas.md) | Two inventory CSV exports don't guard against spreadsheet formulas | fork bug (`feature/inventory`) | low | shipped hbr.58 (`feature/inventory`) | 2026-11-28 |
 | [BL-105](BL-105-escaped-page-erb.md) | Dynamic Pages and Widgets don't escape `<%= %>` output | upstream gap (hardening) + fork (widgets) | medium | shipped hbr.58 (`feature/security-series`, `feature/widgets`, setting off by default) | 2026-11-28 |
-| [BL-106](BL-106-security-checks-to-confirm.md) | Security checks to confirm on Ditto (expected fine) | security (checks) | low | closed (all checks pass) | 2026-11-28 |
+| [BL-106](BL-106-security-checks-to-confirm.md) | Security checks to confirm on Ditto (expected fine) | security (checks) | low | done (all checks pass) | 2026-11-28 |
 | [BL-107](BL-107-form-permission-recheck-under-lock.md) | Form actions don't re-check permission once they hold the response lock | upstream gap (hardening) | low | shipped hbr.60 | 2026-11-30 |
 | [BL-108](BL-108-person-membership-application-500.md) | A membership application opened under a person gives a server error | upstream bug | low | shipped hbr.60 | 2026-11-30 |
 | [BL-109](BL-109-login-without-password-and-form-buttons.md) | Admins can't give someone a sign-in email without a password; the button for it sits mid-form instead of with Cancel and Save | fork-only (bug) | medium | shipped hbr.61 | 2026-12-03 |
@@ -148,8 +148,9 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
   - `blocked`: can't start yet; the item says on what.
   - `started`: has a branch, not yet in production; tracked in `FORK.md`.
   - `shipped hbr.N`: in our production since release `hbr.N`.
-  - `done`: upstream merged it or fixed it themselves.
+  - `done`: finished with no release of ours — upstream merged or fixed it, or a check or ops task completed.
   - `dropped`: decided against it. Record why in the item file.
+- **Writing a status**: start it with exactly one of the words above; put any detail in parentheses after it (e.g. `shipped hbr.58 (feature/security-series)`). Add a new status to the list above before using it.
 
 Items are never deleted: when one changes, update its status here and in its file.
 

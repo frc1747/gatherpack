@@ -4,7 +4,7 @@
 |---|---|
 | Kind | security (checks) |
 | Priority | low |
-| Status | closed 2026-11-29: all checks pass (see Result) |
+| Status | done (2026-11-29: all checks pass; see Result) |
 | Added | 2026-11-28 |
 | Code checked | `4d53cddfc` (hbr.56) |
 | Planned branch | none (results go in the skill's run book) |
