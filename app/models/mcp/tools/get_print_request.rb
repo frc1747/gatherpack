@@ -3,9 +3,10 @@
 #
 # Mirrors: set_print_request (policy_scope(PrintRequest), authorize show?), so a draft is its
 # requester's alone. As the page: prints that were given back aren't listed; printers and the
-# numbers behind a strength show only to the print team and its managers; the timeline leaves out
-# following, and names the prints an entry moved but not those a change only affects. A file is
-# its name and size, never its contents or a link to it: url is the page to download it from.
+# numbers behind a strength show only to the print team and its managers, and so do the filament
+# used and whose it was; the timeline leaves out following, names the prints an entry moved but
+# not those a change only affects, and gives a part only for a change to that part. A file is its
+# name and size, never its contents or a link to it: url is the page to download it from.
 # Needs the print queue feature.
 class Mcp::Tools::GetPrintRequest < Mcp::Tool
   include Mcp::PrintRecords
@@ -80,6 +81,8 @@ class Mcp::Tools::GetPrintRequest < Mcp::Tool
   HIDDEN_ACTIONS = %w[followed unfollowed].freeze
   # Entries whose prints are those the change affects, not ones it moved.
   AFFECTING_ACTIONS = %w[edited file_added file_replaced file_removed cancelled declined].freeze
+  # What a printed entry keeps for the filament report.
+  FILAMENT_FIELDS = %w[grams filament_owner].freeze
 
   tool_name "get_print_request"
   description "One 3D print request as its page shows it to you: what it's for, each part with its files (names and sizes), link, " \
@@ -129,10 +132,10 @@ class Mcp::Tools::GetPrintRequest < Mcp::Tool
       id: part.neat_id,
       name: part.name,
       quantity: part.quantity,
-      still_to_print: part.still_to_print,
+      still_to_print: still_to_print(part),
       can_be_taken: part.print_request.open? ? part.to_take : 0,
-      waiting_for_new_file: part.waiting_for_file?,
-      needs_file: !part.design?,
+      waiting_for_new_file: part.waiting_for_file? && still_to_print(part).positive?,
+      needs_file: still_to_print(part).positive? && !part.design?,
       link: part.url.presence,
       files: part.print_files.map { |file| file_json(file) },
       material: part.print_material&.name,
@@ -165,13 +168,19 @@ class Mcp::Tools::GetPrintRequest < Mcp::Tool
       action: event.action,
       by: event.actor&.identifier_name || "GatherPack",
       at: time_json(event.created_at),
-      part: event.print_part&.name,
+      part: (event.print_part&.name unless whole_request?(event)),
       prints: prints.map { |print| "#{print["quantity"]} × #{print["part"]}" },
-      changes: event.field_changes.except("prints", "status").map do |field, value|
+      changes: event.field_changes.except("prints", "status", *(FILAMENT_FIELDS unless print_team?)).map do |field, value|
         before, after = value.is_a?(Array) ? value : [ nil, value ]
         { field: field, before: before, after: after }
       end,
       comment: event.comment.presence
     }
+  end
+
+  # A change to the request itself. Its entry still has a part when it affects a single print.
+  def whole_request?(event)
+    event.action.in?(%w[cancelled declined]) ||
+      (event.action == "edited" && event.field_changes.keys.intersect?(PrintRequest::EDITABLE_FIELDS))
   end
 end

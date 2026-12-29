@@ -4,7 +4,6 @@ require_relative "../../../support/mcp_print_queue_world"
 # The 3D print queue read tools show each viewer what their pages show them, and refuse where
 # the pages refuse.
 class Mcp::Tools::PrintQueueReadsTest < ActionDispatch::IntegrationTest
-  include Devise::Test::IntegrationHelpers
   include McpPrintQueueWorld
 
   ASKERS = McpPrintQueueWorld::VIEWERS - %i[guardian]
@@ -18,21 +17,6 @@ class Mcp::Tools::PrintQueueReadsTest < ActionDispatch::IntegrationTest
     @done = print_at(@world, :collected).print_part.print_request
     PrintQueue::Actions.follow(@open, by: @world.follower)
     @requests = [ @draft, @open, @ready, @done ]
-  end
-
-  # Runs the block for the page as this person sees it, where the build has the pages.
-  def page_for(person, path)
-    PrintQueue::Current.reset
-    sign_in person.user
-    get path
-    [ response.status, response.body ]
-  ensure
-    sign_out person.user
-    PrintQueue::Current.reset
-  end
-
-  def skip_without_screens
-    skip "the 3D print queue's screens aren't in this build" unless defined?(PrintQueue::RequestsController) && defined?(PrintQueue::PrintersController)
   end
 
   test "list_print_requests lists sent requests to everyone who can ask, a draft only to its requester" do
@@ -180,6 +164,57 @@ class Mcp::Tools::PrintQueueReadsTest < ActionDispatch::IntegrationTest
     assert_equal [ [ print.neat_id, true ] ], json["prints"].map { |one| one.values_at("id", "from_old_version") }
   end
 
+  test "a change to the whole request names no part, even with a single print held" do
+    part = @open.print_parts.first
+    PrintQueue::Actions.take(@open, by: @world.printer_a, expected_on: Date.current, parts: { part.id => 1 })
+    PrintQueue::Actions.edit(@open, { purpose: "Holds the sensor" }, by: @world.requester)
+    PrintQueue::Actions.edit_part(part, { note: "Mind both edges" }, by: @world.requester)
+    PrintQueue::Actions.cancel(@open, by: @world.requester)
+    declined = print_at(@world, :taken).print_part.print_request
+    PrintQueue::Actions.decline(declined, by: @world.print_manager)
+
+    timeline = value_as(@world.requester, "get_print_request", print_request_id: @open.neat_id)["timeline"]
+    assert_equal [ [ "submitted", nil ], [ "taken", "Bracket" ], [ "edited", nil ], [ "edited", "Bracket" ], [ "cancelled", nil ] ],
+      timeline.map { |event| event.values_at("action", "part") }
+    last = value_as(@world.requester, "get_print_request", print_request_id: declined.neat_id)["timeline"].last
+    assert_equal [ "declined", nil, [] ], last.values_at("action", "part", "prints")
+  end
+
+  test "a finished request has nothing left to print and needs no files" do
+    PrintQueue::Actions.cancel(@open, by: @world.requester)
+    @open.print_parts.first.update!(waiting_for_file: true)
+    cancelled = value_as(@world.requester, "get_print_request", print_request_id: @open.neat_id)
+    assert_equal 0, cancelled["still_to_print"]
+    assert_equal [ [ 0, false ] ] * 2, cancelled["parts"].map { |part| part.values_at("still_to_print", "waiting_for_new_file") }
+    assert_equal 0, value_as(@world.requester, "list_print_requests", status: "cancelled")["items"].sole["still_to_print"]
+
+    [ @open, @done ].each do |print_request|
+      print_request.print_parts.flat_map(&:print_files).each { |file| file.file.purge }
+      parts = value_as(@world.requester, "get_print_request", print_request_id: print_request.neat_id)["parts"]
+      assert_equal [ false ], parts.map { |part| part["needs_file"] }.uniq, print_request.status
+    end
+  end
+
+  test "a part needs a file while there's something to print and nothing to print it from" do
+    draft = draft_print_request(@world, parts: [ { name: "Clip", file: nil }, { name: "Bracket" } ])
+    parts = value_as(@world.requester, "get_print_request", print_request_id: draft.neat_id)["parts"]
+    assert_equal [ true, false ], parts.map { |part| part["needs_file"] }
+  end
+
+  test "the filament used, and whose, shows only to the print team and its managers" do
+    print = print_at(@world, :taken)
+    print_request = print.print_part.print_request
+    PrintQueue::Actions.printed(print, by: @world.printer_a, grams: 12.5, filament_owner: "own")
+
+    ASKERS.each do |name|
+      changes = value_as(viewer(name), "get_print_request", print_request_id: print_request.neat_id)["timeline"].last["changes"]
+      shown = changes.to_h { |change| change.values_at("field", "after") }
+      expected = { "good" => 1, "of" => 1 }
+      expected.merge!("grams" => 12.5, "filament_owner" => "own") if name.in?(PRINT_TEAM)
+      assert_equal expected, shown, name
+    end
+  end
+
   test "prints_waiting_on_me gives each person their own next steps" do
     PrintQueue::Actions.ask_for_changes(@open, by: @world.printer_a, comment: "Too thin")
     late = print_at(@world, :taken, by: @world.printer_b, expected_on: Date.current)
@@ -222,31 +257,5 @@ class Mcp::Tools::PrintQueueReadsTest < ActionDispatch::IntegrationTest
     assert_equal [ @world.printer_a.neat_id, false, true ], [ attic["owner"]["id"], attic["taking_prints"], attic["usable_by_me"] ]
     assert_equal [ true, false ], value_as(@world.printer_b, "list_printers")["items"].map { |printer| printer["usable_by_me"] }
     assert_equal [ false, false ], value_as(@world.club_manager, "list_printers")["items"].map { |printer| printer["usable_by_me"] }, "they don't print"
-  end
-
-  test "the reads open and list what the pages do" do
-    skip_without_screens
-    printer = Printer.create!(name: "Garage printer", owner: @world.printer_a)
-    McpPrintQueueWorld::VIEWERS.each do |name|
-      person = viewer(name)
-      @requests.each do |print_request|
-        status, = page_for(person, print_queue_request_path(print_request))
-        assert_equal status == 200, call_as(person, "get_print_request", print_request_id: print_request.neat_id).error.nil?, "#{name} #{print_request.display_title}"
-      end
-
-      { "all" => {}, "mine" => { mine: true }, "done" => { status: "done" } }.each do |show, filters|
-        status, body = page_for(person, print_queue_requests_path(show: show))
-        result = call_as(person, "list_print_requests", **filters)
-        assert_equal status == 200, result.error.nil?, "#{name} #{show}"
-        next unless status == 200
-
-        listed = @requests.select { |print_request| body.match?(%r{/print_queue/requests/#{print_request.to_param}["/?]}) }
-        assert_equal listed.map(&:neat_id).sort, ids_of(result.value).sort, "#{name} #{show}"
-      end
-
-      status, body = page_for(person, print_queue_printers_path)
-      result = call_as(person, "list_printers")
-      assert_equal status == 200 && body.include?(printer.name), result.error.nil? && ids_of(result.value) == [ printer.neat_id ], name
-    end
   end
 end

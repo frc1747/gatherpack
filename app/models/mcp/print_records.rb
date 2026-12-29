@@ -88,6 +88,13 @@ module Mcp::PrintRecords
     ctx.allowed?(Printer, :index?)
   end
 
+  # Of a request or a part of it. Nobody prints the rest of a request that's over, and its page
+  # leaves the count out.
+  def still_to_print(record)
+    print_request = record.is_a?(PrintPart) ? record.print_request : record
+    print_request.finished? ? 0 : record.still_to_print
+  end
+
   # A draft's page is its form.
   def print_request_url(print_request)
     routes = Rails.application.routes.url_helpers
@@ -106,7 +113,7 @@ module Mcp::PrintRecords
       needed_by: date_json(print_request.needed_by),
       do_first: print_request.do_first?,
       part_count: print_request.print_parts.size,
-      still_to_print: print_request.still_to_print,
+      still_to_print: still_to_print(print_request),
       updated_at: time_json(print_request.updated_at)
     )
   end
