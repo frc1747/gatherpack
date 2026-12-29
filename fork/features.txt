@@ -78,6 +78,7 @@ feature/quiet-root-signin
 feature/orders
 feature/inventory
 feature/order-inventory
+feature/print-queue
 feature/attachment-limits
 feature/phone-notifications-connectors
 feature/search-form-asterisks
@@ -86,8 +87,10 @@ feature/people-search-phone
 feature/theme-palette
 feature/kiosk-manager-clock-out
 feature/my-gatherpack-orders
+feature/my-gatherpack-print-queue
 feature/my-gatherpack-inventory
 feature/mcp-orders
+feature/mcp-print-queue
 feature/calendar-note-badge
 feature/announcement-search
 feature/team-badge-membership

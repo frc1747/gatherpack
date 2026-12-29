@@ -88,6 +88,7 @@ Every login uses the password `password123`.
 | `admin@example.com` | Adam Admin | Admin; manages Northwind Community |
 | `manager@example.com` | Mara Manager | Manages Programs (Youth Program and Adult Education) only |
 | `member@example.com` | Ella Brown | An ordinary member of Facilities Crew |
+| `liam@example.com` | Liam | On the 3D Print Team: takes 3D prints; has one late and one started from an old file version |
 | `parent1@example.com` | Paula Miller | Guardian of Grace Miller (16) and Kate Moore (14) |
 | `parent2@example.com` | Owen Walker | Guardian of Olive Walker, who turns 18 within a month |
 | `kiosk@example.com` | Kiosk Account | The only member of the Kiosk team, for the kiosk screen |
@@ -99,9 +100,10 @@ Northwind Community (Organization)
 ├── Operations (Division)
 │   ├── Facilities Crew   (lead: Ava)
 │   └── Logistics Crew    (lead: Ben)
-└── Programs (Division)   (manager: Mara Manager)
-    ├── Youth Program     (lead: Chloe)
-    └── Adult Education   (lead: Dan)
+├── Programs (Division)   (manager: Mara Manager)
+│   ├── Youth Program     (lead: Chloe)
+│   └── Adult Education   (lead: Dan)
+└── 3D Print Team         (manager: Tara)
 Kiosk (Organization)      (Kiosk Account)
 ```
 
@@ -153,6 +155,8 @@ Cards `10000001` to `10000032`, one per Northwind person in last-name order. Typ
 **Inventory** (Inventory in the menu; turn on `feature_inventory`). The Build shop has cabinets, drawers, a wire shelf and a robot cart with two robots. Zip ties and heat shrink are running low, a shaft collar is out of stock and M5 nuts need a count. Motors, swerve modules and batteries are tracked one by one: open the Competition robot to see what is on it, take a motor off, and check a battery's readings. Isla Lopez manages Operations' stock; `member@` can record used, moved and counted.
 
 **Orders and inventory together.** On Reorder, "Order these" turns the low items into a draft request with their usual store filled in, and receiving an order puts the items back on their shelf.
+
+**3D prints** (3D Printing in the menu; turn on `feature_print_queue` if it is off). Fifteen requests in every state, with real STL, 3MF and STEP files. As `member@` (Ella): one is ready to pick up, one was sent back to her, and one is a draft. As `liam@`: open **To print**, take the Garden bed brackets, and move your own prints on. As `admin@`: Printers and its filament report, and 3D Printing on Setup.
 
 ## Safety
 

@@ -962,8 +962,9 @@ feature/phone-notifications-connectors:
   title: Phone notifications for forms, shifts and commitments
   emoji: "🔔"
   description: >-
-    Form reminders, shift reminders and changes, and "what I still owe"
-    messages can also reach a phone, for people who turn those topics on.
+    Form reminders, shift reminders and changes, order and 3D print
+    notices, and "what I still owe" messages can also reach a phone, for
+    people who turn those topics on.
   audience: Everyone
 
 feature/phone-notifications:
@@ -1033,6 +1034,20 @@ feature/attachment-limits:
       key: feature_orders, feature_inventory
       default: "off"
 
+feature/print-queue:
+  title: Ask for a 3D print
+  emoji: "🧊"
+  description: >-
+    Members upload a 3D file, say how many and what it's for, and send it.
+    Everyone on the print team sees one queue, takes what they can print,
+    on the group's printer or their own, and drops it off. The person who
+    asked hears when it's ready and where to pick it up.
+  audience: Everyone who can ask; the print team
+  settings:
+    - name: 3D Printing
+      key: feature_print_queue
+      default: "off"
+
 feature/my-gatherpack-orders:
   title: Your requests on your home page
   emoji: "🛒"
@@ -1056,6 +1071,32 @@ feature/my-gatherpack-inventory:
   settings:
     - name: Inventory
       key: feature_inventory
+      default: "off"
+
+feature/my-gatherpack-print-queue:
+  title: Your 3D prints on your home page
+  emoji: "🧊"
+  description: >-
+    Home shows prints ready to pick up, requests sent back to you and
+    prints of yours past their date, and tells the print team how many are
+    waiting for someone.
+  audience: Everyone who asks for prints; the print team
+  settings:
+    - name: 3D Printing
+      key: feature_print_queue
+      default: "off"
+
+feature/mcp-print-queue:
+  title: 3D prints for AI assistants
+  emoji: "🤖"
+  description: >-
+    A member's AI assistant can look up 3D print requests and printers, and
+    start a request, take a print or move it on, within the member's own
+    permissions and only when changes through AI are turned on.
+  audience: Members who use an AI assistant
+  settings:
+    - name: 3D Printing
+      key: feature_print_queue
       default: "off"
 
 feature/mcp-orders:
