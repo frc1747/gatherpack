@@ -128,6 +128,8 @@ gem "pmap", "~> 1"
 
 gem "jbuilder", "~> 2"
 
+gem "rubyzip", "~> 3.0", require: "zip"
+
 gem "hotwire_combobox", "~> 0.4.0", github: "braddoeswebdev/hotwire_combobox"
 
 gem "stripe", "~> 20"
