@@ -16,9 +16,12 @@
           <% end %>
           <% if current && !print_request.draft? %><small class="text-muted">version <%= current.version %></small><% end %>
         </legend>
-        <%= button_tag "Remove", type: "submit", name: "remove_part", value: part.id, class: "btn btn-sm btn-outline-danger",
-              data: { action: "print-queue-form#removePart" }, aria: { label: "Remove #{part.name_was}" } %>
+        <%= button_tag "Remove", type: "submit", name: "ask_remove_part", value: part.id, class: "btn btn-sm btn-outline-danger",
+              data: { action: "print-queue-form#removePart", question: print_request_remove_part_question(part) }, aria: { label: "Remove #{part.name_was}" } %>
       </div>
+      <% if params[:ask_remove_part] == part.id %>
+        <%= render "print_queue/parts/confirm_remove", part: part, question: print_request_remove_part_question(part), name: "remove_part", value: part.id %>
+      <% end %>
       <% if current && !current.stored? %>
         <p class="text-danger">This file isn't kept here any more. Upload it again.</p>
       <% elsif !part.design? %>
@@ -60,7 +63,7 @@
       <% end %>
       <% unless current&.stored? %><div class="mt-2"><%= file_box %></div><% end %>
 
-      <details class="print-queue-more" data-more>
+      <details class="print-queue-more" data-more <%= "open" if part.extra_files.any? { |file| file.id == params[:ask_remove_file] } %>>
         <summary>More details</summary>
         <div class="row g-2 pt-2">
           <div class="col-md-6">
@@ -112,9 +115,12 @@
             <% part.extra_files.each do |file| %>
               <div class="d-flex align-items-center gap-2 mb-2">
                 <span class="text-break"><%= file.filename %></span>
-                <%= button_tag "Remove", type: "submit", name: "remove_file", value: file.id, class: "btn btn-sm btn-outline-danger",
-                      data: { action: "print-queue-form#removeFile", url: print_queue_file_path(file) }, aria: { label: "Remove #{file.filename}" } %>
+                <%= button_tag "Remove", type: "submit", name: "ask_remove_file", value: file.id, class: "btn btn-sm btn-outline-danger",
+                      data: { action: "print-queue-form#removeFile", url: print_queue_file_path(file), question: print_request_remove_file_question(file) }, aria: { label: "Remove #{file.filename}" } %>
               </div>
+              <% if params[:ask_remove_file] == file.id %>
+                <%= render "print_queue/parts/confirm_remove", part: part, question: print_request_remove_file_question(file), name: "remove_file", value: file.id %>
+              <% end %>
             <% end %>
             <%= pf.label :extras, "Extra files (a drawing or photo)", class: "form-label" %>
             <%= pf.file_field :extras, multiple: true, include_hidden: false, class: "form-control", accept: PrintQueue::FileCheck::EXTRA_TYPES.keys.join(","),

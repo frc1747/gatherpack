@@ -117,7 +117,7 @@ class PrintQueueRequestsTest < ApplicationSystemTestCase
     end
   end
 
-  test "a refused file says why, stops the sending once, and doesn't get in the way of the next" do
+  test "a refused file says why, stops the sending once, and the second press sends" do
     with_print_queue(@world) do
       visit_as @world.requester, new_print_queue_request_path, WIDTHS["phone"]
       attach_file "Drop your files here, or choose them.", [ fixture("sliced.3mf"), fixture("cube.3mf") ]
@@ -125,7 +125,110 @@ class PrintQueueRequestsTest < ApplicationSystemTestCase
       assert_selector "[data-part]", count: 1
       fill_in "What's it for?", with: "Test"
       click_button "Send request"
+      assert_text "A file wasn't added."
+      assert_equal "draft", request_of_requester.status
+      click_button "Send request"
       assert_text "Request sent"
+    end
+  end
+
+  test "a file refused while another is still uploading stops the sending too" do
+    with_print_queue(@world) do
+      visit_as @world.requester, new_print_queue_request_path, WIDTHS["phone"]
+      fill_in "What's it for?", with: "Test"
+      hold_uploads_of "cube.3mf"
+      attach_file "Drop your files here, or choose them.", [ fixture("sliced.3mf"), fixture("cube.3mf") ]
+      assert_text "This file is already sliced for one printer."
+      click_button "Send request"
+      assert_text "Finishing the uploads first…"
+      release_uploads
+      assert_text "A file wasn't added."
+      assert_selector "[data-part]", count: 1
+      assert_text "This file is already sliced for one printer."
+      assert_equal "draft", request_of_requester.status
+      # The draft is saved, so nothing keeps Close here.
+      click_on "Close"
+      assert_current_path print_queue_requests_path
+    end
+  end
+
+  test "a field the browser stops the sending for doesn't stop the saving" do
+    with_print_queue(@world) do
+      visit_as @world.requester, new_print_queue_request_path, WIDTHS["phone"]
+      attach_file "Drop your files here, or choose them.", fixture("cube-binary.stl")
+      assert_selector "[data-part]", count: 1
+      fill_in "What's it for?", with: "Test"
+      hold_uploads_of "cube.3mf"
+      attach_file "Drop your files here, or choose them.", fixture("cube.3mf")
+      click_button "Send request"
+      assert_text "Finishing the uploads first…"
+      fill_in "How many?", with: "0"
+      release_uploads
+      assert_selector "[data-part]", count: 2
+      assert_equal "draft", request_of_requester.status
+
+      within(first("[data-part]")) { fill_in "How many?", with: "3" }
+      wait_until { request_of_requester.print_parts.first.quantity == 3 }
+      click_button "Send request"
+      assert_text "Request sent"
+    end
+  end
+
+  test "Close saves again what couldn't be saved while the connection was down" do
+    with_print_queue(@world) do
+      visit_as @world.requester, new_print_queue_request_path, WIDTHS["phone"]
+      assert_selector "[data-controller=print-queue-form]"
+      execute_script("window.realFetch = window.fetch; window.fetch = () => Promise.reject(new TypeError('offline'))")
+      choose "ASAP"
+      assert_text "Not saved yet: check your connection."
+      click_on "Close"
+      assert_text "Not saved yet: check your connection."
+      assert_current_path new_print_queue_request_path
+      execute_script("window.fetch = window.realFetch")
+      click_on "Close"
+      assert_current_path print_queue_requests_path
+      assert_equal Date.current, request_of_requester.needed_by
+    end
+  end
+
+  test "Remove on a sent request asks first" do
+    with_print_queue(@world) do
+      print_request = open_print_request(@world, parts: [ { name: "Left" }, { name: "Right" } ])
+      visit_as @world.requester, edit_print_queue_request_path(print_request), WIDTHS["phone"]
+      question = "Remove Left and its files? This happens right away and can't be undone."
+      dismiss_confirm(question) { find("button[aria-label='Remove Left']").click }
+      assert_selector "[data-part]", count: 2
+      assert_equal 2, print_request.print_parts.count
+      accept_confirm(question) { find("button[aria-label='Remove Left']").click }
+      assert_selector "[data-part]", count: 1
+      assert_equal %w[Right], print_request.print_parts.reload.map(&:name)
+    end
+  end
+
+  test "Add a comment is its own box beside Ask for changes" do
+    with_print_queue(@world) do
+      print_request = open_print_request(@world)
+      visit_as @world.printer_a, print_queue_request_path(print_request, step: "ask_for_changes"), WIDTHS["desktop"]
+      fill_in "Add a comment", with: "Looks good"
+      assert_field "What needs to change?", with: ""
+      click_button "Comment"
+      assert_selector "#timeline blockquote", text: "Looks good"
+      assert print_request.reload.open?
+    end
+  end
+
+  test "the list has Columns, remembered, beside sorting over every page" do
+    with_print_queue(@world) do
+      open_print_request(@world)
+      visit_as @world.requester, print_queue_requests_path, WIDTHS["desktop"]
+      click_button "Columns"
+      uncheck "Requester"
+      assert_no_selector "th", text: "Requester"
+      visit print_queue_requests_path(q: { s: "requested_by_name asc" })
+      assert_selector "th", text: "State"
+      assert_no_selector "th", text: "Requester"
+      click_link "Needed by"
+      assert_current_path(/needed_by/)
     end
   end
 
@@ -147,9 +250,9 @@ class PrintQueueRequestsTest < ApplicationSystemTestCase
       assert_field "Finishing", with: "Sand the top"
       wait_until { PrintPart.find_by(name: "Knob").finishing == "Sand the top" }
       assert_equal 1, PrintPart.find_by(name: "Knob").print_files.count
-      find("button[aria-label='Remove drawing.pdf']").click
+      accept_confirm("Remove drawing.pdf from Knob?") { find("button[aria-label='Remove drawing.pdf']").click }
       assert_no_text "drawing.pdf"
-      find("button[aria-label='Remove Knob']").click
+      accept_confirm("Remove Knob?") { find("button[aria-label='Remove Knob']").click }
       assert_no_selector "[data-part]"
       assert_empty PrintRequest.find_by!(requested_by: @world.requester).print_parts
     end
@@ -175,6 +278,27 @@ class PrintQueueRequestsTest < ApplicationSystemTestCase
     page.driver.browser.manage.window.resize_to(*size)
     sign_in person.user
     visit path
+  end
+
+  def request_of_requester
+    PrintRequest.find_by!(requested_by: @world.requester)
+  end
+
+  # Keeps a file's upload from starting until release_uploads.
+  def hold_uploads_of(name)
+    execute_script(<<~JS, name)
+      const held = arguments[0]
+      const send = XMLHttpRequest.prototype.send
+      window.heldUploads = []
+      XMLHttpRequest.prototype.send = function (body) {
+        if (body.get("file")?.name === held) window.heldUploads.push(() => send.call(this, body))
+        else send.call(this, body)
+      }
+    JS
+  end
+
+  def release_uploads
+    execute_script("window.heldUploads.forEach((upload) => upload())")
   end
 
   # By keyboard: the page scrolls smoothly, and a click during that misses.

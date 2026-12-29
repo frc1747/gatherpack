@@ -28,15 +28,15 @@
   <% if @print_requests.empty? %>
     <%= render "shared/empty_state" %>
   <% else %>
-    <div class="table-responsive">
+    <%= tag.div class: "table-responsive", data: column_chooser_data("print-queue-requests") do %>
       <table class="table table-striped align-middle">
         <thead>
           <tr>
-            <th><%= sort_link @q, :number, "Number" %></th>
-            <th>Name</th>
-            <th><%= sort_link @q, :requested_by_name, "Requester" %></th>
+            <th data-column-key="Number"><%= print_request_sort_link @q, :number, "Number" %></th>
+            <th data-column-chooser-fixed>Name</th>
+            <th data-column-key="Requester"><%= print_request_sort_link @q, :requested_by_name, "Requester" %></th>
             <th>Parts</th>
-            <th><%= sort_link @q, :needed_by, "Needed by" %></th>
+            <th data-column-key="Needed by"><%= print_request_sort_link @q, :needed_by, "Needed by" %></th>
             <th>State</th>
           </tr>
         </thead>
@@ -57,7 +57,7 @@
           <% end %>
         </tbody>
       </table>
-    </div>
+    <% end %>
     <%= paginate @print_requests %>
   <% end %>
 <% end %>

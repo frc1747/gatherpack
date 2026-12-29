@@ -2,9 +2,14 @@ import { Controller } from "@hotwired/stimulus"
 
 // The 3D print request form. Files upload one at a time, each with a progress
 // bar, and become parts of the draft; the first one starts the draft. A draft
-// also saves itself a moment after the requester stops typing. Sending waits
-// for saves and uploads under way, and stops if a file didn't make it.
+// also saves itself a moment after the requester stops typing. Every button
+// that leaves the form waits for saves and uploads under way, and stops once
+// if something didn't work since the last one (this.problem), so nobody sends
+// a request without a file they think is on it.
 // Without this script the same fields go with the form's own buttons.
+const NOT_ADDED = "A file wasn't added. See why beside it, then press again to go on without it."
+const NOT_REMOVED = "Something wasn't removed. Press again to go on with it still there."
+
 export default class extends Controller {
   static targets = [ "parts", "uploads", "uploadTemplate", "drop", "link", "status" ]
   static values = {
@@ -20,7 +25,8 @@ export default class extends Controller {
     this.saving = null
     this.dirty = false
     this.sending = false
-    this.failed = false
+    // What went wrong and hasn't been pointed out yet.
+    this.problem = null
     // Uploads and removals, one after the other.
     this.queue = Promise.resolve()
     this.waiting = 0
@@ -42,7 +48,8 @@ export default class extends Controller {
     this.timer = setTimeout(() => this.save(), this.delayValue)
   }
 
-  // Resolves to whether everything typed so far is saved.
+  // Resolves to whether everything typed so far is saved. What isn't stays
+  // dirty, so the next save or Close tries again.
   save() {
     clearTimeout(this.timer)
     if (this.saving) {
@@ -68,6 +75,7 @@ export default class extends Controller {
       const response = await fetch(this.element.action, { method: "POST", body, headers: this.headers(), credentials: "same-origin" })
       const data = await response.json().catch(() => ({}))
       if (!response.ok || !data.update_url) {
+        this.dirty = true
         this.setStatus(`Not saved yet: ${(data.errors || [ "try again." ]).join(" ")}`, true)
         return false
       }
@@ -75,6 +83,7 @@ export default class extends Controller {
       this.setStatus("Draft saved")
       return true
     } catch {
+      this.dirty = true
       this.setStatus("Not saved yet: check your connection.", true)
       return false
     }
@@ -104,25 +113,34 @@ export default class extends Controller {
 
   submit(event) {
     clearTimeout(this.timer)
-    if (this.saving || this.waiting > 0) {
-      event.preventDefault()
-      if (this.sending) return
-
+    if (!this.saving && this.waiting === 0 && !this.problem) {
       this.sending = true
-      this.failed = false
-      const submitter = event.submitter
-      this.setStatus(this.waiting > 0 ? "Finishing the uploads first…" : "Saving…")
-      this.settled().then(() => {
-        if (this.failed) {
-          this.sending = false
-          this.setStatus("A file wasn't added, so nothing was sent. Check the files, then try again.", true)
-        } else {
-          this.element.requestSubmit(submitter)
-        }
-      })
-    } else {
-      this.sending = true
+      return
     }
+    event.preventDefault()
+    if (this.sending) return
+
+    this.sending = true
+    const submitter = event.submitter
+    this.setStatus(this.waiting > 0 ? "Finishing the uploads first…" : "Saving…")
+    this.settled().then(() => {
+      // Not sending until the form really goes: the browser stops it here,
+      // without a word to this script, when a field isn't valid.
+      this.sending = false
+      if (this.stopForProblem()) return
+
+      this.setStatus("")
+      this.element.requestSubmit(submitter)
+    })
+  }
+
+  // Points out what went wrong, the first time only.
+  stopForProblem() {
+    if (!this.problem) return false
+
+    this.setStatus(this.problem, true)
+    this.problem = null
+    return true
   }
 
   // Answered, or never reached the server: either way typing saves again.
@@ -138,14 +156,16 @@ export default class extends Controller {
     }
   }
 
-  // The draft saves itself, so Close saves what's pending, then leaves.
+  // The draft saves itself, so Close saves what's pending, then leaves. It
+  // stays when that can't be saved; the status says why.
   async close(event) {
     event.preventDefault()
     const url = event.currentTarget.href
-    if (this.dirty) this.save()
-    this.failed = false
-    await this.settled()
-    if (this.failed || this.statusTarget.classList.contains("text-danger")) return
+    do {
+      await this.queue
+      if ((this.dirty || this.saving) && !(await this.save())) return
+    } while (this.waiting > 0 || this.dirty || this.saving)
+    if (this.stopForProblem()) return
 
     window.Turbo ? window.Turbo.visit(url) : window.location.assign(url)
   }
@@ -193,7 +213,7 @@ export default class extends Controller {
 
   inOrder(work) {
     this.waiting += 1
-    this.queue = this.queue.then(work).catch(() => { this.failed = true }).finally(() => { this.waiting -= 1 })
+    this.queue = this.queue.then(work).catch(() => { this.problem = NOT_ADDED }).finally(() => { this.waiting -= 1 })
     return this.queue
   }
 
@@ -244,7 +264,7 @@ export default class extends Controller {
   }
 
   uploadFailed(row, message) {
-    this.failed = true
+    this.problem = NOT_ADDED
     row.querySelector("[data-upload-bar]").remove()
     row.querySelector("[data-upload-percent]").textContent = ""
     row.querySelector("[data-upload-problem]").textContent = message
@@ -276,22 +296,36 @@ export default class extends Controller {
 
   removePart(event) {
     event.preventDefault()
+    if (!window.confirm(event.currentTarget.dataset.question)) return
+
     const part = event.target.closest("[data-part]")
     this.inOrder(async () => {
-      if (await this.request(part.dataset.partUrl, "DELETE")) this.part(part.dataset.part)?.remove()
+      if (await this.request(part.dataset.partUrl, "DELETE")) {
+        this.part(part.dataset.part)?.remove()
+      } else {
+        this.problem = NOT_REMOVED
+      }
     })
   }
 
   removeFile(event) {
     event.preventDefault()
-    const { url } = event.currentTarget.dataset
+    const { url, question } = event.currentTarget.dataset
+    if (!window.confirm(question)) return
+
     const id = event.target.closest("[data-part]").dataset.part
     this.inOrder(async () => {
       const data = await this.request(url, "DELETE")
-      if (data) this.showPart(id, data.html)
+      if (data) {
+        this.showPart(id, data.html)
+      } else {
+        this.problem = NOT_REMOVED
+      }
     })
   }
 
+  // A link that's refused stays in its box and goes with the form, so it's
+  // not a problem to stop for.
   addLink(event) {
     event.preventDefault()
     const field = (name) => this.linkTarget.querySelector(`[data-link="${name}"]`)
@@ -326,7 +360,6 @@ export default class extends Controller {
     } catch {
       errors = [ "Check your connection, then try again." ]
     }
-    this.failed = true
     if (problem) {
       problem.textContent = errors.join(" ")
     } else {

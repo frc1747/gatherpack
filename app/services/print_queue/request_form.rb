@@ -7,8 +7,8 @@
 #   files           uploads, each of which becomes a part
 #   link            { url, name } of a part kept online
 #
-# What was typed is saved all or nothing. Files are then added one by one, so
-# one that's refused doesn't lose the others. The page's script uploads each
+# What was typed is saved all or nothing. Files are added one by one, so one
+# that's refused doesn't lose the others. The page's script uploads each
 # file on its own instead; they come this way when there's no script.
 module PrintQueue
   class RequestForm
@@ -23,8 +23,14 @@ module PrintQueue
 
     # False, with #errors, when anything was refused.
     def save
-      save_fields
-      add_files if errors.empty?
+      if print_request.new_record? || print_request.draft?
+        add_files if save_fields
+      else
+        # Files first: lowering a quantity can finish a request, and then
+        # nothing more can be added.
+        add_files
+        save_fields
+      end
       errors.empty?
     end
 
@@ -35,38 +41,45 @@ module PrintQueue
 
     private
 
+    # Whether the fields were saved, whatever became of the files.
     def save_fields
+      refused = false
       PrintRequest.transaction do
-        save_request
-        save_parts
-        raise ActiveRecord::Rollback if errors.any?
+        refused = !save_request
+        refused |= !save_parts(assign_only: refused)
+        raise ActiveRecord::Rollback if refused
       end
-      @parts = nil if errors.empty?
+      @parts = nil unless refused
+      !refused
     end
 
     def save_request
-      attempt do
+      saved = attempt do
         if print_request.new_record?
           @print_request = PrintQueue::Actions.start_draft(by: @by, attributes: request_attributes)
         else
           PrintQueue::Actions.edit(print_request, request_attributes, by: @by)
         end
       end
-      print_request.assign_attributes(request_attributes) if errors.any?
+      print_request.assign_attributes(request_attributes) unless saved
+      saved
     end
 
-    def save_parts
-      refused = errors.any?
-      parts.each do |part|
+    # Only the parts that changed: the form sends every field of every part.
+    # Those asked for fewer times go last, as that can finish the request.
+    def save_parts(assign_only:)
+      changed = parts.filter_map do |part|
         values = part_params(part).slice(*PrintPart::EDITABLE_FIELDS)
-        next if values.empty?
-
-        if refused
-          part.assign_attributes(values)
-        else
-          attempt(part.name) { PrintQueue::Actions.edit_part(part, values, by: @by) }
-        end
+        name, quantity = part.name, part.quantity
+        part.assign_attributes(values)
+        [ part, name, values, part.quantity.to_i < quantity ] if part.changed?
       end
+      return true if assign_only
+
+      fewer, others = changed.partition(&:last)
+      (others + fewer).map do |part, name, values, _|
+        attempt(name) { PrintQueue::Actions.edit_part(part, values, by: @by) }
+      end.all?
     end
 
     def add_files
@@ -91,24 +104,32 @@ module PrintQueue
     end
 
     def request_attributes
-      @request_attributes ||= @params.slice(*PrintRequest::EDITABLE_FIELDS).tap do |attributes|
+      @request_attributes ||= typed(@params).slice(*PrintRequest::EDITABLE_FIELDS).tap do |attributes|
         pick = @params["needed_by_pick"]
-        attributes["needed_by"] = pick unless pick.nil? || pick == "pick"
+        attributes["needed_by"] = pick.presence unless pick.nil? || pick == "pick"
       end
     end
 
     def part_params(part)
-      @params.dig("parts", part.id).to_h
+      typed(@params.dig("parts", part.id).to_h)
+    end
+
+    # A box left empty is no change from nothing.
+    def typed(values)
+      values.transform_values { |value| value.is_a?(String) ? value.presence : value }
     end
 
     def upload?(value)
       value.respond_to?(:original_filename)
     end
 
+    # Whether it was allowed; if not, why joins the errors.
     def attempt(name = nil)
       yield
+      true
     rescue PrintQueue::Refused => e
       errors << [ name, e.message ].compact.join(": ")
+      false
     end
   end
 end

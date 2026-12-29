@@ -19,7 +19,7 @@
     <% end %>
   </ol>
   <% if policy(print_request).comment? %>
-    <%= form_with url: comment_print_queue_request_path(print_request), class: "no-print" do |f| %>
+    <%= form_with url: comment_print_queue_request_path(print_request), class: "no-print", namespace: "timeline" do |f| %>
       <%= f.label :comment, "Add a comment", class: "form-label" %>
       <%= f.text_area :comment, rows: 2, maxlength: 5000, class: "form-control mb-2", required: true %>
       <%= f.submit "Comment", class: "btn btn-secondary" %>

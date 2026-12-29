@@ -126,6 +126,66 @@ class PrintQueue::RequestsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "submit is the requester's alone" do
+    with_print_queue(@world) do
+      draft = draft_print_request(@world)
+      %i[follower teammate printer_a print_manager club_manager admin guardian].each do |name|
+        as @world[name]
+        post submit_print_queue_request_path(draft)
+        assert_response :not_found, name.to_s
+      end
+      as nil
+      post submit_print_queue_request_path(draft)
+      assert_redirected_to new_user_session_path
+      assert draft.reload.draft?
+
+      as @world.requester
+      post submit_print_queue_request_path(draft)
+      assert_redirected_to print_queue_request_path(draft)
+      assert draft.reload.open?
+      post submit_print_queue_request_path(draft)
+      assert_redirected_to root_path
+    end
+  end
+
+  test "only someone following stops following" do
+    with_print_queue(@world) do
+      print_request = open_print_request(@world)
+      PrintQueue::Actions.follow(print_request, by: @world.follower)
+      %i[requester teammate printer_a print_manager club_manager admin guardian].each do |name|
+        as @world[name]
+        delete follow_print_queue_request_path(print_request)
+        assert_response name == :guardian ? :not_found : :redirect, name.to_s
+      end
+      assert_equal [ @world.follower ], print_request.reload.followers.to_a
+      as @world.follower
+      delete follow_print_queue_request_path(print_request)
+      assert_redirected_to print_queue_request_path(print_request)
+      assert_empty print_request.reload.followers
+    end
+  end
+
+  test "signed out, nothing can be changed" do
+    with_print_queue(@world) do
+      print_request = open_print_request(@world)
+      PrintQueue::Actions.follow(print_request, by: @world.follower)
+      before = [ print_request.reload.attributes, PrintRequest.count, PrintRequestEvent.count ]
+      as nil
+      changes = %i[submit resubmit cancel decline ask_for_changes comment follow do_first keep_files duplicate].map do |action|
+        -> { post public_send(:"#{action}_print_queue_request_path", print_request), params: { comment: "Because" } }
+      end
+      changes << -> { delete follow_print_queue_request_path(print_request) }
+      changes << -> { delete print_queue_request_path(print_request) }
+      changes << -> { patch print_queue_request_path(print_request), params: { print_request: { purpose: "Mine" } } }
+      changes << -> { post print_queue_requests_path, params: { print_request: { purpose: "Mine" } } }
+      changes.each do |change|
+        change.call
+        assert_redirected_to new_user_session_path
+      end
+      assert_equal before, [ print_request.reload.attributes, PrintRequest.count, PrintRequestEvent.count ]
+    end
+  end
+
   test "nothing while the feature is off" do
     with_print_queue(@world, feature_print_queue: "false") do
       as @world.requester
@@ -204,6 +264,50 @@ class PrintQueue::RequestsControllerTest < ActionDispatch::IntegrationTest
       assert_select "th a[href*=?]", "search=a"
       get print_queue_requests_path(show: "all", q: { s: "number asc" })
       assert_equal [ hit, other ].map { |row| dom_id_for(row) }, css_select("tbody tr").map { |row| row["id"] }
+    end
+  end
+
+  test "digits find a number or a name; with # only the number" do
+    with_print_queue(@world) do
+      first = open_print_request(@world)
+      named = open_print_request(@world, title: "#{first.number} bearing holder")
+      as @world.requester
+      get print_queue_requests_path(show: "all", search: first.number.to_s)
+      assert_rows first, named
+      get print_queue_requests_path(show: "all", search: "##{first.number}")
+      assert_rows first
+      # Still only among those the search is limited to.
+      get print_queue_requests_path(show: "done", search: first.number.to_s)
+      assert_rows
+    end
+  end
+
+  test "How strong? shows what each strength is good for, after Not sure" do
+    with_print_queue(@world) do
+      as @world.requester
+      get edit_print_queue_request_path(draft_print_request(@world))
+      assert_equal [ "Not sure", "Just for looks: models, mockups, test fits", "Normal: most parts", "Strong: takes load or hits" ],
+        css_select("select[name$='[print_strength_id]'] option").map(&:text)
+    end
+  end
+
+  test "without script, Remove asks before it removes" do
+    with_print_queue(@world) do
+      print_request = open_print_request(@world, parts: [ { name: "Left" }, { name: "Right" } ])
+      left, right = print_request.print_parts.to_a
+      extra = PrintQueue::Actions.add_file(right, print_upload("drawing.png"), by: @world.requester)
+      as @world.requester
+      patch print_queue_request_path(print_request), params: { ask_remove_part: left.id }
+      follow_redirect!
+      assert_select ".alert p", "Remove Left and its files? This happens right away and can't be undone."
+      assert_select ".alert button[name=remove_part][value=?]", left.id
+      assert PrintPart.exists?(left.id)
+
+      patch print_queue_request_path(print_request), params: { ask_remove_file: extra.id }
+      follow_redirect!
+      assert_select "details[open] .alert p", /\ARemove drawing\.png from Right\?/
+      assert_select ".alert button[name=remove_file][value=?]", extra.id
+      assert PrintFile.exists?(extra.id)
     end
   end
 
@@ -378,6 +482,75 @@ class PrintQueue::RequestsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "asking for fewer can finish a request, with every part on the form and another changed too" do
+    with_print_queue(@world) do
+      print_request = open_print_request(@world, parts: [ { name: "A", quantity: 2 }, { name: "B", quantity: 1 } ])
+      a, b = print_request.print_parts.to_a
+      prints = PrintQueue::Actions.take(print_request, by: @world.printer_a, expected_on: Date.current, parts: { a.id => 1, b.id => 1 })
+      prints.each { |print| PrintQueue::Actions.printed(print, by: @world.printer_a) }
+      PrintQueue::Actions.drop_off(prints, by: @world.printer_a, place: handed_over_place)
+      as @world.requester
+      patch print_queue_request_path(print_request), params: { print_request: { purpose: print_request.purpose, parts: {
+        a.id => form_fields(a).merge(quantity: "1"), b.id => form_fields(b).merge(note: "Fits well") } } }
+      assert_redirected_to print_queue_request_path(print_request)
+      assert print_request.reload.done?
+      assert_equal [ 1, "Fits well" ], [ a.reload.quantity, b.reload.note ]
+    end
+  end
+
+  test "Send again on a request that saving just finished goes to its page" do
+    with_print_queue(@world) do
+      print = print_at(@world, :collected, print_request: open_print_request(@world))
+      part = print.print_part
+      part.update!(quantity: 2)
+      part.print_request.update!(status: :changes_requested, finished_at: nil)
+      as @world.requester
+      patch print_queue_request_path(part.print_request), params: { send_request: "1", print_request: { parts: { part.id => { quantity: "1" } } } }
+      assert_redirected_to print_queue_request_path(part.print_request)
+      assert part.print_request.reload.done?
+    end
+  end
+
+  test "saving with nothing changed leaves no timeline entry" do
+    with_print_queue(@world) do
+      print_request = open_print_request(@world, parts: [ { name: "A" }, { name: "B" } ])
+      as @world.requester
+      assert_no_difference -> { PrintRequestEvent.count } do
+        patch print_queue_request_path(print_request), params: { print_request: { purpose: print_request.purpose, needed_by: "", needed_by_pick: "",
+          parts: print_request.print_parts.to_h { |part| [ part.id, form_fields(part) ] } } }
+      end
+      assert_redirected_to print_queue_request_path(print_request)
+    end
+  end
+
+  test "a change to the whole request names no part, even when it affects one print" do
+    with_print_queue(@world) do
+      %i[cancel decline].each do |ending|
+        print_request = open_print_request(@world, parts: [ { name: "Bracket A" }, { name: "Bracket B" } ])
+        part = print_request.print_parts.first
+        PrintQueue::Actions.take(print_request, by: @world.printer_a, expected_on: Date.current, parts: { part.id => 1 })
+        PrintQueue::Actions.edit(print_request, { purpose: "Something else" }, by: @world.requester)
+        PrintQueue::Actions.edit_part(part, { note: "Careful" }, by: @world.requester)
+        PrintQueue::Actions.public_send(ending, print_request, by: ending == :cancel ? @world.requester : @world.print_manager)
+        as @world.requester
+        get print_queue_request_path(print_request)
+        lines = css_select("#timeline li > div:first-child").map { |line| line.text.strip }
+        assert_equal [ "Sent", "Took it to print · 1 × Bracket A", "Changed", "Changed · Bracket A", ending == :cancel ? "Cancelled" : "Declined" ], lines
+      end
+    end
+  end
+
+  test "the timeline says how many came out, not whose filament or how much" do
+    with_print_queue(@world) do
+      print = print_at(@world, :taken, quantity: 3)
+      print.print_part.print_request.events.create!(action: "printed", actor: @world.printer_a, print_part: print.print_part, print_job: print,
+        field_changes: { "good" => 2, "of" => 3, "rest" => "queue", "grams" => "12.5", "filament_owner" => "own" })
+      as @world.requester
+      get print_queue_request_path(print.print_part.print_request)
+      assert_equal [ "2 of 3 came out. The rest went back in the queue." ], css_select("#timeline li:last-child li").map(&:text)
+    end
+  end
+
   test "someone else's name, and what anyone types, is shown as text" do
     with_print_queue(@world) do
       print_request = open_print_request(@world, purpose: "<script>alert(1)</script>",
@@ -441,6 +614,8 @@ class PrintQueue::RequestsControllerTest < ActionDispatch::IntegrationTest
       assert_select "label", text: "Why is it declined?", count: 0
       get print_queue_request_path(print_request, step: "ask_for_changes")
       assert_select "form[action=?] textarea[required]", ask_for_changes_print_queue_request_path(print_request)
+      ids = css_select("main [id]").map { |node| node["id"] }
+      assert_equal ids.uniq, ids
       post ask_for_changes_print_queue_request_path(print_request), params: { comment: "" }
       assert_equal "Say what needs to change.", flash[:alert]
       post ask_for_changes_print_queue_request_path(print_request), params: { comment: "This wall is too thin to print." }
@@ -540,6 +715,11 @@ class PrintQueue::RequestsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  # A part's fields as the form sends them: all of them, blanks included.
+  def form_fields(part)
+    part.attributes.slice(*PrintPart::EDITABLE_FIELDS).transform_values(&:to_s)
+  end
 
   def dom_id_for(record)
     ActionView::RecordIdentifier.dom_id(record)

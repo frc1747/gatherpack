@@ -1,7 +1,7 @@
 <%# locals: (print_request:, step:) -%>
 <%# Ask for changes and Decline, which take a comment. %>
 <% asking = step == "ask_for_changes" %>
-<%= form_with url: (asking ? ask_for_changes_print_queue_request_path(print_request) : decline_print_queue_request_path(print_request)), class: "mb-4" do |f| %>
+<%= form_with url: (asking ? ask_for_changes_print_queue_request_path(print_request) : decline_print_queue_request_path(print_request)), class: "mb-4", namespace: step do |f| %>
   <%= f.label :comment, (asking ? "What needs to change?" : "Why is it declined?"), class: "form-label" %>
   <%= f.text_area :comment, rows: 2, maxlength: 5000, class: "form-control", required: asking, autofocus: true,
         placeholder: (asking ? "This wall is too thin to print." : nil) %>

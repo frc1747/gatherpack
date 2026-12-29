@@ -171,12 +171,14 @@ module PrintQueue
       params[:on] != "0"
     end
 
-    # By number ("142" or "#142"), name, part, what it's for, or who asked.
+    # By number ("#142"), or by name, part, what it's for or who asked.
+    # Digits alone are either: "608" is a request, or a 608 bearing holder.
     def search_for(text)
       text = text.to_s.strip
-      return { number_eq: text.delete("#") } if text.match?(/\A#?\d{1,9}\z/)
+      number = text[/\A#?(\d{1,9})\z/, 1]
+      return { number_eq: number } if number && text.start_with?("#")
 
-      { title_or_purpose_or_part_name_or_requested_by_name_i_cont: text }
+      { m: "or", title_or_purpose_or_part_name_or_requested_by_name_i_cont: text, number_eq: number }
     end
 
     # -- The form --------------------------------------------------------------
@@ -212,6 +214,7 @@ module PrintQueue
     end
 
     # The form's Remove buttons, when there's no script to send them alone.
+    # Each is asked about first (ask_remove_part, ask_remove_file).
     def remove_what_was_asked
       if params[:remove_part].present?
         PrintQueue::Actions.remove_part(@print_request.print_parts.find(params[:remove_part]), by: current_person)
@@ -221,6 +224,9 @@ module PrintQueue
     end
 
     def send_request
+      # Asking for fewer can leave nothing to do.
+      return back_to_request("Saved") if @print_request.finished?
+
       if @print_request.changes_requested?
         PrintQueue::Actions.resubmit(@print_request, by: current_person)
         back_to_request "Request sent again"
@@ -235,8 +241,9 @@ module PrintQueue
     end
 
     def stay_or_leave
-      stay = @print_request.draft? || params.values_at(:remove_part, :remove_file, :add_link).any?(&:present?)
-      redirect_to (stay ? edit_print_queue_request_path(@print_request) : print_queue_request_path(@print_request)),
+      asking = params.permit(:ask_remove_part, :ask_remove_file).to_h.compact_blank
+      stay = @print_request.draft? || asking.any? || params.values_at(:remove_part, :remove_file, :add_link).any?(&:present?)
+      redirect_to (stay ? edit_print_queue_request_path(@print_request, asking) : print_queue_request_path(@print_request)),
         notice: "Saved", status: :see_other
     end
 

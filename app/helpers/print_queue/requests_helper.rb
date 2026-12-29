@@ -28,8 +28,19 @@ module PrintQueue
       @print_list_rows ||= {}
       rows = (@print_list_rows[model] ||= model.ordered.to_a)
       rows.select { |row| row.active? || row.id == current_id }.map do |row|
-        [ row.try(:description).present? ? "#{row.name} (#{row.description})" : row.name, row.id ]
+        # "Strong: takes load or hits"
+        description = row.try(:description).to_s.sub(/\A[[:upper:]](?=[[:lower:]])/, &:downcase)
+        [ [ row.name, description.presence ].compact.join(": "), row.id ]
       end
+    end
+
+    # Remove works at once, on a sent request too, so it asks first.
+    def print_request_remove_part_question(part)
+      "Remove #{part.name_was}#{" and its files" if part.print_files.any?}? This happens right away and can't be undone."
+    end
+
+    def print_request_remove_file_question(file)
+      "Remove #{file.filename} from #{file.print_part.name_was}? This happens right away and can't be undone."
     end
 
     # The needed-by quick picks, each { label:, value:, checked: }. "pick"
@@ -46,6 +57,14 @@ module PrintQueue
       checked = needed_by ? picks.find { |pick| pick[:value] == needed_by.iso8601 } || picks[-2] : picks[-1]
       checked[:checked] = true
       picks
+    end
+
+    # -- The list --------------------------------------------------------------
+
+    # A heading that sorts every page of the list. Its name is marked, so
+    # Columns doesn't take the sort arrow for a part of it.
+    def print_request_sort_link(search, attribute, label)
+      sort_link(search, attribute) { tag.span(label, data: { column_chooser_label: true }) }
     end
 
     # -- The request page ------------------------------------------------------
@@ -173,19 +192,24 @@ module PrintQueue
     end
 
     # What the entry is about: the prints it moved, or the part it changed.
-    # Prints a change only affects aren't listed.
+    # Prints a change only affects aren't listed, and a change to the whole
+    # request names no part, though it records one when it affects one print.
     def print_request_timeline_subject(event)
+      return if event.action.in?(%w[cancelled declined])
+      return if event.action == "edited" && event.field_changes.keys.intersect?(PrintRequest::EDITABLE_FIELDS)
+
       prints = Array(event.field_changes["prints"])
-      if prints.any? && !event.action.in?(%w[edited file_added file_replaced file_removed cancelled declined])
+      if prints.any? && !event.action.in?(%w[edited file_added file_replaced file_removed])
         prints.map { |print| "#{print["quantity"]} × #{print["part"]}" }.to_sentence
       else
         event.print_part&.name
       end
     end
 
-    # The rest of what changed, a line each.
+    # The rest of what changed, a line each. Filament is for the filament
+    # report, not the timeline.
     def print_request_timeline_changes(event)
-      changes = event.field_changes.except("prints", "status", "version", "do_first", "keep_files")
+      changes = event.field_changes.except("prints", "status", "version", "do_first", "keep_files", "grams", "filament_owner")
       good, of, rest, fix, reprint = changes.values_at("good", "of", "rest", "fix", "reprint")
       lines = []
       lines << "#{good} of #{of} came out. #{rest == "queue" ? "The rest went back in the queue." : "The rest will be printed again."}" if of && good != of
