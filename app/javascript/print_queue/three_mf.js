@@ -20,6 +20,11 @@ const MAX_MODELS = 500
 // (330,000 corners and 660,000 triangles) takes a few seconds to open.
 const MAX_TAGS = 1_000_000
 const MAX_ATTRIBUTES = 5_000_000
+// Namespaces declared times tags. The browser looks a prefix up among all of
+// them, so a small file with many of both would take minutes to read.
+const MAX_LOOKUPS = 20_000_000
+// Longer than any twelve numbers.
+const MAX_TRANSFORM = 1000
 // Drawn each time the part turns.
 const MAX_TRIANGLES = 20_000_000
 const MAX_PLACED = 20_000
@@ -198,7 +203,7 @@ class ThreeMf {
 class Archive {
   constructor(buffer) {
     this.bytes = new Uint8Array(buffer)
-    this.left = { bytes: MAX_UNPACKED, tags: MAX_TAGS, attributes: MAX_ATTRIBUTES }
+    this.left = { bytes: MAX_UNPACKED, tags: MAX_TAGS, attributes: MAX_ATTRIBUTES, lookups: MAX_LOOKUPS }
     this.entries = new Map()
     // Reads the listing only.
     this.list(({ name, size, originalSize }) => {
@@ -233,7 +238,9 @@ class Archive {
     }
     this.spend("tags", tags)
     this.spend("attributes", attributes)
-    return parseXml(bytes)
+    const text = decode(bytes)
+    this.spend("lookups", tags * occurrences(text, "xmlns"))
+    return parseXml(text)
   }
 
   list(filter) {
@@ -251,10 +258,20 @@ function entryKey(name) {
   return name.replaceAll("\\", "/").replace(/^\//, "").toLowerCase()
 }
 
-function parseXml(bytes) {
-  // Says which encoding by its first bytes; a model is UTF-8 or UTF-16.
+// The first bytes say which encoding; a model is UTF-8 or UTF-16.
+function decode(bytes) {
   const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le" : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : "utf-8"
-  const page = new DOMParser().parseFromString(new TextDecoder(encoding).decode(bytes), "application/xml")
+  return new TextDecoder(encoding).decode(bytes)
+}
+
+function occurrences(text, word) {
+  let count = 0
+  for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + word.length)) count++
+  return count
+}
+
+function parseXml(text) {
+  const page = new DOMParser().parseFromString(text, "application/xml")
   if (page.doctype || page.getElementsByTagName("parsererror").length > 0) throw new Error("Not readable")
   return page.documentElement
 }
@@ -293,6 +310,7 @@ function readColor(text) {
 // for a point on the right, so the numbers go in as they come.
 function readTransform(text) {
   if (text === null) return new Matrix4()
+  if (text.length > MAX_TRANSFORM) throw new Error("Not a transform")
 
   const t = text.trim().split(/\s+/).map(Number)
   if (t.length !== 12 || !t.every(Number.isFinite)) throw new Error("Not a transform")

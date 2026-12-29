@@ -126,6 +126,22 @@ class PrintQueuePreviewTest < ApplicationSystemTestCase
     end
   end
 
+  test "a 3MF with many namespaces and many tags is refused before it's read" do
+    crowded = ->(names, tags) { solid_box(1, 1, 1, 1) + "<x #{(1..names).map { |n| %(xmlns:a#{n}="u#{n}") }.join(" ")}>#{"<a1:x/>" * tags}</x>" }
+    with_print_queue(@world) do
+      visit_as @world.requester, print_queue_requests_path, DESKTOP
+      assert_match "Too many lookups", meshes_of(three_mf(model_xml(crowded.call(2_000, 50_000), [ [ 1 ] ])))["problem"]
+      assert_equal 1, meshes_of(three_mf(model_xml(crowded.call(8, 50_000), [ [ 1 ] ])))["boxes"].size
+    end
+  end
+
+  test "a 3MF with an endless transform is refused" do
+    with_print_queue(@world) do
+      visit_as @world.requester, print_queue_requests_path, DESKTOP
+      assert_match "Not a transform", meshes_of(three_mf(model_xml([ solid_box(1, 1, 1, 1) ], [ [ 1, "1 " * 600 ] ])))["problem"]
+    end
+  end
+
   test "an object that can't be drawn isn't left out" do
     boolean = %(<object id="2"><booleanshape objectid="1"/></object>)
     empty = solid_box(2, 1, 1, 1).sub(%r{<triangles>.*</triangles>}, "<triangles/>")

@@ -35,17 +35,24 @@ class PrintQueuePrintingTest < ApplicationSystemTestCase
     find("summary[aria-label='#{label}']").click
   end
 
-  # Waits for the page's fonts and layout, so a click lands on the button it
+  # Waits for the page's fonts, layout and scrolling, so a click lands on the button it
   # was aimed at and not on what moved into its place.
   def settle
     evaluate_async_script(<<~JS)
       const done = arguments[0]
       const steady = (before) => requestAnimationFrame(() => requestAnimationFrame(() => {
-        const now = document.body.scrollHeight
+        const now = `${document.body.scrollHeight} ${window.scrollY}`
         now === before ? done(true) : steady(now)
       }))
       document.fonts.ready.then(() => steady(-1))
     JS
+  end
+
+  # A tick can scroll the page and change the bar under the list, moving the
+  # next box.
+  def tick(print)
+    settle
+    find("#tick_#{print.id}").click
   end
 
   test "take some, print them with one failing, and drop off what came out" do
@@ -119,16 +126,15 @@ class PrintQueuePrintingTest < ApplicationSystemTestCase
       assert_text "Tick several to move them on together."
       assert_no_button
     end
-    settle
-    find("#tick_#{first.id}").click
-    find("#tick_#{printing.id}").click
+    tick first
+    tick printing
     within("#print_batch") do
       assert_text "These can't move together: "
       assert_text "1 × Gear needs Printed"
       assert_no_button
     end
-    find("#tick_#{printing.id}").click
-    find("#tick_#{second.id}").click
+    tick printing
+    tick second
     within("#print_batch") do
       assert_text "2 ticked."
       click_on "Start"
@@ -136,12 +142,10 @@ class PrintQueuePrintingTest < ApplicationSystemTestCase
 
     assert_text "Started 1 × Bracket and 1 × Bracket."
     assert [ first, second ].all? { |print| print.reload.printing? }
-    settle
-    [ first, second, printing ].each { |print| find("#tick_#{print.id}").click }
+    [ first, second, printing ].each { |print| tick print }
     within("#print_batch") { click_on "Printed" }
     assert_text "as printed."
-    settle
-    [ first, second, printing ].each { |print| find("#tick_#{print.id}").click }
+    [ first, second, printing ].each { |print| tick print }
     within("#print_batch") do
       select "Print shelf", from: "Where?"
       click_on "Dropped off"
