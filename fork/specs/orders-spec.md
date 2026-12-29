@@ -70,7 +70,7 @@ Ledgers and Budgets are optional. Orders works with both turned off. Where the m
 A request has lines. Approval is per request; buying and receiving are per line. People ask for several things for one project, and vendors deliver partly and late.
 
 - **Vendor.** Name, website, `domains` (so a pasted link fills in the vendor), `part_number_pattern` (optional; a regular expression with one capture group that pulls the vendor part number out of a product link, §3.16), account note (customer number, tax-exempt status; visible to buyers only), `preferred`, `active`. Organization-wide. Buyers and admins manage vendors.
-- **Order request.** `team` (whose need; drives who approves and who sees it), `requested_by`, `needed_by` (optional), `title` (optional; blank takes the first line's description when submitted), `purpose` (why; optional, shown to approvers), `status` (§3.2), `funding_source` (§3.13; optional unless required by setting), watchers (other people who follow and may receive it). The requester can add watchers; anyone who can see a request can follow it themselves.
+- **Order request.** `team` (whose need; drives who approves and who sees it), `requested_by`, `needed_by` (required to submit), `asap`, `title` (optional; blank takes the first line's description when submitted), `purpose` (why; optional, shown to approvers), `status` (§3.2), `funding_source` (§3.13; optional unless required by setting), watchers (other people who follow and may receive it). The requester can add watchers; anyone who can see a request can follow it themselves.
 - **Line.** Belongs to a request. `description`, `manufacturer`, `manufacturer_part_number`, vendor (a `vendor`, an `other_vendor_name`, or neither for "Not sure"), `vendor_part_number`, `url`, `quantity` (whole number, default 1), `unit` ("each", "roll", "pack"), `units_per` (optional whole number: how many pieces one unit holds, so a "pack" of 100 is unit "pack", `units_per` 100; blank means 1), `estimated_unit_price`, `actual_unit_price`, `status` (§3.2), `purchase`, `funding_source` (blank means the request's), `note`, optional photo. Ordered. A line needs a `url` or a `description`; everything else is optional to the requester (§3.16).
 - **Request total.** Sum of lines' quantity × price (actual where known, else estimated), plus an optional estimated shipping amount on the request. Always computed, never typed.
 
@@ -240,7 +240,7 @@ Mailer and reminder pattern as in forms and sign-ups, so notices reach a person 
 **Member: ask for something.** Details in §3.16.
 1. **New request** from Home (§3.15), from **Purchasing → Orders**, or from a shared or prefilled link.
 2. Add items. Paste a link, or type what it is. A known vendor fills in from the link, and the part number too where the vendor has a pattern. Set the quantity. **Add another item.**
-3. Optional, under **More details**: when it's needed (quick picks), what it's for, the team if they're on more than one, and per item the store, part numbers, unit, pack size, price, a photo and a note.
+3. Optional, under **More details**: what it's for, the team if they're on more than one, and per item the store, part numbers, unit, pack size, price, a photo and a note.
 4. **Submit for approval.** The draft saves itself as they go.
 5. **My requests** shows each request's status and the timeline. Notices tell them as it moves, and **Receive** appears when something is ordered.
 
@@ -288,7 +288,7 @@ New tables, with plain names as upstream uses (`vendors`, `purchases`, `funding_
 | Table | Columns |
 |---|---|
 | `vendors` | `name`, `website`, `domains` (array), `part_number_pattern`, `account_note`, `preferred`, `active` |
-| `order_requests` | `team_id`, `requested_by_id`, `title`, `purpose`, `needed_by`, `status`, `funding_source_id`, `estimated_shipping_cents`, `approved_total_cents`, `submitted_at`, `approved_at`, `closed_at` |
+| `order_requests` | `team_id`, `requested_by_id`, `title`, `purpose`, `needed_by`, `asap`, `status`, `funding_source_id`, `estimated_shipping_cents`, `approved_total_cents`, `submitted_at`, `approved_at`, `closed_at` |
 | `order_request_watchers` | `order_request_id`, `person_id` |
 | `order_lines` | `order_request_id`, `position`, `description`, `manufacturer`, `manufacturer_part_number`, `vendor_id`, `other_vendor_name`, `other_vendor_reason`, `vendor_part_number`, `url`, `quantity`, `unit`, `units_per`, `estimated_unit_price_cents`, `actual_unit_price_cents`, `status`, `purchase_id`, `funding_source_id`, `expected_on`, `item_type`, `item_id`, `note`; photo attachment |
 | `order_approvals` | `order_request_id`, `step_key`, `approver_id`, `decision`, `comment`, `cleared_at` (set when a material change voids it) |
@@ -362,7 +362,7 @@ There's always a way to ask without a link or a known vendor. A description plus
 - **New request** on Home (§3.15) and in the Purchasing menu.
 - `/orders/requests/new?url=…` opens the form with that link already pasted, so a bookmark or a phone shortcut can send the page the student is looking at. Registering GatherPack as a phone share target belongs with making it an installable app, outside orders.
 
-**Needed by.** Quick picks: **ASAP** (today), **This week**, **Before [next event]** (the next event on the team's calendar, when there is one), **Pick a date**, and **No rush** (blank). Blank sorts last everywhere `needed_by` sorts.
+**Due by** (`needed_by`) and **ASAP** (`asap`). Two fields, as on the 3D print form: a date, which must be given to submit and can't be in the past, and a tick box. The date starts empty. ASAP is only a flag: it shows as a badge and sorts first, and the date is needed either way. A draft can be saved without a date; a copy starts with neither. Orders sent before this rule may have no date: they show "No due date", sort last, and can still be edited and moved on without one.
 
 **Drafts.** The form saves itself as a draft as the requester types. **Submit for approval** is the only button. A draft appears under Your orders and My requests, where it can be finished or deleted.
 
