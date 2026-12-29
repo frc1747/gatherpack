@@ -133,14 +133,17 @@ class MyGatherpackOrdersTest < ActionDispatch::IntegrationTest
 
   test "to-dos sort by needed by with blanks last, and a request past its date comes first" do
     home do
-      submitted_request(@world, title: "No date")
-      submitted_request(@world, title: "Later", needed_by: 10.days.from_now.to_date)
+      submitted_request(@world, title: "No date", needed_by: nil)
+      submitted_request(@world, title: "Later", needed_by: 10.days.from_now.to_date, asap: true)
       submitted_request(@world, title: "Overdue", needed_by: 2.days.ago.to_date)
       sign_in @world.mentor.user
 
       get root_path
 
       assert_equal [ "Overdue", "Later", "No date" ], row_titles
+      assert_select ".mg-row", text: /Later/ do
+        assert_select ".mg-row-detail", text: /\AASAP · /
+      end
       assert_select "h1", text: /3 things to do/
     end
   end

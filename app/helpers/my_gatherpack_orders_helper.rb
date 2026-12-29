@@ -21,7 +21,7 @@ module MyGatherpackOrdersHelper
     when :update
       order_item(todo, order_request.display_title, truncate(todo.comment.to_s, length: 80), orders_request_path(order_request), "Update", "cart-shopping")
     when :buy
-      order_item(todo, "#{pluralize(todo.count, "item")} to buy", todo.needed_by && "Earliest needed #{l todo.needed_by, format: :short}", to_buy_orders_purchases_path, "Open To buy", "credit-card")
+      order_item(todo, "#{pluralize(todo.count, "item")} to buy", todo.needed_by && "Earliest due by #{l todo.needed_by, format: :short}", to_buy_orders_purchases_path, "Open To buy", "credit-card")
     when :resolve
       order_item(todo, order_request.display_title, "Problem with a delivery", orders_request_path(order_request), "Resolve", "triangle-exclamation")
     when :receive
@@ -30,6 +30,7 @@ module MyGatherpackOrdersHelper
   end
 
   def order_item(todo, title, detail, path, action, icon)
+    detail = [ ("ASAP" if todo.asap), detail.presence ].compact.join(" · ").presence
     MyGatherpack::Item.new(title: title, detail: detail, at: todo.needed_by, path: path, action: action, icon: icon)
   end
 end
