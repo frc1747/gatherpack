@@ -1,7 +1,7 @@
 <% breadcrumb :intake_registration_waiting, @registration %>
 
 <div class="card">
-  <%= render "shared/page_header", title: "Waiting to finish", summary: "People signed up at the kiosk who haven't opened their invitation yet. Only managers see this." %>
+  <%= render "shared/page_header", title: "Waiting to finish" %>
   <div class="card-body">
     <% if @entries.any? %>
       <div class="table-responsive" <%= tag.attributes(data: column_chooser_data("intake-waiting")) %>>
