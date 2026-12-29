@@ -17,6 +17,7 @@ namespace :print_queue do
       get :download_all
     end
     resources :parts, only: %i[create update destroy] do
+      get :size, on: :member
       resources :files, only: :create do
         post :replace, on: :collection
       end

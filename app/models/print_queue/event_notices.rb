@@ -13,7 +13,8 @@ module PrintQueue
   class EventNotices
     # What the fields of an "edited" entry are called; the rest read as
     # their column does.
-    FIELD_NAMES = { "url" => "Link", "orientation" => "Which way up", "must_fit" => "Must fit exactly", "infill_percent" => "Infill (%)" }.freeze
+    FIELD_NAMES = { "url" => "Link", "orientation" => "Which way up", "must_fit" => "Must fit exactly", "infill_percent" => "Infill (%)",
+      "needed_by" => "Due by" }.freeze
 
     def self.handle(event)
       return unless PrintQueue.enabled?
@@ -124,6 +125,7 @@ module PrintQueue
     def change_lines
       event.field_changes.except("prints").filter_map do |field, pair|
         next unless pair.is_a?(Array)
+        next pair.last ? "Marked ASAP" : "No longer ASAP" if field == "asap"
 
         "#{FIELD_NAMES[field] || field.humanize}: #{pair.map { |value| value.presence || "blank" }.join(" → ")}"
       end

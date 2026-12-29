@@ -103,7 +103,7 @@ class PrintQueue::NoticesTest < ActiveSupport::TestCase
       sent = open_print_request(@world, parts: [ { name: "Clip", quantity: 2 } ])
       @actions.take(sent, by: @printer, expected_on: Date.current, parts: { sent.print_parts.first.id => 1 })
       told = emailed_by do
-        [ Date.tomorrow, nil, Date.tomorrow ].each { |date| @actions.edit(sent, { needed_by: date }, by: @requester) }
+        [ Date.tomorrow, Date.current + 30, Date.tomorrow ].each { |date| @actions.edit(sent, { needed_by: date }, by: @requester) }
       end
       assert_equal addresses(*(print_team - [ @printer ]), @printer, @printer, @printer), told
       assert_match "Nobody has taken 1 × Clip", email_to(@world.printer_b)
@@ -376,12 +376,8 @@ class PrintQueue::NoticesTest < ActiveSupport::TestCase
   test "a notice that fails doesn't undo the change" do
     with_print_queue(@world, prints_notices: "each") do
       sent = open_print_request(@world)
-      original = PrintNotices.instance_method(:taken)
-      PrintNotices.define_method(:taken) { |*, **| raise "no mail today" }
-      @actions.take(sent, by: @printer, expected_on: Date.current)
+      with_failing_notice(:taken) { @actions.take(sent, by: @printer, expected_on: Date.current) }
       assert_equal 1, sent.reload.print_jobs.count
-    ensure
-      PrintNotices.define_method(:taken, original)
     end
   end
 end

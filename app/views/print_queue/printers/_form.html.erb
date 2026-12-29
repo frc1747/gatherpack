@@ -18,7 +18,7 @@
           <% end %>
         </div>
       </fieldset>
-      <%= f.input :nozzle, label: "Nozzle size (mm)", as: :numeric, input_html: { min: 0, step: "any", inputmode: "decimal", style: "max-width: 8rem" } %>
+      <%= render "print_queue/printers/nozzles", nozzles: @nozzles %>
       <fieldset class="mb-3">
         <legend class="form-label fs-6">Materials it can print</legend>
         <%= hidden_field_tag "printer[print_material_ids][]", "", id: nil %>

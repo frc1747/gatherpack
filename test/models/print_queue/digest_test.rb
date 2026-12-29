@@ -147,10 +147,7 @@ class PrintQueue::DigestTest < ActiveSupport::TestCase
   test "the feature's own email goes to each person once a day, and again after one that failed" do
     with_print_queue(@world) do
       sent = open_print_request(@world)
-      original = PrintNotices.instance_method(:digest)
-      PrintNotices.define_method(:digest) { |*| raise "no mail today" }
-      assert_equal 0, PrintQueue::Reminders.digest
-      PrintNotices.define_method(:digest, original)
+      with_failing_notice(:digest) { assert_equal 0, PrintQueue::Reminders.digest }
 
       team = addresses(@printer, @world.printer_b, @world.print_manager, @world.resin_printer)
       assert_equal team, emailed_by { PrintQueue::DigestJob.perform_now }
@@ -163,8 +160,6 @@ class PrintQueue::DigestTest < ActiveSupport::TestCase
         open_print_request(@world)
         assert_includes emailed_by { PrintQueue::DigestJob.perform_now }, @printer.user.email
       end
-    ensure
-      PrintNotices.define_method(:digest, original)
     end
   end
 

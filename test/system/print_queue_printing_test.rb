@@ -35,17 +35,37 @@ class PrintQueuePrintingTest < ApplicationSystemTestCase
     find("summary[aria-label='#{label}']").click
   end
 
-  # Waits for the page's fonts and layout, so a click lands on the button it
+  # Waits for the page's fonts, layout and scrolling, so a click lands on the button it
   # was aimed at and not on what moved into its place.
   def settle
     evaluate_async_script(<<~JS)
       const done = arguments[0]
       const steady = (before) => requestAnimationFrame(() => requestAnimationFrame(() => {
-        const now = document.body.scrollHeight
+        const now = `${document.body.scrollHeight} ${window.scrollY}`
         now === before ? done(true) : steady(now)
       }))
       document.fonts.ready.then(() => steady(-1))
     JS
+  end
+
+  # SCREENSHOTS=dir keeps a picture of the page at each width.
+  def keep_picture(name)
+    return if ENV["SCREENSHOTS"].blank?
+
+    { "phone" => [ 390, 1500 ], "desktop" => [ 1400, 1500 ] }.each do |width, size|
+      page.driver.browser.manage.window.resize_to(*size)
+      settle
+      page.save_screenshot(File.join(ENV["SCREENSHOTS"], "600-#{name}-#{width}.png"))
+    end
+    page.driver.browser.manage.window.resize_to(390, 800)
+    settle
+  end
+
+  # A tick can scroll the page and change the bar under the list, moving the
+  # next box.
+  def tick(print)
+    settle
+    find("#tick_#{print.id}").click
   end
 
   test "take some, print them with one failing, and drop off what came out" do
@@ -89,6 +109,36 @@ class PrintQueuePrintingTest < ApplicationSystemTestCase
     assert_no_sideways_scrolling
   end
 
+  test "nozzles are added and removed on the printer form" do
+    turn_on
+    sign_in @world.printer_a.user
+    visit new_print_queue_printer_path
+    fill_in "Name", with: "Desk printer"
+    fill_in "Size (mm)", with: "0.4"
+    select "Hardened", from: "Type"
+    click_on "Add nozzle"
+    within all("[data-print-queue-nozzles-target=row]", count: 2).last do
+      fill_in "Size (mm)", with: "0.2"
+      select "Stainless", from: "Type"
+    end
+    keep_picture "printer-form"
+    assert_no_sideways_scrolling
+    click_on "Save"
+    assert_text "0.4 mm hardened (default), 0.2 mm stainless"
+
+    settle
+    click_on "Edit"
+    assert_text "Edit Desk printer"
+    settle
+    first("label", text: "Remove").click
+    assert_selector "[data-print-queue-nozzles-target=row]", count: 2 # the other, and the blank one
+    assert first("input[type=radio]").checked?
+    settle
+    click_on "Save"
+    assert_text "0.2 mm stainless (default)"
+    assert_equal 1, PrinterNozzle.count
+  end
+
   test "typing a day picks a date" do
     turn_on
     print_request = open_print_request(@world)
@@ -119,16 +169,15 @@ class PrintQueuePrintingTest < ApplicationSystemTestCase
       assert_text "Tick several to move them on together."
       assert_no_button
     end
-    settle
-    find("#tick_#{first.id}").click
-    find("#tick_#{printing.id}").click
+    tick first
+    tick printing
     within("#print_batch") do
       assert_text "These can't move together: "
       assert_text "1 × Gear needs Printed"
       assert_no_button
     end
-    find("#tick_#{printing.id}").click
-    find("#tick_#{second.id}").click
+    tick printing
+    tick second
     within("#print_batch") do
       assert_text "2 ticked."
       click_on "Start"
@@ -136,12 +185,10 @@ class PrintQueuePrintingTest < ApplicationSystemTestCase
 
     assert_text "Started 1 × Bracket and 1 × Bracket."
     assert [ first, second ].all? { |print| print.reload.printing? }
-    settle
-    [ first, second, printing ].each { |print| find("#tick_#{print.id}").click }
+    [ first, second, printing ].each { |print| tick print }
     within("#print_batch") { click_on "Printed" }
     assert_text "as printed."
-    settle
-    [ first, second, printing ].each { |print| find("#tick_#{print.id}").click }
+    [ first, second, printing ].each { |print| tick print }
     within("#print_batch") do
       select "Print shelf", from: "Where?"
       click_on "Dropped off"

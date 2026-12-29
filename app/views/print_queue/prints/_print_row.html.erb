@@ -29,20 +29,21 @@
         <div><%= print_part_choices(part) %></div>
       <% end %>
       <div class="small text-muted">
-        <%= [
+        <%= safe_join([
           ("#{print.person.identifier_name} has it" if !mine && print.in_hand?),
           ("Printed by #{print.person.identifier_name}" if !mine && (print.ready? || print.collected?)),
           ("#{print.overdue? ? "Was due" : "Ready"} #{print_day(print.expected_on)}" if print.in_hand? && print.expected_on),
-          ("Needed by #{print_day(print_request.needed_by)}" if full && print_request.needed_by),
+          (print_due_text(print_request) if full),
           ("On #{print.printer.name}" if print.printer && policy(Printer).index?),
           (print.pickup_place.name if print.pickup_place && (print.ready? || print.collected?)),
           (print.note if print.rejected?)
-        ].compact.join(" · ") %>
+        ].compact, " · ") %>
       </div>
       <% if print.from_old_version? && print.live? %>
         <div class="text-danger">Made from version <%= print.print_file.version %>. Version <%= part.current_file.version %> is newer.</div>
       <% end %>
       <% if full %>
+        <%= render "print_queue/parts/size", part: part %>
         <div><%= print_part_downloads(part) %></div>
         <%= render "print_queue/prints/instructions", part: part %>
       <% end %>

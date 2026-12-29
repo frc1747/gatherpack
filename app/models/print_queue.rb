@@ -53,6 +53,13 @@ module PrintQueue
     time.in_time_zone(Time.find_zone(Settings[:time_zone].presence) || "UTC")
   end
 
+  # ", due by Thu Jan 1, ASAP", to go on the end of a sentence's words about
+  # it in a notice or summary.
+  def self.due_text(print_request)
+    date = print_request.needed_by
+    "#{", due by #{date.strftime("%a %b %-d")}" if date}#{", ASAP" if print_request.asap?}"
+  end
+
   # Whether url is an http or https link with a host, so it's safe to show
   # as one.
   def self.web_link?(url)

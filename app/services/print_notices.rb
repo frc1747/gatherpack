@@ -43,7 +43,7 @@ class PrintNotices
   # as for a new urgent request. except: those told about the edit itself.
   def now_needed_soon(print_request, except: [], by: nil)
     deliver(hearing_now(PrintQueue::Recipients.print_team - except, urgent: true), "Needed soon: #{print_request.display_title}", by: by) do
-      "<p>#{h(print_request.display_title)} is now needed by #{h(day(print_request.needed_by))}. " \
+      "<p>#{h(print_request.display_title)} is now due by #{h(day(print_request.needed_by))}#{" (ASAP)" if print_request.asap?}. " \
         "Nobody has taken #{h(left_to_take(print_request))} yet.</p><p>What it's for: #{h(print_request.purpose)}</p>#{details(print_request)}"
     end
   end
@@ -148,7 +148,7 @@ class PrintNotices
   # Needed soon with parts nobody has taken: the print team.
   def needed_soon(print_request)
     deliver(hearing_now(PrintQueue::Recipients.print_team, urgent: true), "Needed soon: #{print_request.display_title}") do
-      "<p>#{h(print_request.display_title)} #{print_request.needed_by < PrintQueue.today ? "was" : "is"} needed by #{h(day(print_request.needed_by))}, " \
+      "<p>#{h(print_request.display_title)} #{print_request.needed_by < PrintQueue.today ? "was" : "is"} due by #{h(day(print_request.needed_by))}#{" (ASAP)" if print_request.asap?}, " \
         "and nobody has taken #{h(left_to_take(print_request))} yet.</p>#{details(print_request)}"
     end
   end
@@ -268,7 +268,7 @@ class PrintNotices
   end
 
   def needed_by_text(print_request)
-    print_request.needed_by ? ", needed by #{day(print_request.needed_by)}" : ""
+    PrintQueue.due_text(print_request)
   end
 
   def expected_text(date)

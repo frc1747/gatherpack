@@ -4,7 +4,7 @@ module PrintQueue
   class PrintersController < BaseController
     include PrintDetails
 
-    FIELDS = %i[name model bed_x bed_y bed_z nozzle note taking_prints active].freeze
+    FIELDS = %i[name model bed_x bed_y bed_z note taking_prints active].freeze
 
     before_action :set_printer, only: %i[show edit update destroy]
 
@@ -16,7 +16,7 @@ module PrintQueue
       @retired = params[:status] == "retired"
       @active_count = printers.active.count
       @retired_count = printers.where(active: false).count
-      @printers = printers.where(active: !@retired).includes(:owner, :print_materials)
+      @printers = printers.where(active: !@retired).includes(:owner, :print_materials, printer_nozzles: :print_nozzle_type)
         .sort_by { |printer| [ printer.group_owned? ? 0 : 1, printer.name.downcase ] }
       @current = policy_scope(PrintJob).printing.where(printer_id: @printers.map(&:id)).includes(:person, :print_part).order(:started_at).group_by(&:printer_id)
     end
@@ -34,6 +34,7 @@ module PrintQueue
       @printer.owner = current_person unless policy(@printer).set_owner?
       authorize @printer
       @material_ids = []
+      @nozzles = PrintQueue::NozzleRows.new(@printer)
     end
 
     # POST /print_queue/printers
@@ -51,6 +52,7 @@ module PrintQueue
     # GET /print_queue/printers/1/edit
     def edit
       @material_ids = @printer.print_material_ids
+      @nozzles = PrintQueue::NozzleRows.new(@printer)
     end
 
     # PATCH/PUT /print_queue/printers/1
@@ -89,6 +91,16 @@ module PrintQueue
       end
       posted = params.dig(:printer, :print_material_ids)
       @material_ids = posted ? PrintMaterial.where(id: posted).ids : @printer.print_material_ids
+      @nozzles = PrintQueue::NozzleRows.new(@printer, nozzle_params)
+    end
+
+    # Nil when the rows weren't on the form that was sent.
+    def nozzle_params
+      return unless params[:printer]&.key?(:default_nozzle)
+
+      rows = params[:printer][:nozzles]
+      keys = rows.respond_to?(:keys) ? rows.keys.select { |key| rows[key].respond_to?(:permit) } : []
+      { default_nozzle: params[:printer][:default_nozzle].to_s, nozzles: keys.to_h { |key| [ key, rows[key].permit(:size, :print_nozzle_type_id, :remove).to_h ] } }
     end
 
     # Someone on the print team, whoever has it now, or nobody (the group's).
@@ -100,11 +112,15 @@ module PrintQueue
       helpers.printer_owner_choices(@printer).find { |person| person.id == id } || raise(PrintQueue::Refused, "Choose someone on the print team.")
     end
 
-    # The printer and its materials, or neither. Materials are added and
-    # removed one at a time so each is on record.
+    # The printer with its materials and nozzles, or none of it. Materials
+    # and nozzles are added and removed one at a time so each is on record.
     def save
       Printer.transaction do
-        next false unless @printer.save
+        # Both are checked, so every mistake shows at once.
+        nozzles_valid = @nozzles.valid?
+        next false unless @printer.valid? && nozzles_valid && @printer.save
+
+        @nozzles.save!
 
         @printer.printer_materials.where.not(print_material_id: @material_ids).destroy_all
         (@material_ids - @printer.printer_materials.pluck(:print_material_id)).each do |id|

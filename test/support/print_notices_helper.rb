@@ -37,6 +37,20 @@ module PrintNoticesHelper
     config.define_method(:delivery_for, original)
   end
 
+  # Makes PrintNotices' own method raise for the block, also when a connector
+  # is prepended onto the class: instance_method alone would give the
+  # connector's.
+  def with_failing_notice(name)
+    original = PrintNotices.instance_method(name)
+    original = original.super_method until original.owner == PrintNotices
+    visibility = PrintNotices.private_method_defined?(name) ? :private : :public
+    PrintNotices.define_method(name) { |*, **| raise "no mail today" }
+    yield
+  ensure
+    PrintNotices.define_method(name, original)
+    PrintNotices.send(visibility, name)
+  end
+
   # What GatherPack::Digests.handles? says for the block, whether or not
   # that seam is merged here.
   def with_summaries(handles:)

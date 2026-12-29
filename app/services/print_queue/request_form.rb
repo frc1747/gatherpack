@@ -1,11 +1,10 @@
 # The 3D print request form, saved through PrintQueue::Actions. params:
 #
-#   title, purpose, needed_by
-#   needed_by_pick  the quick pick: a date, "" (no rush) or "pick" (needed_by)
-#   parts           { part id => PrintPart::EDITABLE_FIELDS, plus file (its
-#                     model) and extras (files to go with it) }
-#   files           uploads, each of which becomes a part
-#   link            { url, name } of a part kept online
+#   title, purpose, needed_by, asap
+#   parts  { part id => PrintPart::EDITABLE_FIELDS, plus file (its model) and
+#            extras (files to go with it) }
+#   files  uploads, each of which becomes a part
+#   link   { url, name } of a part kept online
 #
 # What was typed is saved all or nothing. Files are added one by one, so one
 # that's refused doesn't lose the others. The page's script uploads each
@@ -104,10 +103,7 @@ module PrintQueue
     end
 
     def request_attributes
-      @request_attributes ||= typed(@params).slice(*PrintRequest::EDITABLE_FIELDS).tap do |attributes|
-        pick = @params["needed_by_pick"]
-        attributes["needed_by"] = pick.presence unless pick.nil? || pick == "pick"
-      end
+      @request_attributes ||= typed(@params).slice(*PrintRequest::EDITABLE_FIELDS)
     end
 
     def part_params(part)

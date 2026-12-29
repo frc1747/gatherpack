@@ -9,8 +9,8 @@
       <dd><%= printer_owner_name(@printer) %></dd>
       <dt>Bed size (width × depth × height)</dt>
       <dd><%= printer_bed(@printer) || "Not given" %></dd>
-      <dt>Nozzle size</dt>
-      <dd><%= @printer.nozzle ? "#{printer_number(@printer.nozzle)} mm" : "Not given" %></dd>
+      <dt>Nozzles</dt>
+      <dd><%= printer_nozzles_text(@printer) || "Not given" %></dd>
       <dt>Materials it can print</dt>
       <dd><%= @printer.print_materials.sort_by(&:position).map(&:name).to_sentence.presence || "Not given" %></dd>
       <% if @printer.note.present? %>
