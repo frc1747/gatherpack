@@ -34,6 +34,27 @@ class PrintQueue::DigestTest < ActiveSupport::TestCase
     end
   end
 
+  test "a request edited to be needed soon after it was sent is still in the summary" do
+    with_print_queue(@world) do
+      sent = open_print_request(@world)
+      @actions.edit(sent, { needed_by: Date.current }, by: @requester)
+      @actions.edit(sent, { needed_by: Date.tomorrow }, by: @requester)
+      urgent = open_print_request(@world, needed_by: Date.tomorrow)
+      @actions.edit(urgent, { needed_by: 10.days.from_now.to_date }, by: @requester)
+
+      assert_equal [ sent ], digest(@printer).new_requests
+    end
+  end
+
+  test "a request sent again says so" do
+    with_print_queue(@world) do
+      sent = open_print_request(@world)
+      @actions.ask_for_changes(sent, by: @world.printer_b, comment: "Too thin")
+      @actions.resubmit(sent, by: @requester)
+      assert_match "sent again by Requester Example", digest(@printer).body
+    end
+  end
+
   test "the requester and followers read what happened, and what's happening now" do
     with_print_queue(@world) do
       sent = open_print_request(@world)
@@ -98,6 +119,30 @@ class PrintQueue::DigestTest < ActiveSupport::TestCase
         assert_equal addresses(@requester, @printer, @world.printer_b), emailed_by { PrintQueue::DigestJob.perform_now }
         assert_match "New 3D print requests", email_to(@printer)
       end
+    end
+  end
+
+  test "the feature's own email goes to each person once a day, and again after one that failed" do
+    with_print_queue(@world) do
+      sent = open_print_request(@world)
+      original = PrintNotices.instance_method(:digest)
+      PrintNotices.define_method(:digest) { |*| raise "no mail today" }
+      assert_equal 0, PrintQueue::Reminders.digest
+      PrintNotices.define_method(:digest, original)
+
+      team = addresses(@printer, @world.printer_b, @world.print_manager, @world.resin_printer)
+      assert_equal team, emailed_by { PrintQueue::DigestJob.perform_now }
+      assert_empty emailed_by { PrintQueue::DigestJob.perform_now }
+      # Nothing for the requester this morning doesn't use up their day.
+      @actions.comment(sent, by: @world.teammate, comment: "Nice")
+      assert_equal addresses(@requester), emailed_by { PrintQueue::DigestJob.perform_now }
+
+      travel 1.day do
+        open_print_request(@world)
+        assert_includes emailed_by { PrintQueue::DigestJob.perform_now }, @printer.user.email
+      end
+    ensure
+      PrintNotices.define_method(:digest, original)
     end
   end
 

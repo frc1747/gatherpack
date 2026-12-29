@@ -17,8 +17,6 @@
       </div>
     <% end %>
 
-    <%= render "print_queue/my_prints" %>
-
     <div class="card">
       <% if @announcements.any? %>
 
@@ -65,6 +63,8 @@
         </div>
       </div>
     <% end %>
+
+    <%= render "print_queue/my_prints" %>
 
     <% if GatherPack::Features.enabled?(:ledger) %>
       <div class="card">

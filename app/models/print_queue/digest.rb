@@ -41,14 +41,14 @@ module PrintQueue
       new_requests.empty? && changes.empty?
     end
 
-    # Requests sent since then, by someone else, with something still to
-    # take, in queue order.
+    # Requests sent, or sent again, since then by someone else, with
+    # something still to take, in queue order. One that was needed soon when
+    # it was sent was emailed at once.
     def new_requests
       @new_requests ||= if access.prints?
-        sent = PrintRequestEvent.where(action: "submitted", created_at: since..).where("actor_id IS DISTINCT FROM ?", person.id)
-          .order(:created_at).pluck(:print_request_id, :created_at).to_h
-        PrintRequest.to_take.where(id: sent.keys).includes(:requested_by)
-          .reject { |print_request| PrintQueue::Reminders.needed_soon?(print_request, today: sent[print_request.id].to_date) }
+        PrintRequest.to_take.where(id: sent.keys).includes(:requested_by).reject do |print_request|
+          PrintQueue::Reminders.soon?(needed_by_when_sent(print_request), today: sent[print_request.id].created_at.to_date)
+        end
       else
         []
       end
@@ -70,7 +70,7 @@ module PrintQueue
     def body
       html = +""
       html << part("New 3D print requests", new_requests) do |print_request|
-        "#{link_to_request(print_request)}, asked by #{h(print_request.requested_by.display_name)}#{h(needed_by_text(print_request))}"
+        "#{link_to_request(print_request)}, #{sent[print_request.id].sent_again? ? "sent again" : "asked"} by #{h(print_request.requested_by.display_name)}#{h(needed_by_text(print_request))}"
       end
       html << part("Your 3D prints", changes) do |(print_request, entries)|
         "#{link_to_request(print_request)}: #{h(news(entries).join("; "))}. Now: #{h(print_request.state_words)}"
@@ -82,6 +82,25 @@ module PrintQueue
 
     def access
       @access ||= PrintQueue::Access.for(person)
+    end
+
+    # { request id => the entry for when it was last sent }
+    def sent
+      @sent ||= PrintRequestEvent.where(action: "submitted", created_at: since..).where("actor_id IS DISTINCT FROM ?", person.id)
+        .order(:created_at).index_by(&:print_request_id)
+    end
+
+    # The date it had then: what the first change to it since replaced.
+    def needed_by_when_sent(print_request)
+      edit = date_edits[print_request.id]&.find { |event| event.created_at > sent[print_request.id].created_at }
+      return print_request.needed_by if edit.nil?
+
+      edit.field_changes["needed_by"].first&.to_date
+    end
+
+    def date_edits
+      @date_edits ||= PrintRequestEvent.where(action: "edited", print_request_id: sent.keys, created_at: since..)
+        .where("field_changes ? 'needed_by'").order(:created_at).group_by(&:print_request_id)
     end
 
     # Their own requests, and those they follow and can still see.

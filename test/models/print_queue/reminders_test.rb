@@ -46,6 +46,76 @@ class PrintQueue::RemindersTest < ActiveSupport::TestCase
     end
   end
 
+  test "needed soon reaches a request changed to today after it was sent, even once the day has passed, but only once" do
+    with_print_queue(@world) do
+      sent = open_print_request(@world)
+      @actions.edit(sent, { needed_by: Date.current }, by: @requester)
+      travel 1.day do
+        assert_equal addresses(*print_team), emailed_by { @reminders.needed_soon }
+        assert_match "was needed by", email_to(@printer)
+      end
+      travel(2.days) { assert_empty emailed_by { @reminders.needed_soon } }
+    end
+  end
+
+  test "a reminder that fails goes out on the next run" do
+    with_print_queue(@world) do
+      soon = open_print_request(@world, needed_by: Date.tomorrow)
+      2.times { print_at(@world, :taken, expected_on: Date.current) }
+      travel 1.day do
+        failing = true
+        original = PrintNotices.instance_method(:deliver)
+        PrintNotices.define_method(:deliver) { |*args, **options, &body| failing ? raise("no mail today") : original.bind_call(self, *args, **options, &body) }
+        assert_equal [ 0, 0 ], [ @reminders.needed_soon, @reminders.overdue ]
+        assert_empty soon.print_notice_marks.reload
+
+        failing = false
+        assert_equal addresses(*print_team), emailed_by { @reminders.needed_soon }
+        assert_equal addresses(@printer), emailed_by { @reminders.overdue }
+        assert_equal 2, email_to(@printer).scan("× Bracket").size
+      ensure
+        PrintNotices.define_method(:deliver, original)
+        PrintNotices.send(:private, :deliver)
+      end
+    end
+  end
+
+  test "a mark is given back when its block fails, with what it held before" do
+    with_print_queue(@world) do
+      sent = open_print_request(@world)
+      PrintNoticeMark.once(sent, "needed_soon", "first") { 1 }
+      assert_raises(RuntimeError) { PrintNoticeMark.once(sent, "needed_soon", "second") { raise "no mail today" } }
+      assert_equal [ "first" ], sent.print_notice_marks.pluck(:detail)
+      assert_equal 1, PrintNoticeMark.once(sent, "needed_soon", "second") { 1 }
+    end
+  end
+
+  test "a late print that's already printed asks to be dropped off" do
+    with_print_queue(@world) do
+      print_at(@world, :printed, expected_on: Date.current)
+      travel 4.days do
+        emailed_by { @reminders.overdue }
+        assert_match "drop it off", email_to(@printer)
+        assert_no_match "mark it printed", email_to(@printer)
+        emailed_by { @reminders.overdue_managers }
+        assert_match "printed but not dropped off", email_to(@world.print_manager)
+      end
+    end
+  end
+
+  test "a late print of a request that's over brings no reminder" do
+    with_print_queue(@world) do
+      cancelled = print_at(@world, :printed, expected_on: Date.current).print_request
+      @actions.cancel(cancelled, by: @requester)
+      declined = print_at(@world, :printed, expected_on: Date.current).print_request
+      @actions.decline(declined, by: @world.print_manager)
+      travel 4.days do
+        assert_empty emailed_by { @reminders.overdue }
+        assert_empty emailed_by { @reminders.overdue_managers }
+      end
+    end
+  end
+
   test "a print a day past its date goes to the person who took it once, and again after a new date" do
     with_print_queue(@world) do
       print = print_at(@world, :taken, expected_on: Date.current)
@@ -242,6 +312,19 @@ class PrintQueue::RemindersTest < ActiveSupport::TestCase
       assert_not ActiveStorage::Blob.exists?(blob.id)
       assert PrintRequest.exists?(busy.id)
       assert PrintRequest.exists?(sent.id)
+    end
+  end
+
+  test "a draft someone took a part or a file off counts as touched" do
+    with_print_queue(@world) do
+      part_gone = draft_print_request(@world, parts: [ { name: "Clip" }, { name: "Bolt" } ])
+      file_gone = draft_print_request(@world)
+      drawing = @actions.add_file(file_gone.print_parts.first, print_upload("drawing.png"), by: @requester)
+      travel 31.days do
+        @actions.remove_part(part_gone.print_parts.last, by: @requester)
+        @actions.remove_file(drawing, by: @requester)
+        assert_equal 0, @reminders.discard_drafts
+      end
     end
   end
 

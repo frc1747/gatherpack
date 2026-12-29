@@ -14,15 +14,16 @@ module PrintQueue
 
     module_function
 
-    # Needed within 3 days, or already past it.
-    def needed_soon?(print_request, today: Date.current)
-      print_request.needed_by.present? && print_request.needed_by <= today + NEEDED_SOON_DAYS
+    # Whether a needed-by date is within 3 days, or already past.
+    def soon?(date, today: Date.current)
+      date.present? && date <= today + NEEDED_SOON_DAYS
     end
 
     # The print queue's own daily summary for each person whose choice is a
     # summary, while Summaries isn't there to send it. Without Summaries
     # there's no Weekly Infodump to carry it, so a weekly choice gets it
-    # daily too.
+    # daily too. It goes to each person once a day however often it runs
+    # (PrintSummarySend).
     def digest(now: Time.current)
       return 0 unless PrintQueue.enabled?
       return 0 if defined?(GatherPack::Digests) && GatherPack::Digests.handles?(PrintQueue::Config::DIGEST_KEY)
@@ -31,15 +32,22 @@ module PrintQueue
       digest_candidates(since).count do |person|
         next false unless %i[daily weekly].include?(PrintQueue::Config.delivery_for(person))
 
-        guarded("digest") { PrintNotices.new.digest(person, PrintQueue::Digest.new(person, since: since)) }.positive?
+        guarded("digest") do
+          PrintSummarySend.once(person, on: now.to_date) { PrintNotices.new.digest(person, PrintQueue::Digest.new(person, since: since)) }
+        end.positive?
       end
     end
 
-    # Needed within 3 days and not fully taken: the print team.
+    # Needed within 3 days and not fully taken: the print team. One whose
+    # date has already passed is included if it never had this reminder (it
+    # may have been sent, or changed, on the day it was needed).
     def needed_soon(today: Date.current)
       return 0 unless PrintQueue.enabled?
 
-      PrintRequest.to_take.where(needed_by: today..(today + NEEDED_SOON_DAYS)).includes(print_parts: :print_jobs).to_a.count do |print_request|
+      soon = PrintRequest.to_take.where(needed_by: ..(today + NEEDED_SOON_DAYS))
+      reminded = PrintNoticeMark.where(kind: "needed_soon").select(:print_request_id)
+      soon = soon.where(needed_by: today..).or(soon.where.not(id: reminded))
+      soon.includes(print_parts: :print_jobs).to_a.count do |print_request|
         guarded("needed_soon") do
           PrintNoticeMark.once(print_request, "needed_soon", print_request.needed_by.iso8601) { PrintNotices.new.needed_soon(print_request) }
         end.positive?
@@ -134,8 +142,10 @@ module PrintQueue
       (PrintQueue::Recipients.print_team + people).uniq.select { |person| person.user&.email.present? }
     end
 
+    # Nobody is waiting for a print of a request that's over.
     def late_prints(latest)
-      PrintJob.in_hand.where(expected_on: ..latest).includes(person: :user, print_part: :print_request).order(:expected_on, :id).to_a
+      parts = PrintPart.where(print_request_id: PrintRequest.unfinished.select(:id))
+      PrintJob.in_hand.where(expected_on: ..latest, print_part_id: parts.select(:id)).includes(person: :user, print_part: :print_request).order(:expected_on, :id).to_a
     end
 
     # { request => its prints that have been ready since before then }

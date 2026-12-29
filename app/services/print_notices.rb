@@ -19,12 +19,32 @@
 class PrintNotices
   include ERB::Util
 
-  # Sent, or sent again: the print team. Urgent when it's needed soon.
-  def submitted(print_request, by: nil)
-    urgent = PrintQueue::Reminders.needed_soon?(print_request)
-    deliver(hearing_now(PrintQueue::Recipients.print_team, urgent: urgent), "New 3D print request: #{print_request.display_title}", by: by) do
-      "<p>#{h(print_request.requested_by.display_name)} asked for #{h(print_request.display_title)}#{h(needed_by_text(print_request))}. " \
+  # Sent, or sent again with something left to take: the print team. Urgent
+  # when it's needed soon.
+  def submitted(print_request, again: false, by: nil)
+    urgent = PrintQueue::Reminders.soon?(print_request.needed_by)
+    heading = again ? "Sent again" : "New 3D print request"
+    deliver(hearing_now(PrintQueue::Recipients.print_team, urgent: urgent), "#{heading}: #{print_request.display_title}", by: by) do
+      "<p>#{h(print_request.requested_by.display_name)} #{again ? "changed and sent again" : "asked for"} " \
+        "#{h(print_request.display_title)}#{h(needed_by_text(print_request))}. " \
         "It's waiting for someone to print it.</p><p>What it's for: #{h(print_request.purpose)}</p>#{details(print_request)}"
+    end
+  end
+
+  # Sent again with nothing left to take: whoever has a print of it.
+  def sent_again(print_request, holders:, by: nil)
+    deliver(hearing_now(holders, urgent: true), "Sent again: #{print_request.display_title}", by: by) do
+      "<p>#{h(print_request.requested_by.display_name)} changed #{h(print_request.display_title)}, which you're printing, and sent it again. " \
+        "Check it before you go on.</p>#{details(print_request)}"
+    end
+  end
+
+  # An edit made it needed soon, with parts still to take: the print team,
+  # as for a new urgent request. except: those told about the edit itself.
+  def now_needed_soon(print_request, except: [], by: nil)
+    deliver(hearing_now(PrintQueue::Recipients.print_team - except, urgent: true), "Needed soon: #{print_request.display_title}", by: by) do
+      "<p>#{h(print_request.display_title)} is now needed by #{h(day(print_request.needed_by))}. " \
+        "Nobody has taken #{h(left_to_take(print_request))} yet.</p><p>What it's for: #{h(print_request.purpose)}</p>#{details(print_request)}"
     end
   end
 
@@ -128,8 +148,8 @@ class PrintNotices
   # Needed soon with parts nobody has taken: the print team.
   def needed_soon(print_request)
     deliver(hearing_now(PrintQueue::Recipients.print_team, urgent: true), "Needed soon: #{print_request.display_title}") do
-      left = print_request.print_parts.select { |part| part.to_take.positive? }.map { |part| "#{part.to_take} × #{part.name}" }
-      "<p>#{h(print_request.display_title)} is needed by #{h(day(print_request.needed_by))}, and nobody has taken #{h(left.to_sentence)} yet.</p>#{details(print_request)}"
+      "<p>#{h(print_request.display_title)} #{print_request.needed_by.past? ? "was" : "is"} needed by #{h(day(print_request.needed_by))}, " \
+        "and nobody has taken #{h(left_to_take(print_request))} yet.</p>#{details(print_request)}"
     end
   end
 
@@ -138,7 +158,8 @@ class PrintNotices
   def overdue(person, prints)
     deliver(hearing_now([ person ], urgent: true), "Past their date: your 3D prints") do
       "<p>These are past the date you gave:</p>#{late_list(prints)}" \
-        "<p>Mark them printed, give a new date, or put them back in the queue. #{link(urls.print_queue_prints_url, "Open To print")}</p>"
+        "#{late_steps(prints, unfinished: "mark it printed, give a new date, or put it back in the queue", printed: "drop it off, or give a new date")}" \
+        "<p>#{link(urls.print_queue_prints_url, "Open To print")}</p>"
     end
   end
 
@@ -147,7 +168,7 @@ class PrintNotices
   def overdue_managers(prints)
     deliver(hearing_now(PrintQueue::Recipients.managers, urgent: true), "3D prints past their date") do
       "<p>These 3D prints are well past the date given for them:</p>#{late_list(prints) { |print| ", with #{print.person.display_name}" }}" \
-        "<p>You can put them back in the queue for someone else.</p>"
+        "#{late_steps(prints, unfinished: "you can put it back in the queue for someone else", printed: "you can drop it off if you have it, or put it back in the queue if it never turned up")}"
     end
   end
 
@@ -213,9 +234,23 @@ class PrintNotices
     rows = prints.map do |print|
       extra = block_given? ? yield(print) : ""
       print_request = print.print_part.print_request
-      "<li>#{h(print.identifier_name)} for #{link_to_request(print_request)} (#{h(print_request.number_text)}), due #{h(day(print.expected_on))}#{h(extra)}</li>"
+      state = print.printed? ? ", printed but not dropped off" : ""
+      "<li>#{h(print.identifier_name)} for #{link_to_request(print_request)} (#{h(print_request.number_text)}), due #{h(day(print.expected_on))}#{h(extra)}#{state}</li>"
     end
     "<ul>#{rows.join}</ul>"
+  end
+
+  # What to do about the late prints, for the kinds there are.
+  def late_steps(prints, unfinished:, printed:)
+    done, not_done = prints.partition(&:printed?)
+    steps = []
+    steps << "<p>For one that isn't printed yet: #{unfinished}.</p>" if not_done.any?
+    steps << "<p>For one that's already printed: #{printed}.</p>" if done.any?
+    steps.join
+  end
+
+  def left_to_take(print_request)
+    print_request.print_parts.select { |part| part.to_take.positive? }.map { |part| "#{part.to_take} × #{part.name}" }.to_sentence
   end
 
   def details(print_request)

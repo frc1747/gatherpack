@@ -56,6 +56,60 @@ class PrintQueue::NoticesTest < ActiveSupport::TestCase
     assert_told(print_team, urgent: false, ready: ready) { |sent| @actions.resubmit(sent, by: @requester) }
   end
 
+  test "a request sent again says so" do
+    with_print_queue(@world, prints_notices: "each") do
+      sent = open_print_request(@world)
+      @actions.ask_for_changes(sent, by: @printer, comment: "Too thin")
+      emailed_by { @actions.resubmit(sent, by: @requester) }
+      assert enqueued_emails.all? { |_, subject, _| subject.include?("Sent again: Bracket") }
+      assert_match "waiting for someone to print it", email_to(@printer)
+    end
+  end
+
+  test "a request sent again with nothing left to take goes only to whoever has a print of it" do
+    ready = lambda do
+      followed_print(:taken).print_request.tap { |sent| @actions.ask_for_changes(sent, by: @world.printer_b, comment: "Too thin") }
+    end
+    assert_told([ @printer ], urgent: true, ready: ready) do |sent|
+      @actions.resubmit(sent, by: @requester)
+      enqueued_emails.each do |_, subject, body|
+        assert_match "Sent again: Bracket", subject
+        assert_no_match "waiting for someone", body
+      end
+    end
+  end
+
+  test "an edit that makes a request needed soon tells the print team at once, like a new urgent one" do
+    [ Date.current, 3.days.from_now.to_date ].each do |date|
+      assert_told(print_team, urgent: true, ready: -> { open_print_request(@world) }) { |sent| @actions.edit(sent, { needed_by: date }, by: @requester) }
+    end
+  end
+
+  test "that edit tells nobody when it isn't soon, was soon already, or nothing is left to take" do
+    with_print_queue(@world) do
+      later = open_print_request(@world)
+      assert_empty emailed_by { @actions.edit(later, { needed_by: 4.days.from_now.to_date }, by: @requester) }
+      assert_empty emailed_by { @actions.edit(later, { purpose: "A stand" }, by: @requester) }
+      soon = open_print_request(@world, needed_by: 3.days.from_now.to_date)
+      assert_empty emailed_by { @actions.edit(soon, { needed_by: Date.current }, by: @requester) }
+      taken = print_at(@world, :taken).print_request
+      assert_equal addresses(@printer), emailed_by { @actions.edit(taken, { needed_by: Date.current }, by: @requester) }
+      assert_match "Changed: Bracket", enqueued_emails.first[1]
+    end
+  end
+
+  test "changing the date back and forth tells the print team once, and someone with a print hears once" do
+    with_print_queue(@world) do
+      sent = open_print_request(@world, parts: [ { name: "Clip", quantity: 2 } ])
+      @actions.take(sent, by: @printer, expected_on: Date.current, parts: { sent.print_parts.first.id => 1 })
+      told = emailed_by do
+        [ Date.tomorrow, nil, Date.tomorrow ].each { |date| @actions.edit(sent, { needed_by: date }, by: @requester) }
+      end
+      assert_equal addresses(*(print_team - [ @printer ]), @printer, @printer, @printer), told
+      assert_match "Nobody has taken 1 × Clip", email_to(@world.printer_b)
+    end
+  end
+
   test "someone on the print team isn't told about their own request" do
     with_print_queue(@world, prints_notices: "each") do
       draft = draft_print_request(@world, by: @printer)
@@ -112,6 +166,21 @@ class PrintQueue::NoticesTest < ActiveSupport::TestCase
     with_print_queue(@world, prints_notices: "off") do
       print = followed_print(:taken)
       assert_empty emailed_by { @actions.give_back(print, by: @world.print_manager) }
+    end
+  end
+
+  test "leaving the print team sends one notice for each request, however many prints go back" do
+    with_print_queue(@world, prints_notices: "each") do
+      sent = open_print_request(@world, parts: [ { name: "Clip" }, { name: "Bolt" }, { name: "Hinge" } ])
+      other = open_print_request(@world, by: @world.teammate)
+      prints = [ sent, other ].flat_map { |request| @actions.take(request, by: @printer, expected_on: Date.current) }
+      told = emailed_by { leave_team(@printer, @world.printing) }
+
+      assert prints.all? { |print| print.reload.given_back? }
+      assert_equal addresses(@requester, @world.teammate, @printer, @printer), told
+      assert_match "Clip", email_to(@requester)
+      assert_match "Hinge", email_to(@requester)
+      assert_equal 1, sent.events.where(action: "given_back").count
     end
   end
 
@@ -215,6 +284,19 @@ class PrintQueue::NoticesTest < ActiveSupport::TestCase
       drawing = @actions.add_file(part, print_upload("drawing.png"), by: @requester)
       assert_equal addresses(@printer), emailed_by { @actions.remove_file(drawing, by: @requester) }
       assert_match "File removed: drawing.png", email_to(@printer)
+    end
+  end
+
+  test "an edit to the request is named after the request, and one to a part after the part" do
+    with_print_queue(@world) do
+      sent = open_print_request(@world, title: "Camera mount", parts: [ { name: "Bracket" }, { name: "Clip" } ])
+      part = sent.print_parts.first
+      @actions.take(sent, by: @printer, expected_on: Date.current, parts: { part.id => 1 })
+      emailed_by { @actions.edit(sent, { purpose: "A stand" }, by: @requester) }
+      assert_match "Changed: Camera mount", enqueued_emails.first[1]
+      assert_match "changed Camera mount", email_to(@printer)
+      emailed_by { @actions.edit_part(part, { note: "Slowly" }, by: @requester) }
+      assert_match "Changed: Bracket", enqueued_emails.first[1]
     end
   end
 
