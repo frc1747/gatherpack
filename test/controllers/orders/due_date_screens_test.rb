@@ -202,6 +202,66 @@ class Orders::DueDateScreensTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "To approve puts an ASAP re-approval before an ordinary approval, as My Orders does" do
+    with_orders(@world) do
+      ordinary = submitted_request(@world, title: "Ordinary", needed_by: nil)
+      again = approved_request(@world, title: "Again", asap: true, needed_by: Date.current + 1, lines: [ { description: "Kit", price: 100 } ])
+      again.order_lines.first.change_quantity!(3, by: @world.buyer)
+      sooner = submitted_request(@world, title: "Sooner", asap: true, needed_by: Date.current)
+      sign_in @world.mentor.user
+
+      get orders_approvals_url
+      assert_equal %w[Sooner Again Ordinary], css_select(".list-group-item strong").map(&:text)
+      Orders::Current.reset
+      assert_equal [ sooner, again, ordinary ], Orders::WaitingOn.new(@world.mentor).todos.map(&:order_request)
+    end
+  end
+
+  test "a refused date on a sent request gives back the team and funding source chosen with it" do
+    with_orders(@world, orders_requesters_pick_funding: "true") do
+      Membership.create!(person: @world.requester, team: @world.build)
+      budget = FundingSource.create!(name: "Build budget", team: @world.build)
+      order_request = submitted_request(@world)
+
+      patch orders_request_url(order_request), params: { order_request: { needed_by: past, purpose: "Spares", team_id: @world.build.id, funding_source_id: budget.id } }
+      assert_response :unprocessable_entity
+      assert_select "select[name='order_request[team_id]'] option[selected][value=?]", @world.build.id
+      assert_select "select[name='order_request[funding_source_id]'] option[selected][value=?]", budget.id
+      assert_equal [ @world.robotics.id, nil ], order_request.reload.values_at(:team_id, :funding_source_id)
+
+      order_request.update!(funding_source: FundingSource.create!(name: "Parts budget", team: @world.robotics))
+      patch orders_request_url(order_request), params: { order_request: { needed_by: past, funding_source_id: "" } }
+      assert_select "select[name='order_request[funding_source_id]'] option[selected]", count: 0
+    end
+  end
+
+  test "a refused date doesn't show a posted team or funding source the form wouldn't offer" do
+    with_orders(@world, orders_requesters_pick_funding: "true") do
+      Membership.create!(person: @world.requester, team: @world.build)
+      secret = FundingSource.create!(name: "Art grant", team: @world.art)
+      order_request = submitted_request(@world)
+
+      [ { team_id: @world.art.id }, { funding_source_id: secret.id }, { team_id: @world.art.id, funding_source_id: secret.id } ].each do |posted|
+        patch orders_request_url(order_request), params: { order_request: { needed_by: past }.merge(posted) }
+        assert_response :unprocessable_entity
+        assert_no_match "Art grant", response.body
+        assert_select "select[name='order_request[team_id]'] option[selected][value=?]", @world.robotics.id
+      end
+    end
+  end
+
+  test "in the reports a due date sorts as a date, and none as blank" do
+    with_orders(@world) do
+      submitted_request(@world, needed_by: Date.current + 3)
+      submitted_request(@world, needed_by: nil)
+      sign_in @world.admin.user
+
+      get orders_report_url("open")
+      assert_select "td[data-sort-value='#{(Date.current + 3).iso8601}']", I18n.l(Date.current + 3, format: :short)
+      assert_select "td[data-sort-value='']", "No due date"
+    end
+  end
+
   test "Duplicate opens a draft with no date and no ASAP" do
     with_orders(@world) do
       order_request = submitted_request(@world, asap: true)

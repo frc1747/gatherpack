@@ -7,6 +7,7 @@
 #   waiting.todo_count
 #   waiting.to_approve       # requests the person can decide now
 #   waiting.to_reapprove     # requests with items needing re-approval
+#   waiting.to_decide        # both of those, the most urgent first
 #   waiting.needing_changes  # the person's requests sent back to them
 #   waiting.problems         # requests with a problem on a line they bought
 #   waiting.lines_to_buy     # count of approved items within buyer reach
@@ -43,6 +44,12 @@ module Orders
       @to_reapprove ||= candidates.select do |order_request|
         order_request.needs_reapproval? && order_request.can_decide?(person, steps)
       end.sort_by { |order_request| by_need(order_request) }
+    end
+
+    # Everything the person can decide now, both kinds in one order (the To
+    # approve page).
+    def to_decide
+      (to_approve + to_reapprove).sort_by { |order_request| by_need(order_request) }
     end
 
     def needing_changes
