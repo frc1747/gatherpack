@@ -14,6 +14,14 @@ class PrintQueuePreviewTest < ApplicationSystemTestCase
   DESKTOP = [ 1400, 1000 ].freeze
   NOT_SHOWN = "This file can't be shown here. Download it to look at it.".freeze
 
+  # A browser of its own, which may draw 3D without a graphics card. Chrome
+  # doesn't by itself, and a CI machine has none.
+  unless ENV["CAPYBARA_SERVER_PORT"]
+    driven_by :selenium, using: :headless_chrome, screen_size: [ 1400, 1400 ], options: { name: :selenium_3d } do |options|
+      options.add_argument("--enable-unsafe-swiftshader")
+    end
+  end
+
   setup do
     # config.hosts allows localhost, not Capybara's default 127.0.0.1.
     @saved_host = [ Capybara.app_host, Capybara.always_include_port ]
