@@ -26,7 +26,7 @@ Each spec's own status line holds the detail (which phases, which branches). [`F
 | [my-gatherpack-spec.md](my-gatherpack-spec.md) | Member menu, Home, Family, phone hours, Activity page | shipped hbr.41 | Splitting My Forms from Manage Forms |
 | [phone-clock-in-spec.md](phone-clock-in-spec.md) | Clock in with a one-time code on your phone; phones stay signed in | shipped hbr.64 | Trying it with the real scanner |
 | [orders-spec.md](orders-spec.md) | Order requests: request, approve, buy, receive; bridge to inventory | shipped hbr.51 | — |
-| [print-queue-spec.md](print-queue-spec.md) | 3D print requests: upload a part, a print team takes it, prints it and drops it off | building | All of it (`feature/print-queue`) |
+| [print-queue-spec.md](print-queue-spec.md) | 3D print requests: upload a part, a print team takes it, prints it and drops it off | built, not released | All of it (`feature/print-queue`) |
 | [sample-data-spec.md](sample-data-spec.md) | Northwind sample data in every build, one command | done (fork tooling) | — |
 | [screen-standard-spec.md](screen-standard-spec.md) | One layout per kind of screen; reasoning, screen kit, fix-up plan | shipped hbr.52 | Delete its inventory appendix now that BL-062 to BL-073 have shipped |
 | [signups-spec.md](signups-spec.md) | Sign-up sheets and commitments (the engine behind count items) | shipped hbr.18 | Completion badge (deferred) |
