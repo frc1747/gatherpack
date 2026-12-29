@@ -50,6 +50,17 @@ class PrintQueue::FilesTest < ActiveSupport::TestCase
     end
   end
 
+  test "a file from a CAD program says what to do, whatever its extension" do
+    with_print_queue(@world) do
+      draft = draft_print_request(@world, parts: [])
+      PrintQueue::FileCheck::CAD_EXTENSIONS.each do |extension|
+        [ extension, extension.upcase ].each do |ending|
+          assert_refused("Export this as STEP, then upload that.") { actions.add_part(draft, by: @world.requester, upload: print_upload(as: "plate#{ending}")) }
+        end
+      end
+    end
+  end
+
   test "a new link ends the wait for a file that was cleared" do
     with_print_queue(@world) do
       print = print_at(@world, :collected)
@@ -154,6 +165,8 @@ class PrintQueue::FilesTest < ActiveSupport::TestCase
     assert_equal "part.stl", PrintFile.clean_name("C:\\Users\\me\\part.stl")
     assert_equal "gpj.stl", PrintFile.clean_name("\u202Egpj\u0000.stl")
     assert_equal "bad.stl", PrintFile.clean_name("ba\xFFd.stl")
+    assert_equal "plate.catproduct", PrintFile.clean_name("plate.catproduct")
+    assert_equal "plate.#{"x" * 15}", PrintFile.clean_name("plate.#{"x" * 40}")
     assert_equal 154, PrintFile.clean_name("#{"a" * 5000}.stl").length
   end
 end

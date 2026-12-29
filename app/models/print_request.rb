@@ -49,12 +49,29 @@ class PrintRequest < ApplicationRecord
     Arel::Nodes::Grouping.new(Arel::SelectManager.new(people).project(people[:display_name]).where(people[:id].eq(parent.table[:requested_by_id])))
   end
 
+  # Searches by the name of any part.
+  ransacker(:part_name, type: :string) { |parent| PrintPart::AnyName.new(parent.table) }
+
+  # Sorting by requested_by_name, which Ransack leaves to these scopes. The
+  # name is selected as well, because a distinct list can only be sorted by
+  # something it selects.
+  scope :sort_by_requested_by_name_asc, -> { with_requested_by_name.order(Arel.sql("requested_by_name ASC")) }
+  scope :sort_by_requested_by_name_desc, -> { with_requested_by_name.order(Arel.sql("requested_by_name DESC")) }
+  scope :with_requested_by_name, -> {
+    select("print_requests.*", "(SELECT people.display_name FROM people WHERE people.id = print_requests.requested_by_id) AS requested_by_name")
+  }
+
   def self.ransackable_attributes(auth_object = nil)
-    %w[number title purpose status needed_by do_first requested_by_id requested_by_name submitted_at finished_at created_at updated_at]
+    %w[number title purpose status needed_by do_first requested_by_id requested_by_name part_name submitted_at finished_at created_at updated_at]
   end
 
+  def self.ransortable_attributes(auth_object = nil)
+    ransackable_attributes(auth_object) - %w[requested_by_name part_name]
+  end
+
+  # None: a join would list a request once for each matching part.
   def self.ransackable_associations(auth_object = nil)
-    %w[print_parts]
+    []
   end
 
   def identifier_name

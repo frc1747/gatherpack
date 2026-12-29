@@ -156,11 +156,34 @@ class PrintQueue::AccessTest < ActiveSupport::TestCase
       assert_equal [ mine ], search.(requested_by_name_i_cont: "requester")
       assert_equal [ theirs, mine ], search.(s: "requested_by_name asc")
       assert_equal [ mine, theirs ], search.(s: "requested_by_name desc")
-      assert_equal [ mine ], search.(requested_by_name_i_cont: "requester", print_parts_name_i_cont: "brack", s: "requested_by_name asc")
-      assert_equal %w[print_parts], PrintRequest.ransackable_associations
+      assert_equal [ mine ], search.(requested_by_name_i_cont: "requester", part_name_i_cont: "brack", s: "requested_by_name asc")
+      assert_empty PrintRequest.ransackable_associations
       { requested_by_address_cont: "nowhere", requested_by_tokens_value_start: "x", requested_by_user_email_cont: "nobody",
-        print_parts_print_request_requested_by_address_cont: "nowhere", followers_address_cont: "nowhere" }.each do |key, value|
+        print_parts_name_cont: "nowhere", print_parts_print_request_requested_by_address_cont: "nowhere", followers_address_cont: "nowhere" }.each do |key, value|
         assert_equal 2, search.(key => value).size, "#{key} is ignored"
+      end
+    end
+  end
+
+  test "a request is listed once however many of its parts match, distinct or not" do
+    with_print_queue(@world) do
+      two = open_print_request(@world, parts: [ { name: "Left bracket" }, { name: "Right bracket" } ])
+      one = open_print_request(@world, by: @world.builder, parts: [ { name: "Bracket" }, { name: "Clip" } ])
+      open_print_request(@world, parts: [ { name: "Gear" } ])
+      parts = { part_name_i_cont: "bracket" }
+
+      [ {}, { distinct: true } ].each do |options|
+        search = ->(query) { PrintRequest.ransack(query).result(**options) }
+        assert_equal [ two, one ].sort_by(&:id), search.(parts).sort_by(&:id)
+        assert_equal @world.builder, search.(s: "requested_by_name asc").first.requested_by
+        assert_equal [ one, two ], search.(parts.merge(s: "requested_by_name asc")).to_a
+        assert_equal [ two, one ], search.(parts.merge(s: "requested_by_name desc")).to_a
+        assert_equal [ two ], search.(parts.merge(requested_by_name_i_cont: "requester", s: "requested_by_name asc")).to_a
+
+        page = search.(parts.merge(s: "requested_by_name desc")).includes(:print_parts).page(1).per(1)
+        assert_equal [ [ two ], 2 ], [ page.to_a, page.total_count ]
+        assert_equal 1, search.(part_name_eq: "Clip").size
+        assert_equal 3, search.(s: "part_name asc").size, "not something to sort by"
       end
     end
   end

@@ -13,6 +13,7 @@ class PrintFile < ApplicationRecord
 
   CONTENT_TYPE = "application/octet-stream".freeze
   MAX_NAME_LENGTH = 150
+  MAX_EXTENSION_LENGTH = 16
 
   belongs_to :print_part, inverse_of: :print_files
   belongs_to :uploaded_by, class_name: "Person", optional: true
@@ -30,8 +31,8 @@ class PrintFile < ApplicationRecord
   def self.clean_name(name)
     base = name.to_s.dup.force_encoding(Encoding::UTF_8).scrub("").tr("\\", "/").split("/").last.to_s
     base = base.gsub(/[[:cntrl:]\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/, "").strip
-    extension = File.extname(base).first(10)
-    "#{base.delete_suffix(extension).first(MAX_NAME_LENGTH)}#{extension}"
+    extension = File.extname(base)
+    "#{base.delete_suffix(extension).first(MAX_NAME_LENGTH)}#{extension.first(MAX_EXTENSION_LENGTH)}"
   end
 
   def identifier_name
