@@ -149,6 +149,29 @@ class PrintQueue::PartSizeTest < ActiveSupport::TestCase
     assert_quick { assert_nil read(chain.call(15, 10), "a.3mf") }
   end
 
+  test "no more objects, components and items are kept than may be placed" do
+    mesh = mesh_object(1, 1, 1, 1)
+    move = "1 0 0 0 1 0 0 0 1 0 0 0"
+    { "objects" => model_xml([ mesh, %(<object id="2"/>) * 200_000 ], [ [ 1 ] ]),
+      "components" => model_xml([ mesh, components_object(2, [ [ 1, move ] ] * 200_000) ], [ [ 1 ] ]),
+      "items" => model_xml(mesh, [ [ 1, move ] ] * 200_000) }.each do |what, xml|
+      bytes = three_mf(xml)
+      read_so_far = unpacked_while { assert_nil read(bytes, "a.3mf"), what }
+      assert_operator read_so_far, :<, xml.bytesize / 2, "stops while reading #{what}"
+    end
+    # Two objects, a component and an item.
+    small = three_mf(model_xml([ mesh, components_object(2, [ [ 1 ] ]) ], [ [ 2 ] ]))
+    assert_nil read(small, "a.3mf", placements: 3)
+    assert_equal [ 1.0, 1.0, 1.0 ], read(small, "a.3mf", placements: 4)
+  end
+
+  test "no long names are kept" do
+    long = "9" * 2.kilobytes
+    assert_nil read(three_mf(model_xml(mesh_object(long, 1, 1, 1), [ [ long ] ])), "a.3mf")
+    assert_nil read(three_mf(model_xml(mesh_object(1, 1, 1, 1), [ [ 1 ] ], unit: long)), "a.3mf")
+    assert_nil read(three_mf(model_xml(mesh_object(1, 1, 1, 1), [ [ 1 ] ]).sub("<item ", %(<item p:path="#{long}" ))), "a.3mf")
+  end
+
   test "stops at the elements and the time allowed" do
     assert_nil read(three_mf(model_xml(mesh_object(1, 1, 1, 1), [ [ 1 ] ])), "a.3mf", elements: 10)
     assert_nil read(binary_stl(1, 1, 1), "a.stl", elements: 2)

@@ -1,7 +1,7 @@
 import {
-  AmbientLight, Box3, DirectionalLight, Mesh, MeshStandardMaterial, Object3D, OrbitControls, PerspectiveCamera, Scene, STLLoader,
-  ThreeMFLoader, Vector3, WebGLRenderer, unzipSync
+  AmbientLight, Box3, DirectionalLight, Mesh, MeshStandardMaterial, OrbitControls, PerspectiveCamera, Scene, STLLoader, Vector3, WebGLRenderer
 } from "three"
+import { parse3mf } from "print_queue/three_mf"
 
 // Shows an STL or 3MF file in 3D, to turn and zoom. Loaded by
 // print_queue_preview_controller.js when someone asks for it.
@@ -9,13 +9,7 @@ import {
 //   const viewer = new ModelViewer(element, buffer, "stl")   // throws when it can't be shown
 //   viewer.dispose()
 //
-// The file is treated as hostile: a 3MF that unpacks too large, or repeats
-// its objects too often, is refused before it can hang the page.
-const MAX_UNPACKED = 250 * 1024 * 1024
-const MAX_OBJECTS = 20_000
-const COLOR = 0x5b9bd5
-// What the 3MF loader calls the material of a mesh with none of its own.
-const NO_MATERIAL = "__DEFAULT"
+const COLOR = "#5b9bd5"
 const FIELD_OF_VIEW = 40
 
 export class ModelViewer {
@@ -23,7 +17,7 @@ export class ModelViewer {
     this.element = element
     this.scene = new Scene()
     try {
-      this.model = type === "3mf" ? parse3mf(buffer) : parseStl(buffer)
+      this.model = type === "3mf" ? parse3mf(buffer, COLOR) : parseStl(buffer)
       this.scene.add(this.model)
       this.renderer = new WebGLRenderer({ antialias: true, alpha: true })
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
@@ -45,10 +39,7 @@ export class ModelViewer {
     this.controls?.dispose()
     this.scene.traverse((object) => {
       object.geometry?.dispose()
-      ;[ object.material ].flat().forEach((material) => {
-        material?.map?.dispose()
-        material?.dispose()
-      })
+      object.material?.dispose()
     })
     this.scene.clear()
     if (this.renderer) {
@@ -110,39 +101,4 @@ function parseStl(buffer) {
   // Worked out from the corners: many files leave them blank or wrong.
   geometry.computeVertexNormals()
   return new Mesh(geometry, new MeshStandardMaterial({ color: COLOR, roughness: 0.7 }))
-}
-
-function parse3mf(buffer) {
-  let unpacked = 0
-  // Adds up the sizes and unpacks nothing. A file that lies about them fails
-  // to unpack, as each one gets only the room it asked for.
-  unzipSync(new Uint8Array(buffer), {
-    filter: ({ originalSize }) => {
-      unpacked += originalSize
-      return false
-    }
-  })
-  if (unpacked > MAX_UNPACKED) throw new Error("Too large to unpack")
-
-  const group = withFewObjects(() => new ThreeMFLoader().parse(buffer))
-  group.traverse(({ material }) => {
-    if (material?.name === NO_MATERIAL) material.color.set(COLOR)
-  })
-  return group
-}
-
-// The loader copies an object each time it's used, so a few that use each
-// other twice over could become billions. This counts the copies.
-function withFewObjects(work) {
-  const copy = Object3D.prototype.copy
-  let count = 0
-  Object3D.prototype.copy = function (...args) {
-    if (++count > MAX_OBJECTS) throw new Error("Too many objects")
-    return copy.apply(this, args)
-  }
-  try {
-    return work()
-  } finally {
-    Object3D.prototype.copy = copy
-  }
 }

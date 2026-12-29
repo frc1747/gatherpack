@@ -16,6 +16,8 @@ module PrintQueue
       START = "_rels/.rels".freeze
       MODEL_RELATIONSHIP = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel".freeze
       USUAL_MODEL = "3D/3dmodel.model".freeze
+      # Longer than any id or name inside a real file.
+      MAX_NAME = 1.kilobyte
 
       # A point is a row: x' = x*a + y*d + z*g + j, for a transform written
       # "a b c d e f g h i j k l".
@@ -78,6 +80,8 @@ module PrintQueue
         @budget = budget
         @depth = depth
         @placements = placements
+        # Objects, components and items, which are kept until they're placed.
+        @keep = placements
         @models = {}
         # { model's path => { object id => { turn => [ least move, most move ] } } }
         @meshes = Hash.new { |models, path| models[path] = Hash.new { |objects, id| objects[id] = {} } }
@@ -140,19 +144,41 @@ module PrintQueue
         object = nil
         each_element(path) do |node|
           case node.local_name
-          when "model" then model.unit = node.attribute("unit") || model.unit
-          when "object" then model.objects[node.attribute("id")] = object = []
-          when "component" then object&.push(placed(node, path))
-          when "item" then model.items << placed(node, path)
+          when "model" then model.unit = name_in(node, "unit") || model.unit
+          when "object"
+            keep_one
+            model.objects[name_in(node, "id")] = object = []
+          when "component"
+            keep_one
+            object&.push(placed(node, path))
+          when "item"
+            keep_one
+            model.items << placed(node, path)
           end
         end
         model
       end
 
+      # Counted as they're read, so a file of nothing else can't fill the
+      # memory first.
+      def keep_one
+        raise Unreadable, "too many objects" if (@keep -= 1).negative?
+      end
+
+      def name_in(node, attribute)
+        short(node.attribute(attribute))
+      end
+
+      def short(name)
+        raise Unreadable, "a name is too long" if name && name.bytesize > MAX_NAME
+
+        name
+      end
+
       def placed(node, path)
         # "p:path", whatever the file calls the namespace.
         _, other = node.attribute_hash.find { |name, _| name == "path" || name.end_with?(":path") }
-        Placed.new(other ? entry_key(other) : path, node.attribute("objectid"), Transform.parse(node.attribute("transform")))
+        Placed.new(other ? entry_key(short(other)) : path, name_in(node, "objectid"), Transform.parse(node.attribute("transform")))
       end
 
       def place(placed, outer, depth)

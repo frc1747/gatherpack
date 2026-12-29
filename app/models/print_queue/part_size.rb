@@ -22,7 +22,8 @@ module PrintQueue
       bytes: 1.gigabyte,
       # XML elements, and a corner again for each way its object is turned.
       elements: 20_000_000,
-      # Objects inside objects, and how many times they're placed in all.
+      # Objects inside objects, and how many times they're placed in all. The
+      # file can't list more objects, components and items than that either.
       depth: 16,
       placements: 50_000
     }.freeze

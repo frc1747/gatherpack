@@ -56,6 +56,53 @@ class PrintQueuePreviewTest < ApplicationSystemTestCase
     end
   end
 
+  test "a 3MF split over models that use the same ids draws each one's own part" do
+    split = lambda do |path, object|
+      %(<component p:path="/3D/Objects/#{path}.model" objectid="1"#{object}/>)
+    end
+    root = model_xml(%(<object id="1"><components>#{split.call("a", "")}#{split.call("b", ' transform="1 0 0 0 1 0 0 0 1 60 0 0"')}</components></object>), [ [ 1 ] ])
+    file = three_mf(root, "3D/Objects/a.model" => model_xml(solid_box(1, 20, 20, 20), []), "3D/Objects/b.model" => model_xml(solid_box(1, 5, 5, 50), []))
+    with_print_queue(@world) do
+      show_file(file)
+      assert_equal [ { "from" => [ 0, 0, 0 ], "to" => [ 20, 20, 20 ] }, { "from" => [ 60, 0, 0 ], "to" => [ 65, 5, 50 ] } ], meshes_of(file)["boxes"]
+      assert_operator colors_drawn, :>, 2
+      screenshot "split-desktop"
+    end
+  end
+
+  test "a 3MF's parts are turned, slanted and nested as it says" do
+    objects = [ solid_box(1, 10, 20, 30), components_object(2, [ [ 1, "2 0 0 0 1 0 0 0 1 0 0 0" ] ]) ]
+    turn = "0 1 0 -1 0 0 0 0 1 100 0 0"
+    slant = "1 0 0 1 1 0 0 0 1 0 0 0"
+    with_print_queue(@world) do
+      visit_as @world.requester, print_queue_requests_path, DESKTOP
+      boxes = meshes_of(three_mf(model_xml(objects, [ [ 2, turn ], [ 1, slant ] ])))["boxes"]
+      assert_equal [ { "from" => [ 80, 0, 0 ], "to" => [ 100, 20, 30 ] }, { "from" => [ 0, 0, 0 ], "to" => [ 30, 20, 30 ] } ], boxes
+
+      twice = three_mf(model_xml([ solid_box(1, 1, 1, 1), solid_box(1, 9, 9, 9) ], [ [ 1 ] ]))
+      assert_match "Two objects with one id", meshes_of(twice)["problem"]
+      lattice = three_mf(model_xml(solid_box(1, 1, 1, 1).sub("</mesh>", "<beamlattice/></mesh>"), [ [ 1 ] ]))
+      assert_match "lattice", meshes_of(lattice)["problem"]
+    end
+  end
+
+  test "a 3MF shows its own colors, and the plain one where it has a picture" do
+    picture = %(<texture2d id="7" path="/3D/Textures/red.png" contenttype="image/png"/><texture2dgroup id="8" texid="7"><tex2coord u="0" v="0"/></texture2dgroup>)
+    textured = three_mf(model_xml([ picture, solid_box(1, 20, 20, 20, attributes: 'pid="8" pindex="0"') ], [ [ 1 ] ]),
+      "3D/Textures/red.png" => file_fixture("print_queue/drawing.png").binread)
+    paints = %(<basematerials id="5"><base name="Red" displaycolor="#FF0000FF"/></basematerials>)
+    painted = three_mf(model_xml([ paints, solid_box(1, 20, 20, 20, attributes: 'pid="5" pindex="0"') ], [ [ 1 ] ]))
+    with_print_queue(@world) do
+      show_file(textured)
+      red, _, blue = brightest_drawn
+      assert_operator blue, :>, red, "plain blue at once, before anything moves"
+
+      show_file(painted)
+      red, _, blue = brightest_drawn
+      assert_operator red, :>, blue + 100
+    end
+  end
+
   test "the policy is really enforced" do
     with_print_queue(@world) do
       print_request = open_print_request(@world)
@@ -170,13 +217,49 @@ class PrintQueuePreviewTest < ApplicationSystemTestCase
     find(:button, name, enable_aria_label: true).send_keys(:enter)
   end
 
+  # Opens the preview of a file, on a request of its own.
+  def show_file(bytes)
+    draft = draft_print_request(@world, parts: [])
+    PrintQueue::Actions.add_part(draft, { name: "Model" }, by: @world.requester, upload: model_upload(bytes, "model.3mf"))
+    visit_as @world.requester, print_queue_request_path(draft), DESKTOP
+    press "View Model in 3D"
+    assert_selector "canvas"
+  end
+
+  # { "boxes" => where each mesh of a 3MF is } as the preview builds it, or
+  # { "problem" => why it doesn't }.
+  def meshes_of(bytes)
+    evaluate_async_script(<<~JS, Base64.strict_encode64(bytes))
+      const [ encoded, done ] = arguments
+      const bytes = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0))
+      Promise.all([ import("print_queue/three_mf"), import("three") ]).then(([ { parse3mf }, { Box3 } ]) => {
+        const round = (point) => point.toArray().map((side) => Math.round(side * 1000) / 1000)
+        const boxes = parse3mf(bytes.buffer, "#5b9bd5").children.map((mesh) => {
+          const box = new Box3().setFromObject(mesh, true)
+          return { from: round(box.min), to: round(box.max) }
+        })
+        done({ boxes })
+      }).catch((error) => done({ problem: String(error) }))
+    JS
+  end
+
   def library_requests
     evaluate_script("performance.getEntriesByType('resource').map((entry) => entry.name).filter((name) => /\\/three-/.test(name))")
   end
 
-  # How many colors are in the canvas's picture, seen through a screenshot of
-  # it: what's drawn isn't kept for script to read.
+  # How many colors are in the canvas's picture.
   def colors_drawn
+    pixels_drawn.size
+  end
+
+  # The [ red, green, blue ] that stands out most: the part, not the page.
+  def brightest_drawn
+    pixels_drawn.max_by { |color| color.max - color.min }
+  end
+
+  # Each different color, seen through a screenshot: what's drawn isn't kept
+  # for script to read.
+  def pixels_drawn
     sleep 0.3
     encoded = find("canvas").native.screenshot_as(:base64)
     evaluate_async_script(<<~JS, encoded)
@@ -187,7 +270,7 @@ class PrintQueuePreviewTest < ApplicationSystemTestCase
         const context = canvas.getContext("2d")
         context.drawImage(image, 0, 0)
         const pixels = new Uint32Array(context.getImageData(0, 0, image.width, image.height).data.buffer)
-        done(new Set(pixels).size)
+        done([ ...new Set(pixels) ].map((pixel) => [ pixel & 255, (pixel >> 8) & 255, (pixel >> 16) & 255 ]))
       }
       image.src = `data:image/png;base64,${encoded}`
     JS
@@ -202,8 +285,15 @@ class PrintQueuePreviewTest < ApplicationSystemTestCase
   end
 
   # A policy as strict as a site could enforce: scripts only from the site,
-  # or with the page's nonce; no eval, no workers from data or blobs.
-  def with_enforced_policy
+  # or with the page's nonce; no eval, no workers from data or blobs. Where
+  # the site has a setting for enforcing one, that has the last word.
+  def with_enforced_policy(&block)
+    return with_policy(&block) unless Settings.get(:csp_enforce)
+
+    with_settings(csp_enforce: "true") { with_policy(&block) }
+  end
+
+  def with_policy
     policy = ActionDispatch::ContentSecurityPolicy.new do |rules|
       rules.default_src :self
       rules.object_src :none

@@ -30,6 +30,13 @@ module PrintQueueModels
     %(<object id="#{id}" type="model"><mesh><vertices>#{vertices}</vertices><triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object>)
   end
 
+  # A box with all its sides, to look at. attributes: more for the object.
+  def solid_box(id, width, depth, height, attributes: "")
+    sides = [ [ 0, 1, 3, 2 ], [ 4, 6, 7, 5 ], [ 0, 4, 5, 1 ], [ 2, 3, 7, 6 ], [ 0, 2, 6, 4 ], [ 1, 5, 7, 3 ] ]
+    triangles = sides.flat_map { |a, b, c, d| [ [ a, b, c ], [ a, c, d ] ] }.map { |a, b, c| %(<triangle v1="#{a}" v2="#{b}" v3="#{c}"/>) }.join
+    mesh_object(id, width, depth, height).sub("<object ", "<object #{attributes} ").sub(%r{<triangles>.*</triangles>}, "<triangles>#{triangles}</triangles>")
+  end
+
   # components: [ [ object id, transform or nil ], ... ]
   def components_object(id, components)
     inside = components.map { |object, transform| %(<component objectid="#{object}"#{%( transform="#{transform}") if transform}/>) }.join
