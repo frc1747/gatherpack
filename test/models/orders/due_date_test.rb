@@ -1,7 +1,7 @@
 require "test_helper"
 require "support/orders_world"
 require "support/order_notices_helper"
-require Rails.root.join("db/migrate/20261229100000_add_asap_to_order_requests")
+require Rails.root.join("db/migrate/20261229210000_add_asap_to_order_requests")
 
 # Due by and ASAP: a request needs a due date that hasn't passed to be sent;
 # ASAP is a flag beside it, never instead of it.
