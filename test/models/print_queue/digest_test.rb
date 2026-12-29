@@ -57,6 +57,17 @@ class PrintQueue::DigestTest < ActiveSupport::TestCase
     end
   end
 
+  test "a request the needed-soon reminder already told the print team about isn't new too" do
+    with_print_queue(@world) do
+      sent = open_print_request(@world, needed_by: Date.current + 4)
+      travel 1.day do
+        assert_equal [ sent ], digest(@printer, since: 2.days.ago).new_requests
+        assert_equal 1, PrintQueue::Reminders.needed_soon
+        assert_empty digest(@printer, since: 2.days.ago).new_requests
+      end
+    end
+  end
+
   test "a request sent again says so" do
     with_print_queue(@world) do
       sent = open_print_request(@world)

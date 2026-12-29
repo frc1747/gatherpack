@@ -90,16 +90,17 @@ module PrintQueue
 
     def emailed_at_once?(print_request)
       sent_at = sent[print_request.id].created_at
-      told_at = edit_notices[print_request.id]
+      told_at = needed_soon_notices[print_request.id]
       return true if told_at && told_at >= sent_at
 
       PrintQueue::Reminders.soon?(needed_by_when_sent(print_request), today: PrintQueue.local(sent_at).to_date)
     end
 
-    # { request id => when the print team was told an edit made it needed
-    # soon } (PrintQueue::EventNotices)
-    def edit_notices
-      @edit_notices ||= PrintNoticeMark.where(kind: "now_needed_soon", print_request_id: sent.keys).pluck(:print_request_id, :sent_at).to_h
+    # { request id => when the print team was last told it's needed soon },
+    # by an edit (PrintQueue::EventNotices) or the reminder
+    def needed_soon_notices
+      @needed_soon_notices ||= PrintNoticeMark.where(kind: %w[needed_soon now_needed_soon], print_request_id: sent.keys)
+        .group(:print_request_id).maximum(:sent_at)
     end
 
     # The date it had then: what the first change to it since replaced.
