@@ -33,7 +33,7 @@
           <% list = GatherPack::ManagedLists.find(key) %>
           <%= link_to managed_list_path(key), class: "list-group-item list-group-item-action bg-transparent" do %>
             <strong><%= list.plural_label %></strong>
-            <div class="small text-muted"><%= list.description %></div>
+            <% if list.description.present? %><div class="small text-muted"><%= list.description %></div><% end %>
           <% end %>
         <% end %>
       </div>

@@ -4,9 +4,9 @@
 #   nozzles         { row key => { size, print_nozzle_type_id, remove } }
 #   default_nozzle  the key of the default's row
 #
-# A row left blank, or with remove, is no nozzle. Rows are matched to the printer's nozzles
-# by size and type, so changing one removes a nozzle and adds another, each
-# on record.
+# A row left blank, or with remove, is no nozzle. Rows are matched to the
+# printer's nozzles by size and type, so changing one removes a nozzle and
+# adds another, each on record.
 module PrintQueue
   class NozzleRows
     Row = Struct.new(:key, :nozzle, :size, :default, :errors, keyword_init: true) do
@@ -67,7 +67,9 @@ module PrintQueue
     end
 
     def posted_rows(params)
-      params["nozzles"].to_h.filter_map do |key, values|
+      # Shown again under keys of their own: the form's blank row uses its
+      # key again, and of two rows with one key only the last is sent.
+      params["nozzles"].to_h.each_with_index.filter_map do |(key, values), index|
         size, type = values.to_h.values_at("size", "print_nozzle_type_id").map { |value| value.to_s.strip }
         next if values.to_h["remove"] == "1"
         next if size.blank? && type.blank?
@@ -75,7 +77,7 @@ module PrintQueue
         nozzle = PrinterNozzle.new(size: size, print_nozzle_type_id: type.presence)
         # Its printer is checked with the others, and may not be saved yet.
         nozzle.printer = Printer.new
-        Row.new(key: key, nozzle: nozzle, size: size, default: key == params["default_nozzle"], errors: [])
+        Row.new(key: "typed#{index}", nozzle: nozzle, size: size, default: key == params["default_nozzle"], errors: [])
       end
     end
 

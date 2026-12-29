@@ -109,6 +109,33 @@ class PrintQueuePrintingTest < ApplicationSystemTestCase
     assert_no_sideways_scrolling
   end
 
+  test "a refused nozzle is put right and saved" do
+    turn_on
+    sign_in @world.printer_a.user
+    visit new_print_queue_printer_path
+    fill_in "Name", with: "Desk printer"
+    fill_in "Size (mm)", with: "wide"
+    settle
+    click_on "Save"
+    assert_text "Size is not a number"
+
+    first("input[id$=_size]").fill_in with: "0.4"
+    settle
+    click_on "Save"
+    assert_text "0.4 mm (default)"
+    assert_equal [ 0.4.to_d ], PrinterNozzle.pluck(:size)
+  end
+
+  test "nozzles added in the same moment are rows of their own" do
+    turn_on
+    sign_in @world.printer_a.user
+    visit new_print_queue_printer_path
+    assert_button "Add nozzle"
+    execute_script("Date.now = () => 1; document.querySelectorAll('[data-print-queue-nozzles-target=add]').forEach((button) => { button.click(); button.click() })")
+    ids = all("#printer_nozzles input[id$=_size]", count: 3).map { |field| field[:id] }
+    assert_equal ids.uniq, ids
+  end
+
   test "nozzles are added and removed on the printer form" do
     turn_on
     sign_in @world.printer_a.user

@@ -149,12 +149,37 @@ class PrintQueue::PrintersControllerTest < ActionDispatch::IntegrationTest
       assert_response :unprocessable_content
       assert_equal [ "Size is not a number", "This size and type is here twice", "Give its size" ], css_select("#printer_nozzles .text-danger").map { |error| error.text.strip }
       assert_select "#printer_nozzles input[value=wide].is-invalid"
-      assert_select "#printer_nozzles input[type=radio][value=b][checked]"
+      typed = css_select("#printer_nozzles [data-print-queue-nozzles-target=list] [data-print-queue-nozzles-target=row]")
+      assert_equal [ false, false, true, false, false ], typed.map { |row| row.at_css("input[type=radio]").key?("checked") }
       assert_equal [ "Desk printer", [ nozzle ] ], [ @own.reload.name, @own.printer_nozzles.to_a ]
 
       patch print_queue_printer_path(@own), params: { printer: { name: "", default_nozzle: "a", nozzles: { a: { size: "0.6" } } } }
       assert_response :unprocessable_content
       assert_equal [ nozzle ], @own.printer_nozzles.reload.to_a
+    end
+  end
+
+  test "a nozzle typed in the blank row is still there when the refused page is sent again" do
+    with_print_queue(@world) do
+      hardened = PrintNozzleType.find_by!(name: "Hardened")
+      as @world.printer_a
+      # Refused for the nozzle, then for something else.
+      [ [ "wide", "250" ], [ "0.4", "0" ] ].each_with_index do |(size, bed_x), index|
+        name = "Attic #{index}"
+        post print_queue_printers_path, params: { printer: { name: name, bed_x: bed_x, default_nozzle: "new",
+          nozzles: { new: { size: size, print_nozzle_type_id: hardened.id } } } }
+        assert_response :unprocessable_content
+        ids = css_select("#printer_nozzles [data-print-queue-nozzles-target=list] [id]").map { |field| field["id"] }
+        assert_equal ids.uniq, ids
+
+        post print_queue_printers_path, params: sent_fields.map { |field, value|
+          value = "0.4" if value == "wide"
+          value = "250" if field == "printer[bed_x]"
+          [ field, value ]
+        }.then { |fields| URI.encode_www_form(fields) }
+        printer = Printer.find_by!(name: name)
+        assert_equal [ [ 0.4, hardened, true ] ], printer.printer_nozzles.map { |nozzle| [ nozzle.size.to_f, nozzle.print_nozzle_type, nozzle.default ] }
+      end
     end
   end
 
@@ -232,6 +257,24 @@ class PrintQueue::PrintersControllerTest < ActionDispatch::IntegrationTest
       get print_queue_printers_path(status: "retired")
       assert_select "tbody tr", /Big printer.*Retired/m
       assert_difference("Printer.count", -1) { delete print_queue_printer_path(@own) }
+    end
+  end
+
+  private
+
+  # The printer form's fields as a browser would send them, in order.
+  def sent_fields
+    form = css_select("form").find { |one| one.at_css("#printer_nozzles") }
+    form.css("template").each(&:remove)
+    form.css("input[name], select[name], textarea[name]").filter_map do |field|
+      next if field["type"].in?(%w[checkbox radio]) && !field.key?("checked")
+
+      value = case field.name
+      when "select" then (field.at_css("option[selected]") || field.at_css("option"))["value"]
+      when "textarea" then field.text
+      else field["value"]
+      end
+      [ field["name"], value.to_s ]
     end
   end
 end

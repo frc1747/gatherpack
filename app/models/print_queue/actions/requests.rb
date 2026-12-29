@@ -7,7 +7,7 @@ module PrintQueue
       def start_draft(by:, attributes: {})
         allow(access(by).may_ask?, "You can't ask for 3D prints.")
 
-        print_request = PrintRequest.new(attributes.to_h.stringify_keys.slice(*PrintRequest::EDITABLE_FIELDS).merge(requested_by: by))
+        print_request = PrintRequest.new(own_fields(attributes).merge(requested_by: by))
         check_new_date(print_request)
         print_request.save!
         print_request
@@ -19,7 +19,7 @@ module PrintQueue
       def edit(print_request, attributes, by:)
         change(print_request) do
           check_editable(print_request, by)
-          print_request.assign_attributes(attributes.to_h.stringify_keys.slice(*PrintRequest::EDITABLE_FIELDS))
+          print_request.assign_attributes(own_fields(attributes))
           check_new_date(print_request)
           changes = print_request.changes.transform_values { |pair| pair.map(&:as_json) }
           print_request.save!
@@ -179,6 +179,13 @@ module PrintQueue
       def check_editable(print_request, by)
         allow(access(by).requester?(print_request))
         refuse("This request can't be changed any more.") if print_request.finished?
+      end
+
+      # The request's own fields, with a blank ASAP read as off.
+      def own_fields(attributes)
+        fields = attributes.to_h.stringify_keys.slice(*PrintRequest::EDITABLE_FIELDS)
+        fields["asap"] = on?(fields["asap"]) if fields.key?("asap")
+        fields
       end
 
       # A date that's set or changed can't be past, and one that's been sent

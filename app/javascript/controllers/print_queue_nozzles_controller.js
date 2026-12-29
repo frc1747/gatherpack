@@ -6,11 +6,14 @@ export default class extends Controller {
   static targets = [ "list", "template", "row", "add" ]
 
   connect() {
+    this.added = 0
     this.addTarget.hidden = false
   }
 
   add() {
-    this.listTarget.insertAdjacentHTML("beforeend", this.templateTarget.innerHTML.replaceAll("NEW_ROW", `new${Date.now()}`))
+    // Counted too, as two can be added in the same millisecond.
+    const key = `new${Date.now()}_${this.added += 1}`
+    this.listTarget.insertAdjacentHTML("beforeend", this.templateTarget.innerHTML.replaceAll("NEW_ROW", key))
     const row = this.rowTargets.at(-1)
     if (this.rowTargets.length === 1) this.default(row).checked = true
     row.querySelector("input").focus()
