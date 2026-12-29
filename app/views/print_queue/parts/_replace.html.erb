@@ -1,0 +1,18 @@
+<%# locals: (part:) -%>
+<%# A new version of a sent part's file, asking about the ones already printed. %>
+<% current = part.current_file %>
+<% question = print_request_reprint_question(part) %>
+<details class="print-queue-more no-print" id="<%= dom_id part, :replace %>" <%= "open" if part.waiting_for_file? %>>
+  <summary><%= current ? "Replace the file" : "Upload the file" %></summary>
+  <%= form_with url: replace_print_queue_request_part_files_path(part.print_request, part), multipart: true, class: "pt-2",
+        namespace: dom_id(part, :replace) do |f| %>
+    <div class="mb-3">
+      <%= f.label :file, (current ? "New version" : "File"), class: "form-label" %>
+      <%= f.file_field :file, required: true, class: "form-control", accept: PrintQueue::FileCheck::MODEL_EXTENSIONS.join(",") %>
+    </div>
+    <% if question %>
+      <%= render "shared/inline_confirm", question: question, name: "reprint[#{part.id}]", choices: [ [ "No", "0" ], [ "Yes", "1" ] ], selected: "0" %>
+    <% end %>
+    <%= f.submit "Save", class: "btn btn-primary" %>
+  <% end %>
+</details>

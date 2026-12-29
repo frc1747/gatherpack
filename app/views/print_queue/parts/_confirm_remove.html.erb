@@ -1,0 +1,8 @@
+<%# locals: (part:, question:, name:, value:) -%>
+<%# Asks before a Remove, for a browser without script (with it, the script
+    asks). Sent by the request form. %>
+<div class="alert alert-warning">
+  <p><%= question %></p>
+  <%= link_to "Cancel", edit_print_queue_request_path(part.print_request), class: "btn btn-secondary" %>
+  <%= button_tag "Remove", type: "submit", name: name, value: value, class: "btn btn-danger" %>
+</div>

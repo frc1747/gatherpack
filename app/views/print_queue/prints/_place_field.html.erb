@@ -1,0 +1,6 @@
+<%# locals: (id:) -%>
+<% places = @print_pickup_places ||= PrintPickupPlace.active.ordered.to_a %>
+<div class="mb-3">
+  <%= label_tag id, "Where?", class: "form-label" %>
+  <%= select_tag :pickup_place_id, options_from_collection_for_select(places, :id, :name, places.first&.id), id: id, class: "form-select", style: "min-height: 44px" %>
+</div>

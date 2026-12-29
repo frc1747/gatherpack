@@ -1,0 +1,7 @@
+<%# The comment a request was sent back with. %>
+<% asked = print_request.events.select { |event| event.action == "changes_requested" }.last if print_request.changes_requested? %>
+<% if asked %>
+  <div class="alert alert-warning">
+    <strong><%= asked.actor&.identifier_name %> asked for changes:</strong> <%= asked.comment %>
+  </div>
+<% end %>

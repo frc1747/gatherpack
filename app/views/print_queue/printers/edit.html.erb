@@ -1,0 +1,2 @@
+<% breadcrumb :print_queue_printer, @printer %>
+<%= render "form", title: "Edit #{@printer.name_was}", url: print_queue_printer_path(@printer), cancel: print_queue_printer_path(@printer) %>
