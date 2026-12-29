@@ -1,7 +1,7 @@
 <% breadcrumb :person_field_groups %>
 
 <div class="card">
-  <%= render "shared/page_header", title: "Person Field Sections", summary: "Sections group fields on profiles and edit forms. Fields without a section appear first." %>
+  <%= render "shared/page_header", title: "Person Field Sections" %>
   <div class="card-body">
     <% if @person_field_groups.empty? %>
       <%= render "shared/empty_state", text: "No sections yet." %>
