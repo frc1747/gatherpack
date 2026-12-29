@@ -1,7 +1,7 @@
 <% breadcrumb :commitments %>
 
 <div class="card mb-3">
-  <%= render "shared/page_header", title: "Commitments", summary: "What you owe, and the commitments you run." %>
+  <%= render "shared/page_header", title: "Commitments" %>
   <% if policy(Commitment).new? %>
     <div class="card-footer">
       <%= link_to "New Commitment", new_commitment_path, class: "btn btn-success" %>
