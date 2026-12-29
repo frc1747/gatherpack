@@ -53,6 +53,20 @@ class MyGatherpackPrintQueueTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the classic dashboard's card gives way to Home" do
+    home do
+      open_print_request(@world, title: "Gearbox")
+      visit_home @world.requester
+      assert_select "#my-3d-prints", count: 0
+      assert_select ".mg-row-title", text: "Gearbox"
+    end
+    with_print_queue(@world, feature_my_gatherpack: "false") do
+      visit_home @world.requester
+      assert_select "#my-3d-prints", text: /Gearbox/
+      assert_select ".mg-row", count: 0
+    end
+  end
+
   test "text people type is escaped" do
     home do
       ready = print_at(@world, :ready, title: "<b>Ready</b>").print_part.print_request
