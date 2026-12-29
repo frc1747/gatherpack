@@ -154,6 +154,7 @@ stateDiagram-v2
 | Waiting for someone to print it | Nothing taken |
 | Being printed ("3 of 5 taken") | Something taken, not everything ready |
 | Ready to pick up ("2 of 3") | At least one print waiting for pickup |
+| Waiting for a new file | A part's design is being fixed (§4.5), and nothing else is left to take |
 | Needs changes | Sent back to the requester |
 | Done / Declined / Cancelled | |
 
@@ -187,7 +188,7 @@ A daily job sends each of these once:
 | A print is 4 days past it | The print team's managers |
 | Ready for 5 days, not picked up | Requester and followers |
 
-A manager can **Put back in the queue** any print that isn't finished. The person who had it is told. Prints ready for 14 days count as collected, so requests don't stay open forever.
+A manager can **Put back in the queue** any print that hasn't been dropped off, and can drop off one that's printed. The person who had it is told. Prints ready for 14 days count as collected, so requests don't stay open forever.
 
 ### 4.5 Changes and problems
 
@@ -210,9 +211,10 @@ Menu heading **3D Printing**: **3D print requests** (people who can ask), **To p
 Filter card: Search, Show (My requests / Open / Done / All; opens on My requests if the person has any, else Open), New request. Columns: number, name, requester, parts, needed by, state.
 
 ### 5.2 To print
-The print team's one screen, in two parts.
+The print team's one screen, in two parts (three for managers).
 
 - **Yours**: their prints with the next-step button, soonest date first. Tick several to move them on together (one plate, several requests).
+- **With others** (managers only): everyone else's prints, so a manager can put one back or drop it off.
 - **Waiting for someone**: requests with parts still to print. Do first at the top, then needed by, then oldest. Each row shows name, what it's for, parts and quantities, material, color, and **Take**. Filters: material, and "Fits my printers" once sizes are read.
 
 ### 5.3 Request page
@@ -232,7 +234,7 @@ Managers and admins. Grams and number of prints by person, material and whose fi
 | Who | To-do row | Button |
 |---|---|---|
 | Requester, sent back | One per request, with the comment | Update |
-| Requester or follower, ready | One per request: "Ready on the Print shelf" | Got it |
+| Requester or follower, ready | One per request: "Ready: Print shelf" | Got it |
 | Person with prints past their date | One summary row | Open To print |
 
 Requests waiting for a taker are not a to-do for the whole print team: a job for everyone would sit on everyone's list. The print team gets a side block instead ("4 waiting for someone", **Open To print**). Everyone who can ask gets **Your 3D prints**, with their open requests and **New request**.
@@ -243,12 +245,13 @@ Email, the daily digest and phone push, through the seams orders uses. The site'
 
 | When | Who | Right away for |
 |---|---|---|
-| New request, or sent again | Print team | People who chose "each time"; if needed within 3 days, everyone but Off |
+| New request, or sent again with parts left to take | Print team | People who chose "each time"; if needed within 3 days, everyone but Off |
 | Taken, with the expected date | Requester, followers | "Each time" |
 | Expected date changed, or given back | Requester, followers | "Each time" |
 | **Ready to pick up**, and where | Requester, followers | Everyone but Off |
 | Needs changes, declined | Requester, followers | Everyone but Off |
-| New file version, edited, or cancelled | Whoever holds a print of it | Everyone but Off |
+| New file version, edited, cancelled or declined | Whoever holds a print of it | Everyone but Off |
+| An edit makes it needed within 3 days, with parts left to take | Print team | Everyone but Off |
 | Problem reported | Whoever printed it | Everyone but Off |
 | Comment | Requester, followers, whoever holds a print | "Each time" |
 | The four reminders in §4.4 | As listed there | Everyone but Off |
@@ -303,7 +306,7 @@ Classes live under `PrintQueue::` (`Access`, `WaitingOn`, `Config`, `FileCheck`,
 1. **The queue.** `feature/print-queue`: everything above except part sizes. Depends on `feature/extension-registries`, `feature/recurring-routes-seams`, `feature/settings-inputs`, `feature/screen-kit` and `feature/managed-lists`; uses digests and person merge when present. `feature/my-gatherpack-print-queue` adds Home, and the phone topic goes in `feature/phone-notifications-connectors`.
 2. **Part sizes.** A background job reads each STL and 3MF file's outer size, within limits on time, memory and unpacked size. The part then shows "142 × 88 × 30 mm", the queue shows "Fits: …", and a part whose longest side is under 5 mm asks the requester "Is this file in inches?". STEP files show "Size not read". A failed read never blocks a request.
 3. **3D preview.** A viewer on the request page for STL and 3MF, from a library kept in the app and loaded only when asked for.
-4. **Connected apps.** `feature/mcp-print-queue`: list, read and create requests, take a print, move it on. Same rules as the pages. Files are added on the site.
+4. **Connected apps.** `feature/mcp-print-queue`: list, read and create requests, take a print, move it on. Same rules as the pages. Files are added on the site, so a request made this way stays a draft until each part has a file or link.
 
 Each step is usable without the ones after it. Upstream files touched: the classic dashboard view (one `render`), `db/schema.rb`, and `Gemfile`, where `rubyzip` becomes a direct dependency (today it comes only with the test browser driver).
 
