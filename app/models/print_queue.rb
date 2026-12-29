@@ -41,6 +41,18 @@ module PrintQueue
     GatherPack::Features.enabled?(:print_queue)
   end
 
+  # Dates go by the site's time zone everywhere. A page is already in it, but
+  # jobs and connected apps run in UTC, so don't use Date.current or a bare
+  # to_date in the print queue.
+  def self.today
+    local(Time.current).to_date
+  end
+
+  # A time in the site's time zone.
+  def self.local(time)
+    time.in_time_zone(Time.find_zone(Settings[:time_zone].presence) || "UTC")
+  end
+
   # Whether url is an http or https link with a host, so it's safe to show
   # as one.
   def self.web_link?(url)

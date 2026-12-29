@@ -1,0 +1,66 @@
+<%# The classic dashboard's 3D Printing card, read from PrintQueue::WaitingOn. %>
+<% if PrintQueue.enabled? && current_user.person %>
+  <% waiting = PrintQueue::WaitingOn.for(current_user.person) %>
+  <% access = PrintQueue::Access.for(current_user.person) %>
+  <% if waiting.any? || access.may_ask? %>
+    <div class="card" id="my-3d-prints">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <h2>3D Printing</h2>
+        <% if access.may_ask? %>
+          <%= link_to "New request", new_print_queue_request_path, class: "btn btn-success" %>
+        <% end %>
+      </div>
+      <% if waiting.todos.any? || waiting.waiting_count.positive? %>
+        <div class="list-group list-group-flush">
+          <% waiting.todos.each do |todo| %>
+            <div class="list-group-item d-flex justify-content-between align-items-center">
+              <% case todo.kind %>
+              <% when :update %>
+                <span>
+                  <strong><%= todo.print_request.display_title %></strong><br>
+                  <small class="text-muted"><%= truncate(todo.comment.to_s, length: 80) %></small>
+                </span>
+                <%= link_to "Update", print_queue_request_path(todo.print_request), class: "btn btn-sm btn-outline-secondary" %>
+              <% when :fix %>
+                <span>
+                  <strong><%= todo.print_request.display_title %></strong><br>
+                  <small class="text-muted"><%= pluralize(todo.count, "part") %> waiting for a new file</small>
+                </span>
+                <%= link_to "Update", print_queue_request_path(todo.print_request), class: "btn btn-sm btn-outline-secondary" %>
+              <% when :collect %>
+                <span>
+                  <strong><%= todo.print_request.display_title %></strong><br>
+                  <small class="text-muted">Ready<%= ": #{todo.places.to_sentence}" if todo.places.any? %> (<%= todo.print_request.number_text %>)</small>
+                </span>
+                <%= button_to "Got it", collect_print_queue_prints_path, params: { ids: todo.prints.map(&:to_param) }, class: "btn btn-sm btn-outline-secondary" %>
+              <% when :overdue %>
+                <span><strong><%= pluralize(todo.count, "3D print") %> past the date you gave</strong></span>
+                <%= link_to "Open To print", print_queue_prints_path, class: "btn btn-sm btn-outline-secondary" %>
+              <% end %>
+            </div>
+          <% end %>
+          <% if waiting.waiting_count.positive? %>
+            <div class="list-group-item d-flex justify-content-between align-items-center">
+              <span><%= waiting.waiting_count %> waiting for someone</span>
+              <%= link_to "Open To print", print_queue_prints_path, class: "btn btn-sm btn-outline-secondary" %>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+      <% if waiting.active_requests.any? %>
+        <div class="card-body">
+          <h3 class="h6">Your 3D prints</h3>
+          <div class="list-group">
+            <% waiting.active_requests.first(5).each do |print_request| %>
+              <%= link_to print_queue_request_path(print_request), class: "list-group-item list-group-item-action d-flex justify-content-between align-items-center" do %>
+                <span><%= print_request.display_title %></span>
+                <small class="text-muted"><%= print_request.state_words %></small>
+              <% end %>
+            <% end %>
+          </div>
+          <%= link_to "3D print requests", print_queue_requests_path, class: "d-block mt-2" %>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+<% end %>
