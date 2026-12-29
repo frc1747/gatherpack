@@ -200,9 +200,12 @@ module PrintQueue
       end
 
       def set_flag(print_request, field, value, action, by:)
+        value = ActiveModel::Type::Boolean.new.cast(value) || false
         before = print_request[field]
+        return print_request if before == value
+
         print_request.update!(field => value)
-        log(print_request, action, by: by, changes: { field => [ before, value ] }) if before != value && !print_request.draft?
+        log(print_request, action, by: by, changes: { field => [ before, value ] }) unless print_request.draft?
         print_request
       end
 

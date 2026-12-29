@@ -20,6 +20,20 @@ class PrintQueue::SetupTest < ActiveSupport::TestCase
     assert_equal 5, PrintColor.count
   end
 
+  test "the migration fills the lists without touching the audit log's database" do
+    require Rails.root.join("db/migrate/20261229100000_create_print_queue_lists").to_s
+    PrintQueue::Lists.models.each(&:delete_all)
+    audited = 0
+    count = ->(*, payload) { audited += 1 if payload[:connection].pool.db_config.name == AuditLog.connection_db_config.name }
+    ActiveSupport::Notifications.subscribed(count, "sql.active_record") { CreatePrintQueueLists.new.seed_lists }
+    migrated = PrintQueue::Lists.models.map { |model| model.ordered.map { |row| row.attributes.except("id", "created_at", "updated_at") } }
+
+    assert_equal 0, audited
+    PrintQueue::Lists.models.each(&:delete_all)
+    PrintQueue::Lists.seed!
+    assert_equal PrintQueue::Lists.models.map { |model| model.ordered.map { |row| row.attributes.except("id", "created_at", "updated_at") } }, migrated
+  end
+
   test "the request number's sequence is in schema.rb, so a loaded schema has it" do
     assert_match(/create_table "print_requests".*?t\.serial "number", null: false/m, Rails.root.join("db/schema.rb").read)
     # This database was made with db:schema:load.

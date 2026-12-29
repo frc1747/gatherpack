@@ -413,6 +413,59 @@ class PrintQueue::StatesTest < ActiveSupport::TestCase
     end
   end
 
+  test "a part someone used filament on stays, for the filament report" do
+    with_print_queue(@world) do
+      print_request = open_print_request(@world, parts: [ { name: "Bracket" }, { name: "Clip" } ])
+      bracket, clip = print_request.print_parts.to_a
+      failed, untried = actions.take(print_request, by: @world.printer_a, expected_on: Date.current)
+      actions.printed(failed, by: @world.printer_a, good: 0, rest: :queue, grams: 120, filament_owner: "own")
+      actions.give_back(untried, by: @world.printer_a)
+
+      assert_refused(/already used filament on Bracket/) { actions.remove_part(bracket, by: @world.requester) }
+      assert_equal 120, failed.reload.grams
+      actions.remove_part(clip, by: @world.requester)
+      assert_equal [ bracket ], print_request.reload.print_parts.to_a
+    end
+  end
+
+  test "the requester or a manager keeps a request's files, over or not" do
+    with_print_queue(@world) do
+      print_request = request_of(print_at(@world, :collected))
+      actions.keep_files(print_request, by: @world.requester)
+      assert print_request.reload.keep_files?
+      actions.keep_files(print_request, by: @world.print_manager, on: false)
+      assert_not print_request.reload.keep_files?
+
+      kept = print_request.events.where(action: "files_kept")
+      assert_equal [ [ @world.requester, [ false, true ] ], [ @world.print_manager, [ true, false ] ] ],
+        kept.map { |event| [ event.actor, event.field_changes["keep_files"] ] }
+      [ @world.printer_a, @world.teammate, @world.guardian, nil ].each do |person|
+        assert_refused { actions.keep_files(print_request, by: person) }
+      end
+    end
+  end
+
+  test "flags take what a form sends, and only a change is recorded" do
+    with_print_queue(@world) do
+      print_request = open_print_request(@world)
+      manager = @world.print_manager
+      assert_no_difference -> { print_request.events.count } do
+        [ nil, "", "false", "0", false ].each do |off|
+          actions.set_do_first(print_request, by: manager, on: off)
+          actions.keep_files(print_request, by: manager, on: off)
+        end
+      end
+
+      assert_difference -> { print_request.events.count }, 1 do
+        [ "1", "true", true ].each { |on| actions.set_do_first(print_request, by: manager, on: on) }
+      end
+      assert print_request.reload.do_first?
+      assert_equal({ "do_first" => [ false, true ] }, print_request.events.last.field_changes)
+      actions.set_do_first(print_request, by: manager, on: nil)
+      assert_not print_request.reload.do_first?
+    end
+  end
+
   test "a request holds 30 parts" do
     with_print_queue(@world) do
       draft = draft_print_request(@world, parts: [])

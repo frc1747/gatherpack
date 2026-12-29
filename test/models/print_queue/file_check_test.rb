@@ -120,6 +120,19 @@ class PrintQueue::FileCheckTest < ActiveSupport::TestCase
     assert_kind_of String, check(body + record + far + ending, "a.3mf")
   end
 
+  test "an end record hidden in a comment is passed over" do
+    real = ->(comment) { zip = listing([ "3D/3dmodel.model", "Metadata/plate_1.gcode" ]); zip[0...-2] + [ comment.bytesize ].pack("v") + comment }
+    decoy = listing([ "3D/3dmodel.model" ]).last(22)
+
+    assert_equal Check::SLICED_MESSAGE, check(real.("#{decoy}!"), "a.3mf"), "a byte too many after it"
+    assert_equal Check::SLICED_MESSAGE, check(real.("PK\x05\x06"), "a.3mf"), "cut short"
+    assert_equal Check::SLICED_MESSAGE, check(real.("#{decoy}!" * 50), "a.3mf"), "many of them"
+    harmless = listing([ "3D/3dmodel.model" ])
+    assert_equal :model, check(harmless[0...-2] + [ 10 ].pack("v") + "PK\x05\x06 notes", "a.3mf")
+    assert_match(/doesn't look like a 3MF/, check(harmless + "!", "a.3mf"))
+    assert_match(/doesn't look like a 3MF/, check("PK\x05\x06".b * 16_000, "a.3mf"))
+  end
+
   test "a listing that lies about its counts or sizes is refused" do
     names = [ "3D/3dmodel.model", "other" ]
     [ { count: 1 }, { count: 3 }, { count: 0 }, { count: 60_000 }, { bytes: 10 }, { bytes: 900_000 }, { bytes: 0xFFFFFFF0 }, { offset: 5 }, { offset: 0xFFFFFFF0 } ].each do |lie|

@@ -19,12 +19,14 @@ module PrintQueue
       [ PrintMaterial, PrintColor, PrintStrength, PrintPickupPlace ]
     end
 
+    # { table => its starting rows }: a name or a hash of attributes each.
+    def starting_rows
+      { print_materials: MATERIALS, print_colors: COLORS, print_strengths: STRENGTHS, print_pickup_places: PICKUP_PLACES }
+    end
+
     # Fills any of the lists that is empty with its starting rows.
     def seed!
-      PrintMaterial.seed_defaults!(MATERIALS)
-      PrintColor.seed_defaults!(COLORS)
-      PrintStrength.seed_defaults!(STRENGTHS)
-      PrintPickupPlace.seed_defaults!(PICKUP_PLACES)
+      models.each { |model| model.seed_defaults!(starting_rows.fetch(model.table_name.to_sym)) }
     end
   end
 end

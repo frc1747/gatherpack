@@ -160,13 +160,27 @@ module PrintQueue
     def zip_listing
       tail_start = [ @size - ZIP_END_BYTES - MAX_ZIP_COMMENT, 0 ].max
       tail = read(tail_start, ZIP_END_BYTES + MAX_ZIP_COMMENT)
-      at = tail.rindex(ZIP_END)
-      return if at.nil? || tail.bytesize - at < ZIP_END_BYTES
+      at = zip_end(tail)
+      return if at.nil?
 
       count, bytes, offset = tail.byteslice(at + 10, 10).unpack("vVV")
       return [ count, bytes, offset ] unless count == 0xFFFF || bytes == 0xFFFFFFFF || offset == 0xFFFFFFFF
 
       zip64_listing(tail_start + at - ZIP64_LOCATOR_BYTES)
+    end
+
+    # Where the end record is: the last whose comment runs exactly to the end
+    # of the file. One that doesn't is text inside a comment, perhaps put
+    # there to show a listing other programs won't read.
+    def zip_end(tail)
+      at = tail.rindex(ZIP_END)
+      at = at.zero? ? nil : tail.rindex(ZIP_END, at - 1) until at.nil? || ends_file?(tail, at)
+      at
+    end
+
+    def ends_file?(tail, at)
+      comment_length = tail.byteslice(at + 20, 2).to_s.unpack1("v")
+      comment_length.present? && at + ZIP_END_BYTES + comment_length == tail.bytesize
     end
 
     # Some programs write the larger zip format however small the file is.

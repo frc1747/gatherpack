@@ -12,15 +12,15 @@ module PrintQueue
       # Adds a part, from a file (named after it) or a link. attributes:
       # PrintPart::EDITABLE_FIELDS.
       def add_part(print_request, attributes = {}, by:, upload: nil)
-        check_model(upload) if upload
+        filename = check_model(upload) if upload
         attributes = attributes.to_h.stringify_keys.slice(*PrintPart::EDITABLE_FIELDS)
-        attributes["name"] = attributes["name"].presence || (upload && name_from(upload))
+        attributes["name"] = attributes["name"].presence || (filename && File.basename(filename, ".*"))
         change(print_request) do
           check_editable(print_request, by)
           refuse("A request can have #{PrintRequest::MAX_PARTS} parts.") if print_request.print_parts.count >= PrintRequest::MAX_PARTS
 
           part = print_request.print_parts.create!(attributes.merge("position" => (print_request.print_parts.maximum(:position) || -1) + 1))
-          store_file(part, upload, kind: :model, version: 1, by: by) if upload
+          store_file(part, upload, filename, kind: :model, version: 1, by: by) if upload
           unless print_request.draft?
             refuse("Add a file or a link for #{part.name}.") unless part.design?
             log(print_request, :edited, by: by, part: part, changes: { "added" => part.name })
@@ -37,9 +37,9 @@ module PrintQueue
           part.assign_attributes(attributes.to_h.stringify_keys.slice(*PrintPart::EDITABLE_FIELDS))
           check_quantity(part)
           changes = recorded_changes(part)
-          # A design kept online is fixed by giving its new link. With
+          # A design with no file here is fixed by giving its new link. With
           # nothing left to print there's no fix to wait for.
-          fixed = part.url_changed? && part.current_file.nil? && part.design?
+          fixed = part.url_changed? && !part.current_file&.stored? && part.design?
           part.waiting_for_file = false if fixed || part.still_to_print.zero?
           # One already printed needs no file, which may have been cleared.
           # But its link can't be taken away: a print may still come back.
@@ -62,6 +62,8 @@ module PrintQueue
           check_editable(print_request, by)
           part.reload
           refuse("Someone has already taken #{part.name}, so it can't be removed.") unless part.print_jobs.all?(&:given_back?)
+          # The filament report counts it, even for a print that failed.
+          refuse("Someone already used filament on #{part.name}, so it can't be removed.") if part.print_jobs.any? { |print| print.grams.to_f.positive? }
           refuse("A request needs at least one part. Cancel the request instead.") if !print_request.draft? && print_request.print_parts.one?
 
           part.destroy!
@@ -75,7 +77,7 @@ module PrintQueue
 
       # Adds a file to a part: its model when it has none, or an extra.
       def add_file(part, upload, by:)
-        kind = check_file(upload)
+        kind, filename = check_file(upload)
         print_request = part.print_request
         change(print_request) do
           check_editable(print_request, by)
@@ -84,7 +86,7 @@ module PrintQueue
           current = part.extra_files.size + (part.current_file ? 1 : 0)
           refuse("A part can have #{PrintPart::MAX_FILES} files.") if current >= PrintPart::MAX_FILES
 
-          file = store_file(part, upload, kind: kind, version: 1, by: by)
+          file = store_file(part, upload, filename, kind: kind, version: 1, by: by)
           part.update!(waiting_for_file: false) if kind == :model
           log(print_request, :file_added, by: by, part: part, prints: part.print_jobs.in_hand.to_a, changes: { "filename" => file.filename }) unless print_request.draft?
           file
@@ -94,7 +96,7 @@ module PrintQueue
       # Adds a new version of a part's model. reprint: true puts everything
       # printed from the old one, or printing now, back in the queue.
       def replace_file(part, upload, by:, reprint: false)
-        check_model(upload)
+        filename = check_model(upload)
         print_request = part.print_request
         change(print_request) do
           check_editable(print_request, by)
@@ -106,7 +108,7 @@ module PrintQueue
           affected = part.print_jobs.in_hand.to_a
           affected |= reject_for_reprint(part, version) if reprint
           part.print_files.reset
-          file = store_file(part, upload, kind: :model, version: version, by: by)
+          file = store_file(part, upload, filename, kind: :model, version: version, by: by)
           part.update!(waiting_for_file: false)
           unless print_request.draft?
             log(print_request, :file_replaced, by: by, part: part, prints: affected,
@@ -133,26 +135,27 @@ module PrintQueue
 
       private
 
+      # [kind, name]: the name is cleaned here, so the one that was checked
+      # is the one that's stored.
       def check_file(upload)
         refuse("Choose a file.") unless upload.respond_to?(:original_filename) && upload.respond_to?(:read)
 
-        result = PrintQueue::FileCheck.call(upload, upload.original_filename)
+        filename = PrintFile.clean_name(upload.original_filename)
+        result = PrintQueue::FileCheck.call(upload, filename)
         refuse(result) if result.is_a?(String)
-        result
+        [ result, filename ]
       end
 
+      # The file's name, once it's known to be a model.
       def check_model(upload)
-        refuse("Upload an STL, 3MF or STEP file.") unless check_file(upload) == :model
-      end
-
-      def name_from(upload)
-        File.basename(PrintFile.clean_name(upload.original_filename), ".*").presence || "Part"
+        kind, filename = check_file(upload)
+        refuse("Upload an STL, 3MF or STEP file.") unless kind == :model
+        filename
       end
 
       # Stored as plain bytes, and marked as identified so Active Storage
       # doesn't guess a type for it.
-      def store_file(part, upload, kind:, version:, by:)
-        name = PrintFile.clean_name(upload.original_filename)
+      def store_file(part, upload, name, kind:, version:, by:)
         file = part.print_files.build(kind: kind, version: version, filename: name, byte_size: upload.size, uploaded_by: by)
         file.file.attach(io: upload.respond_to?(:tempfile) ? upload.tempfile : upload, filename: name,
           content_type: PrintFile::CONTENT_TYPE, identify: false)

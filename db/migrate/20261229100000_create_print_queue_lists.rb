@@ -25,11 +25,21 @@ class CreatePrintQueueLists < ActiveRecord::Migration[8.1]
       add_index table, :key, unique: true
     end
 
-    PrintQueue::Lists.models.each(&:reset_column_information)
-    PrintQueue::Lists.seed!
+    seed_lists
   end
 
   def down
     LISTS.reverse_each { |table| drop_table table }
+  end
+
+  # Through bare models, not the app's: those write audit logs, whose
+  # database may not have its tables yet.
+  def seed_lists
+    PrintQueue::Lists.starting_rows.each do |table, rows|
+      list = Class.new(ActiveRecord::Base) { self.table_name = table.to_s }
+      list.reset_column_information
+      rows.each_with_index { |row, index| list.create!({ position: index }.merge(row.is_a?(Hash) ? row : { name: row })) }
+    end
+    PrintQueue::Lists.models.each(&:reset_column_information)
   end
 end

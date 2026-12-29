@@ -38,6 +38,34 @@ class PrintQueue::FilesTest < ActiveSupport::TestCase
     end
   end
 
+  test "the name checked is the name stored" do
+    with_print_queue(@world) do
+      draft = draft_print_request(@world, parts: [])
+      add = ->(name) { PrintQueue::Actions.add_part(draft, by: @world.requester, upload: print_upload(as: name)) }
+
+      assert_refused(/already sliced/) { add.("part.gcode\u200B.stl") }
+      assert_refused(/STL, 3MF or STEP/) { add.("\u202E.stl") }
+      part = add.("C:\\my.gcode.exports\\bracket\u200B.stl")
+      assert_equal [ "bracket", "bracket.stl", ".stl" ], [ part.name, part.current_file.filename, part.current_file.extension ]
+    end
+  end
+
+  test "a new link ends the wait for a file that was cleared" do
+    with_print_queue(@world) do
+      print = print_at(@world, :collected)
+      part = print.print_part
+      part.current_file.file.purge
+      actions.problem(print, by: @world.requester, comment: "Snapped")
+      assert part.reload.waiting_for_file?
+
+      actions.edit_part(part, { note: "Coming soon" }, by: @world.requester)
+      assert part.reload.waiting_for_file?
+      actions.edit_part(part, { url: "https://cad.example/v2" }, by: @world.requester)
+      assert_not part.reload.waiting_for_file?
+      assert_equal 1, actions.take(part.print_request, by: @world.printer_a, expected_on: Date.current).size
+    end
+  end
+
   test "a part holds five files" do
     with_print_queue(@world) do
       part = draft_print_request(@world).print_parts.first

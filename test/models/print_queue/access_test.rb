@@ -96,6 +96,7 @@ class PrintQueue::AccessTest < ActiveSupport::TestCase
       assert_equal %w[Follower], allowed.(:unfollow?)
       %i[update? cancel?].each { |question| assert_equal %w[Requester], allowed.(question), question }
       assert_equal %w[Follower Requester], allowed.(:receive?)
+      assert_equal %w[Admin Clubmanager Printmanager Requester], allowed.(:keep_files?)
       assert_equal %w[Printera Printerb Printmanager Resinprinter], allowed.(:take?)
       assert_equal %w[Admin Clubmanager Printera Printerb Printmanager Resinprinter], allowed.(:ask_for_changes?)
       %i[decline? do_first?].each { |question| assert_equal %w[Admin Clubmanager Printmanager], allowed.(question), question }
