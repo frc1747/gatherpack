@@ -97,6 +97,12 @@ module PrintQueue
         log(print_request, :done, by: by, changes: { "status" => [ from, "done" ] })
       end
 
+      # Whether a flag is on, as a form or a caller sends it: "0", "false",
+      # blank and nil are off.
+      def on?(value)
+        ActiveModel::Type::Boolean.new.cast(value) || false
+      end
+
       def whole_number(value, message)
         Integer(value.to_s.strip, 10)
       rescue ArgumentError

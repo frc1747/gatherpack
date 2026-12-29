@@ -145,7 +145,7 @@ module PrintQueue
       # Keeps the request's files when old ones are cleared.
       def keep_files(print_request, by:, on: true)
         change(print_request) do
-          allow(access(by).requester?(print_request) || access(by).manages?)
+          allow(access(by).requester?(print_request) || (access(by).manages? && !print_request.draft?))
 
           set_flag(print_request, "keep_files", on, :files_kept, by: by)
         end
@@ -200,7 +200,7 @@ module PrintQueue
       end
 
       def set_flag(print_request, field, value, action, by:)
-        value = ActiveModel::Type::Boolean.new.cast(value) || false
+        value = on?(value)
         before = print_request[field]
         return print_request if before == value
 

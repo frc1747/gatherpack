@@ -83,8 +83,7 @@ module PrintQueue
           check_editable(print_request, by)
           part.reload
           refuse("#{part.name} already has a file. Replace it instead.") if kind == :model && part.current_file
-          current = part.extra_files.size + (part.current_file ? 1 : 0)
-          refuse("A part can have #{PrintPart::MAX_FILES} files.") if current >= PrintPart::MAX_FILES
+          check_room(part)
 
           file = store_file(part, upload, filename, kind: kind, version: 1, by: by)
           part.update!(waiting_for_file: false) if kind == :model
@@ -97,11 +96,13 @@ module PrintQueue
       # printed from the old one, or printing now, back in the queue.
       def replace_file(part, upload, by:, reprint: false)
         filename = check_model(upload)
+        reprint = on?(reprint)
         print_request = part.print_request
         change(print_request) do
           check_editable(print_request, by)
           part.reload
           before = part.current_file
+          check_room(part) if before.nil?
           # Nobody has seen a draft's files, so it keeps only the latest.
           before.destroy! if before && print_request.draft?
           version = print_request.draft? || before.nil? ? 1 : before.version + 1
@@ -112,7 +113,7 @@ module PrintQueue
           part.update!(waiting_for_file: false)
           unless print_request.draft?
             log(print_request, :file_replaced, by: by, part: part, prints: affected,
-              changes: { "version" => [ before&.version, version ], "filename" => [ before&.filename, file.filename ], "reprint" => reprint ? true : false })
+              changes: { "version" => [ before&.version, version ], "filename" => [ before&.filename, file.filename ], "reprint" => reprint })
           end
           file
         end
@@ -134,6 +135,12 @@ module PrintQueue
       end
 
       private
+
+      # Old versions of the model don't count.
+      def check_room(part)
+        current = part.extra_files.size + (part.current_file ? 1 : 0)
+        refuse("A part can have #{PrintPart::MAX_FILES} files.") if current >= PrintPart::MAX_FILES
+      end
 
       # [kind, name]: the name is cleaned here, so the one that was checked
       # is the one that's stored.
