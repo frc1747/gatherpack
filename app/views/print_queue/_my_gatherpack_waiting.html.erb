@@ -1,0 +1,9 @@
+<%# How many requests wait for someone to print them, for the print team and its managers. Beside the to-dos, not one of them: it's a job for whoever has time. %>
+<% count = PrintQueue::WaitingOn.for(current_user.person).waiting_count %>
+<% if count.positive? %>
+  <section class="mg-section" data-home-section="print_queue_waiting">
+    <h2 class="mg-heading">3D prints to take</h2>
+    <p class="mb-0"><%= count %> waiting for someone</p>
+    <%= link_to "Open To print", print_queue_prints_path, class: "btn btn-secondary w-100 mt-2", style: "min-height: 44px; line-height: 32px" %>
+  </section>
+<% end %>
