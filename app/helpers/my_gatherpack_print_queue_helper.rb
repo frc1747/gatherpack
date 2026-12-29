@@ -36,6 +36,7 @@ module MyGatherpackPrintQueueHelper
   end
 
   def print_queue_item(todo, title, detail, path, action, icon)
+    detail = [ ("ASAP" if todo.asap), detail.presence ].compact.join(" · ").presence
     MyGatherpack::Item.new(title: title, detail: detail, at: todo.needed_by, path: path, action: action, icon: icon)
   end
 end
