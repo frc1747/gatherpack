@@ -127,7 +127,11 @@ class PrintQueue::PrintersControllerTest < ActionDispatch::IntegrationTest
       assert_no_difference("Printer.count") { delete print_queue_printer_path(@group) }
       assert_match(/Retire it instead/, flash[:alert])
 
+      get print_queue_printer_path(@group)
+      assert_select "form[data-turbo-confirm=?]", "Retire Big printer? It can't be chosen for new prints. Its past prints are kept."
       patch print_queue_printer_path(@group, printer: { active: "0" })
+      get print_queue_printer_path(@group)
+      assert_select "form[data-turbo-confirm=?]", "Restore Big printer? It can be chosen for new prints again."
       get print_queue_printers_path
       assert_select "tbody tr", 1
       get print_queue_printers_path(status: "retired")

@@ -3,7 +3,7 @@
 <div class="card">
   <%= render "shared/page_header", title: "Filament report",
         summary: "3D prints made from #{l @report.from, format: :long} to #{l @report.to, format: :long}." %>
-  <%= tag.div class: "card-body", data: print_table_data("print-queue-report") do %>
+  <%= tag.div class: "card-body", data: column_chooser_data("print-queue-report") do %>
     <div class="no-print">
       <% days = capture do %>
         <div>
@@ -17,7 +17,7 @@
       <% end %>
       <%= render "shared/filter_bar", url: print_queue_report_path, fields: days,
             table_actions: [
-              screen_action("Download CSV", print_queue_report_path(format: :csv, from: @report.from, to: @report.to), data: { turbo: false }),
+              screen_action("Download CSV", print_queue_report_path(format: :csv, from: @report.from, to: @report.to), data: { turbo: false, table_filter_carry: true }),
               screen_action("Print", nil, style: :dark, data: { controller: "print-queue-page", action: "print-queue-page#print" })
             ] %>
     </div>
@@ -31,7 +31,7 @@
         <table class="table table-striped align-middle">
           <thead>
             <tr>
-              <th>Person</th><th>Material</th><th>Whose filament</th>
+              <th data-column-chooser-fixed>Person</th><th>Material</th><th>Whose filament</th>
               <th class="text-end">Prints</th><th class="text-end">Grams</th><th class="text-end">Prints without a weight</th>
             </tr>
           </thead>
@@ -42,16 +42,18 @@
                 <td><%= row.material %></td>
                 <td><%= row.filament_owner %></td>
                 <td class="text-end"><%= row.prints %></td>
-                <td class="text-end"><%= number_with_delimiter(printer_number(row.grams)) %></td>
+                <td class="text-end"><%= row.grams_text %></td>
                 <td class="text-end"><%= row.unweighed %></td>
               </tr>
             <% end %>
           </tbody>
           <tfoot>
             <tr class="fw-bold">
-              <td colspan="3">Total</td>
+              <td>Total</td>
+              <td></td>
+              <td></td>
               <td class="text-end"><%= @report.total_prints %></td>
-              <td class="text-end"><%= number_with_delimiter(printer_number(@report.total_grams)) %></td>
+              <td class="text-end"><%= @report.grams_text(@report.total_grams) %></td>
               <td class="text-end"><%= @report.unweighed %></td>
             </tr>
           </tfoot>

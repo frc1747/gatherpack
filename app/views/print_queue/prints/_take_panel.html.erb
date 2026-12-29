@@ -41,7 +41,7 @@
       <% if print_printer_choices.any? %>
         <div class="mb-3">
           <%= label_tag "#{id}_printer", "Which printer?", class: "form-label" %>
-          <%= select_tag :printer_id, options_from_collection_for_select(print_printer_choices, :id, :name, print_printer_choices.reject(&:group_owned?).first&.id),
+          <%= select_tag :printer_id, options_from_collection_for_select(print_printer_choices, :id, :name, print_printer_choices.find { |printer| !printer.group_owned? && printer.taking_prints? }&.id),
                 include_blank: "Not sure yet", id: "#{id}_printer", class: "form-select", style: "min-height: 44px" %>
           <% print_busy_printers.each do |words| %><div class="form-text"><%= words %></div><% end %>
         </div>

@@ -379,6 +379,47 @@ class PrintQueue::PrintsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "handing over the last print after leaving ends on a page that opens" do
+    with_print_queue(@world) do
+      dropped = print_at(@world, :printed)
+      leave_team(@world.printer_a, @world.printing)
+      as @world.printer_a
+      back = { "Referer" => print_queue_prints_url }
+      post drop_off_print_queue_print_path(dropped), params: { pickup_place_id: print_shelf.id }, headers: back
+      assert_redirected_to root_path
+      assert_equal "Dropped off 1 × Bracket: Print shelf.", flash[:notice]
+
+      # An old tab still sends To print as the page it came from.
+      get print_queue_prints_path, headers: back
+      assert_redirected_to root_path
+
+      # Someone who can still ask goes to their requests.
+      join_team(@world.printer_b, @world.robotics)
+      started = print_at(@world, :printing, by: @world.printer_b)
+      leave_team(@world.printer_b, @world.printing)
+      as @world.printer_b
+      post give_back_print_queue_print_path(started), headers: back
+      assert_redirected_to print_queue_requests_path
+      assert_equal "1 × Bracket went back in the queue.", flash[:notice]
+    end
+  end
+
+  test "Take doesn't start on a printer of yours that isn't taking prints" do
+    with_print_queue(@world) do
+      broken = Printer.create!(name: "A broken", owner: @world.printer_a, taking_prints: false)
+      open_print_request(@world)
+      as @world.printer_a
+      get print_queue_prints_path
+      assert_select "select[name=printer_id] option[value=?]", broken.id
+      assert_select "select[name=printer_id] option[selected]", 0
+
+      good = Printer.create!(name: "B good", owner: @world.printer_a)
+      get print_queue_prints_path
+      assert_select "select[name=printer_id] option[selected]", 1
+      assert_select "select[name=printer_id] option[selected][value=?]", good.id
+    end
+  end
+
   test "a print from an old version says so" do
     with_print_queue(@world) do
       print = print_at(@world, :printing)

@@ -22,8 +22,10 @@
   <% may_change = policy(@printer).update? %>
   <%= render "shared/action_row", actions: [
         screen_action("Edit", edit_print_queue_printer_path(@printer), style: :warning, visible: may_change),
-        screen_action("Retire", print_queue_printer_path(@printer, printer: { active: "0" }), method: :patch, lifecycle: true, visible: may_change && @printer.active?),
-        screen_action("Restore", print_queue_printer_path(@printer, printer: { active: "1" }), method: :patch, lifecycle: true, visible: may_change && !@printer.active?),
+        screen_action("Retire", print_queue_printer_path(@printer, printer: { active: "0" }), method: :patch, lifecycle: true, visible: may_change && @printer.active?,
+          confirm: "Retire #{@printer.name}? It can't be chosen for new prints. Its past prints are kept."),
+        screen_action("Restore", print_queue_printer_path(@printer, printer: { active: "1" }), method: :patch, lifecycle: true, visible: may_change && !@printer.active?,
+          confirm: "Restore #{@printer.name}? It can be chosen for new prints again."),
         screen_action("Delete", print_queue_printer_path(@printer), method: :delete, destructive: true, confirm: "Delete #{@printer.name}?",
           visible: policy(@printer).destroy? && @printer.print_jobs.none?)
       ] %>
@@ -48,9 +50,9 @@
     <% if @printed.empty? %>
       <%= render "shared/empty_state" %>
     <% else %>
-      <%= tag.div class: "table-responsive", data: print_table_data("print-queue-printer") do %>
+      <%= tag.div class: "table-responsive", data: column_chooser_data("print-queue-printer") do %>
         <table class="table table-striped align-middle">
-          <thead><tr><th>Printed</th><th>Print</th><th>Request</th><th>By</th></tr></thead>
+          <thead><tr><th>Printed</th><th data-column-chooser-fixed>Print</th><th>Request</th><th>By</th></tr></thead>
           <tbody>
             <% @printed.each do |print| %>
               <% print_request = print.print_part.print_request %>

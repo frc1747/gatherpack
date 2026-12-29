@@ -191,7 +191,50 @@ class PrintQueuePrintingTest < ApplicationSystemTestCase
     within("#waiting_requests") { assert_text "First one" }
   end
 
+  test "hiding a column keeps the report's totals in line, and filtering a printer list works" do
+    turn_on
+    page.driver.browser.manage.window.resize_to(1400, 1000)
+    petg, pla = PrintMaterial.where(name: %w[PETG PLA]).order(:name).to_a
+    { petg => "10.5", pla => nil }.each do |material, grams|
+      print = print_at(@world, :printing, print_request: open_print_request(@world, parts: [ { name: "Clip", print_material_id: material.id } ]))
+      PrintQueue::Actions.printed(print, by: @world.printer_a, grams: grams)
+    end
+    sign_in @world.print_manager.user
+    visit print_queue_report_path
+    settle
+
+    click_on "Columns"
+    within("[data-column-chooser-menu]") do
+      assert_no_field "Person"
+      uncheck "Material"
+      uncheck "Whose filament"
+    end
+    assert_equal [ "Person", "Prints", "Grams", "Prints without a weight" ], shown_cells("thead")
+    assert_equal [ "Total", "2", "10.5", "1" ], shown_cells("tfoot")
+    assert_equal column_edges("thead"), column_edges("tfoot")
+
+    # Totals are for every row, so they go while only some show.
+    visit print_queue_report_path(tf: { "Material" => "PETG" })
+    assert_selector "tbody tr", count: 1
+    assert_no_selector "tfoot tr"
+
+    Printer.create!(name: "Big printer")
+    Printer.create!(name: "Desk printer", owner: @world.printer_a)
+    visit print_queue_printers_path(tf: { "Whose" => "The group's" })
+    assert_selector "tbody tr", count: 1, text: "Big printer"
+    assert_button "Columns"
+  end
+
   private
+
+  def shown_cells(section)
+    all("#{section} tr:first-child > *", visible: true).map { |cell| cell.text.lines.first.to_s.strip }
+  end
+
+  # Where each shown cell of a section's first row starts.
+  def column_edges(section)
+    evaluate_script("[ ...document.querySelectorAll('#{section} tr:first-child > *') ].filter((cell) => cell.offsetWidth).map((cell) => Math.round(cell.getBoundingClientRect().left))")
+  end
 
   def assert_no_sideways_scrolling
     assert_operator evaluate_script("document.documentElement.scrollWidth"), :<=, evaluate_script("document.documentElement.clientWidth")

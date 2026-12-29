@@ -5,7 +5,7 @@
 <div class="card">
   <%= render "shared/page_header", title: "Printers", summary: "The 3D printers parts can be printed on: the group's, and the print team's own." %>
   <div class="card-body">
-    <%= tag.div data: print_table_data("print-queue-printers") do %>
+    <%= tag.div data: column_chooser_data("print-queue-printers") do %>
       <% if @retired_count.positive? %>
         <%= render "shared/filter_bar", url: print_queue_printers_path, status: ("retired" if @retired),
               statuses: [ { label: "In use", value: nil, count: @active_count }, { label: "Retired", value: "retired", count: @retired_count } ] %>
@@ -16,7 +16,7 @@
         <div class="table-responsive">
           <table class="table table-striped align-middle">
             <thead>
-              <tr><th>Name</th><th>Whose</th><th>On it now</th><th>Taking prints</th><th>Model</th><th>Bed size</th><th>Nozzle</th><th>Materials</th></tr>
+              <tr><th data-column-chooser-fixed>Name</th><th>Whose</th><th>On it now</th><th>Taking prints</th><th>Model</th><th>Bed size</th><th>Nozzle</th><th>Materials</th></tr>
             </thead>
             <tbody>
               <% @printers.each do |printer| %>

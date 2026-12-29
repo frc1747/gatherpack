@@ -2,12 +2,31 @@ require "csv"
 
 module PrintQueue
   # How many prints were made between two days and the filament they used, by
-  # person, material and whose filament it was. A print counts on the day it
-  # came out; one that failed counts only when its filament was weighed.
+  # person, material and whose filament it was. It reads the "printed"
+  # timeline entries, one for each attempt, so each counts on the day it was
+  # recorded and nothing done to the print later moves it. An attempt where
+  # nothing came out counts only when its filament was weighed.
   class FilamentReport
-    Row = Struct.new(:person, :material, :filament_owner, :prints, :grams, :unweighed, keyword_init: true)
+    # "1,234.5", as the page shows it.
+    module GramsText
+      def grams_text(amount = grams)
+        ActiveSupport::NumberHelper.number_to_delimited(ActiveSupport::NumberHelper.number_to_rounded(amount, precision: 1, strip_insignificant_zeros: true))
+      end
+    end
+    include GramsText
 
-    HEADERS = [ "Person", "Material", "Whose filament", "Prints", "Grams", "Prints without a weight" ].freeze
+    Row = Struct.new(:person, :material, :filament_owner, :prints, :grams, :unweighed, keyword_init: true) { include GramsText }
+
+    # Each heading, and its cell's text as the page shows it, so the CSV can
+    # follow the page's heading filters (TableFilterParams).
+    COLUMNS = {
+      "Person" => ->(row) { row.person.identifier_name },
+      "Material" => ->(row) { row.material },
+      "Whose filament" => ->(row) { row.filament_owner },
+      "Prints" => ->(row) { row.prints.to_s },
+      "Grams" => ->(row) { row.grams_text },
+      "Prints without a weight" => ->(row) { row.unweighed.to_s }
+    }.freeze
     FILAMENT_OWNERS = { "group" => "The group's", "own" => "Their own" }.freeze
     NOT_SAID = "Not said".freeze
 
@@ -21,7 +40,7 @@ module PrintQueue
     end
 
     def rows
-      @rows ||= prints.group_by { |print| [ print.person, print.print_part.print_material, print.filament_owner ] }
+      @rows ||= attempts.group_by { |event| [ event.print_job.person, event.print_job.print_part.print_material, event.field_changes["filament_owner"] ] }
         .map { |(person, material, owner), group| row(person, material, owner, group) }
         .sort_by { |row| [ row.person.identifier_name.downcase, row.material.downcase, row.filament_owner ] }
     end
@@ -38,31 +57,29 @@ module PrintQueue
       rows.sum(&:unweighed)
     end
 
-    def to_csv
+    def to_csv(rows = self.rows)
       CSV.generate do |csv|
-        csv << HEADERS
+        csv << COLUMNS.keys
         rows.each do |row|
           csv << [ csv_text(row.person.identifier_name), csv_text(row.material), row.filament_owner, row.prints, row.grams.to_f, row.unweighed ]
         end
-        csv << [ "Total", nil, nil, total_prints, total_grams.to_f, unweighed ]
+        csv << [ "Total", nil, nil, rows.sum(&:prints), rows.sum(&:grams).to_f, rows.sum(&:unweighed) ]
       end
     end
 
     private
 
     def row(person, material, owner, group)
-      # Reporting a problem with some of a print splits it. The pieces came
-      # out at the same moment, and are still one print here.
-      whole = group.group_by { |print| print.printed_at ? [ print.print_part_id, print.printed_at ] : print.id }.values
       Row.new(person: person, material: material&.name || NOT_SAID, filament_owner: FILAMENT_OWNERS.fetch(owner, NOT_SAID),
-        prints: whole.size, grams: group.sum { |print| print.grams.to_d }, unweighed: whole.count { |pieces| pieces.none?(&:grams) })
+        prints: group.size, grams: group.sum { |event| event.field_changes["grams"].to_d }, unweighed: group.count { |event| event.field_changes["grams"].nil? })
     end
 
-    def prints
-      day = "COALESCE(print_jobs.printed_at, print_jobs.given_back_at, print_jobs.updated_at)"
-      PrintJob.where("print_jobs.printed_at IS NOT NULL OR print_jobs.grams IS NOT NULL")
-        .where("#{day} >= ? AND #{day} < ?", from.in_time_zone, to.next_day.in_time_zone)
-        .includes(:person, print_part: :print_material).to_a
+    # A part whose prints were all given back can be removed, and they go
+    # with it.
+    def attempts
+      PrintRequestEvent.where(action: "printed", created_at: from.in_time_zone...to.next_day.in_time_zone)
+        .where.not(print_job_id: nil).includes(print_job: [ :person, { print_part: :print_material } ])
+        .reject { |event| event.field_changes["good"].to_i.zero? && event.field_changes["grams"].nil? }
     end
 
     # Text that a spreadsheet would run as a formula gets a leading quote.

@@ -92,10 +92,4 @@ module PrintQueue::PrintsHelper
     links.concat(part.extra_files.select(&:stored?).map { |extra| link_to(extra.filename, print_queue_file_path(extra), data: { turbo: false }) })
     links.empty? ? "Its file isn't kept here any more." : safe_join(links, " · ")
   end
-
-  # The Columns chooser and heading filters for a table, where the site has
-  # them.
-  def print_table_data(key)
-    respond_to?(:column_chooser_data) ? column_chooser_data(key) : {}
-  end
 end

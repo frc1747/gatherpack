@@ -115,8 +115,24 @@ module PrintQueue
       PrintJob.transaction { @prints.each(&block) }
     end
 
+    # The steps on To print can be the last thing someone who has left the
+    # print team may do there, so going back would only turn them away.
     def done(notice, fallback: print_queue_prints_path)
-      redirect_back fallback_location: fallback, notice: notice
+      PrintQueue::Current.reset
+      if fallback == print_queue_prints_path && !PrintJobPolicy.new(current_user, PrintJob).index?
+        redirect_to PrintRequestPolicy.new(current_user, PrintRequest).index? ? print_queue_requests_path : root_path, notice: notice
+      else
+        redirect_back fallback_location: fallback, notice: notice
+      end
+    end
+
+    # To print can be the page someone came from after they may no longer
+    # open it, so being turned away from it never goes back.
+    def pundit_not_authorized
+      return super if prefetch? || action_name != "index"
+
+      flash.keep
+      redirect_to root_path, notice: flash[:notice] || "You are not allowed to do that"
     end
 
     def request_path

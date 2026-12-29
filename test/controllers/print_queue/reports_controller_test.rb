@@ -53,15 +53,21 @@ class PrintQueue::ReportsControllerTest < ActionDispatch::IntegrationTest
       as @world.print_manager
       get print_queue_report_path(format: :csv)
       assert_equal [
-        PrintQueue::FilamentReport::HEADERS,
+        PrintQueue::FilamentReport::COLUMNS.keys,
         [ "Printera Example", "PETG", "The group's", "1", "7.0", "0" ],
         [ "Printera Example", "PETG", "Their own", "3", "15.0", "1" ],
         [ "Printerb Example", "Not said", "Not said", "2", "3.0", "1" ],
         [ "Total", nil, nil, "6", "25.0", "2" ]
       ], CSV.parse(response.body)
+      # The page's heading filters and sort come along.
+      get print_queue_report_path(format: :csv, tf: { "Material" => "PETG" }, tf_sort: "Grams", tf_dir: "desc")
+      assert_equal [ [ "Their own", "15.0" ], [ "The group's", "7.0" ], [ nil, "22.0" ] ], CSV.parse(response.body).drop(1).map { |row| row.values_at(2, 4) }
       get print_queue_report_path
       assert_select "p", /2 prints without a weight/
       assert_select "tbody tr", 3
+      # A cell for each heading, so hiding a column keeps the totals in line.
+      assert_select "thead th", 6
+      assert_select "tfoot td", 6
     end
   end
 
@@ -73,6 +79,23 @@ class PrintQueue::ReportsControllerTest < ActionDispatch::IntegrationTest
 
       report = PrintQueue::FilamentReport.new
       assert_equal [ 1, 30, 0 ], [ report.total_prints, report.total_grams, report.unweighed ]
+    end
+  end
+
+  test "each attempt's filament stays on the day it was recorded" do
+    with_print_queue(@world) do
+      first, second = Date.new(2026, 3, 10), Date.new(2026, 3, 20)
+      on = ->(day, &block) { travel_to(day.in_time_zone + 12.hours, &block) }
+      totals = ->(day) { PrintQueue::FilamentReport.new(from: day, to: day).rows.map { |row| [ row.prints, row.grams, row.filament_owner ] } }
+      print = on.call(first) { printed(good: 0, rest: :again, grams: "50", filament_owner: "group") }
+      on.call(second) do
+        PrintQueue::Actions.change_expected(print, by: @world.printer_a, on: Date.new(2026, 3, 25))
+        PrintQueue::Actions.printed(print, by: @world.printer_a, grams: "20.5", filament_owner: "own")
+      end
+
+      assert_equal [ [ 1, 50, "The group's" ] ], totals.call(first)
+      assert_equal [ [ 1, 20.5.to_d, "Their own" ] ], totals.call(second)
+      assert_equal 70.5.to_d, print.reload.grams
     end
   end
 
