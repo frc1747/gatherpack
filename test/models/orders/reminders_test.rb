@@ -179,7 +179,7 @@ class Orders::RemindersTest < ActiveSupport::TestCase
   test "a request needed later, already ordered, or without a date isn't reminded" do
     with_notices do
       submitted_request(@world, needed_by: Date.current + 4)
-      submitted_request(@world)
+      submitted_request(@world, needed_by: nil)
       ordered = approved_request(@world, needed_by: Date.current + 1)
       buy(@world, ordered.order_lines.to_a, vendor: @world.preferred_vendor)
       draft_request(@world, needed_by: Date.current + 1)
@@ -190,7 +190,7 @@ class Orders::RemindersTest < ActiveSupport::TestCase
     end
   end
 
-  test "a new needed-by date can be reminded again" do
+  test "a new due date can be reminded again" do
     with_notices do
       request = submitted_request(@world, needed_by: Date.current + 3)
       Orders::Reminders.needed_soon

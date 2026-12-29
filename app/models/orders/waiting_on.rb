@@ -3,7 +3,7 @@
 # they can't disagree.
 #
 #   waiting = Orders::WaitingOn.for(person)   # memoized for the web request
-#   waiting.todos            # Row structs, by needed_by (none last)
+#   waiting.todos            # Row structs, ASAP first, then by needed_by (none last)
 #   waiting.todo_count
 #   waiting.to_approve       # requests the person can decide now
 #   waiting.to_reapprove     # requests with items needing re-approval
@@ -19,7 +19,7 @@
 # doesn't grow with the number of requests.
 module Orders
   class WaitingOn
-    Row = Struct.new(:kind, :order_request, :count, :needed_by, :comment, keyword_init: true)
+    Row = Struct.new(:kind, :order_request, :count, :needed_by, :asap, :comment, keyword_init: true)
 
     attr_reader :person
 
@@ -56,13 +56,17 @@ module Orders
     end
 
     # Approved items not yet bought, on requests within the person's buyer
-    # reach, as one count and the earliest needed_by.
+    # reach, as one count, the earliest needed_by and whether any is ASAP.
     def lines_to_buy
       buy_queue[0]
     end
 
     def earliest_to_buy
       buy_queue[1]
+    end
+
+    def asap_to_buy?
+      buy_queue[2]
     end
 
     # The approved, unbought items within the person's buyer reach.
@@ -96,12 +100,13 @@ module Orders
           comment = order_request.active_approvals.select(&:changes_requested?).last&.comment
           row(:update, order_request, comment: comment)
         end
-        rows << Row.new(kind: :buy, count: lines_to_buy, needed_by: earliest_to_buy) if lines_to_buy.positive?
+        rows << Row.new(kind: :buy, count: lines_to_buy, needed_by: earliest_to_buy, asap: asap_to_buy?) if lines_to_buy.positive?
         rows += problems.map { |order_request| row(:resolve, order_request) }
         if lines_to_receive.positive?
-          rows << Row.new(kind: :receive, count: lines_to_receive, needed_by: mine.select { |r| r.order_lines.any?(&:open_to_receive?) }.filter_map(&:needed_by).min)
+          coming = mine.select { |order_request| order_request.order_lines.any?(&:open_to_receive?) }
+          rows << Row.new(kind: :receive, count: lines_to_receive, needed_by: coming.filter_map(&:needed_by).min, asap: coming.any?(&:asap?))
         end
-        rows.sort_by { |todo| [ todo.needed_by ? 0 : 1, todo.needed_by || Date.new(0) ] }
+        rows.sort_by { |todo| OrderRequest.urgency(todo.asap, todo.needed_by) }
       end
     end
 
@@ -122,11 +127,11 @@ module Orders
     end
 
     def row(kind, order_request, comment: nil)
-      Row.new(kind: kind, order_request: order_request, needed_by: order_request.needed_by, comment: comment)
+      Row.new(kind: kind, order_request: order_request, needed_by: order_request.needed_by, asap: order_request.asap?, comment: comment)
     end
 
     def by_need(order_request)
-      [ order_request.needed_by ? 0 : 1, order_request.needed_by || Date.new(0), order_request.submitted_at || order_request.created_at ]
+      [ *order_request.urgency, order_request.submitted_at || order_request.created_at ]
     end
 
     # Every request any of the rows could come from, loaded once: their own
@@ -157,10 +162,11 @@ module Orders
     def buy_queue
       @buy_queue ||= begin
         if person.nil? || !access.buyer?
-          [ 0, nil ]
+          [ 0, nil, false ]
         else
-          count, earliest = buy_lines.pick(Arel.sql("COUNT(*)"), Arel.sql("MIN(order_requests.needed_by)"))
-          [ count.to_i, earliest ]
+          count, earliest, asap = buy_lines.pick(Arel.sql("COUNT(*)"), Arel.sql("MIN(order_requests.needed_by)"),
+            Arel.sql("COALESCE(BOOL_OR(order_requests.asap), FALSE)"))
+          [ count.to_i, earliest, asap ]
         end
       end
     end

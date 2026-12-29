@@ -50,6 +50,21 @@ module OrdersHelper
     LINE_STATUS_WORDS.fetch(line.status, line.status.humanize)
   end
 
+  # "Due by Jan 06", or "No due date" for a request sent before one was
+  # needed; nil for a draft without one.
+  def order_due_text(order_request, format: :short)
+    if order_request.needed_by
+      "Due by #{l order_request.needed_by, format: format}"
+    elsif !order_request.draft?
+      "No due date"
+    end
+  end
+
+  # The badge beside a due date.
+  def order_asap_badge(asap)
+    tag.span("ASAP", class: "badge text-bg-danger") if asap
+  end
+
   # Renders orders/requests/_<slot> when another part of orders has added
   # it, so the request page grows without editing its template.
   def order_request_slot(slot, **locals)

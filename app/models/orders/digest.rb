@@ -48,9 +48,10 @@ module Orders
       [ to_approve, to_reapprove, to_buy, problems, changes ].all?(&:empty?)
     end
 
-    # Submitted requests on a step the person approves, oldest first.
+    # Submitted requests on a step the person approves, in To approve's
+    # order: ASAP, then due soonest, then oldest.
     def to_approve
-      @to_approve ||= told_to_decide(waiting_on.to_approve).sort_by { |order_request| order_request.submitted_at || order_request.created_at }
+      @to_approve ||= told_to_decide(waiting_on.to_approve)
     end
 
     # Requests with items whose new price needs the person's approval again.
@@ -137,8 +138,7 @@ module Orders
     end
 
     def request_line(order_request)
-      needed = order_request.needed_by ? ", needed by #{order_request.needed_by.strftime("%a %b %-d")}" : ""
-      "#{link_to_request(order_request)}, #{h(order_request.team.name)}#{h(needed)}"
+      "#{link_to_request(order_request)}, #{h(order_request.team.name)}, #{h(Orders.due_text(order_request))}"
     end
 
     def link_to_request(order_request)

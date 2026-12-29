@@ -19,7 +19,7 @@ module Orders
     FIXED_AFTER_APPROVAL = %w[team_id estimated_shipping_cents].freeze
 
     # Request fields the edit action records.
-    EDITABLE_FIELDS = %w[title purpose needed_by team_id funding_source_id estimated_shipping_cents].freeze
+    EDITABLE_FIELDS = %w[title purpose needed_by asap team_id funding_source_id estimated_shipping_cents].freeze
 
     def submit!(by:)
       locked do
@@ -28,6 +28,7 @@ module Orders
         raise Orders::Refused, "Add at least one item." if lines.empty?
 
         lines.each(&:validate!)
+        check_due_date
         self.title = lines.first.display_name if title.blank?
         update!(status: :submitted, submitted_at: Time.current)
         log!(:submitted, by: by, changes: { "status" => %w[draft submitted] })
@@ -41,6 +42,7 @@ module Orders
         raise Orders::Refused, "Only a request that needs changes can be resubmitted." unless changes_requested?
         raise Orders::Refused, "Add at least one item." if live_lines.empty?
 
+        check_due_date
         update!(status: :submitted, submitted_at: Time.current)
         log!(:submitted, by: by, changes: { "status" => %w[changes_requested submitted] }, comment: comment)
       end
@@ -197,7 +199,8 @@ module Orders
 
     # Duplicate: a new draft for the person with this request's lines (at
     # their last known price) and its team, purpose, funding source (when
-    # given) and a title ending "(copy)".
+    # given) and a title ending "(copy)". The due date and ASAP don't carry
+    # over.
     def order_again(by:, team: self.team, funding_source: nil)
       lines = live_lines.map(&:reorder_attributes)
       OrderRequest.draft_for(person: by, team: team, lines: lines, title: "#{display_title} (copy)", purpose: purpose,
@@ -275,6 +278,12 @@ module Orders
     end
 
     private
+
+    # A request is sent, or sent again, with a due date that hasn't passed.
+    def check_due_date
+      error = OrderRequest.due_error(needed_by)
+      raise Orders::Refused, error if error
+    end
 
     # Voids standing approvals when the change is material: a new line, a
     # changed vendor or part, or a total raised past the tolerance over the

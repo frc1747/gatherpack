@@ -15,14 +15,13 @@
         </div>
         <small class="text-muted d-block">
           <%= order_request.team.name %> · <%= order_request.requested_by.identifier_name %>
-          <% if order_request.needed_by %>
-            · Needed by <%= l order_request.needed_by, format: :short %>
-          <% end %>
+          · <%= order_due_text(order_request) %> <%= order_asap_badge(order_request.asap?) %>
         </small>
         <% if reapproval %>
           <span class="badge text-bg-warning">Needs re-approval</span>
         <% end %>
-        <% flags.map(&:text).uniq.each do |text| %>
+        <%# ASAP has its badge beside the date. %>
+        <% flags.reject { |flag| flag.key == :asap }.map(&:text).uniq.each do |text| %>
           <span class="badge text-bg-light border"><%= text %></span>
         <% end %>
       <% end %>

@@ -7,7 +7,7 @@ class Orders::PurchasesControllerTest < ActionDispatch::IntegrationTest
 
   setup { @world = build_orders_world }
 
-  test "To buy groups items by vendor, Vendor not chosen first, then by the oldest needed-by" do
+  test "To buy groups items by vendor, Vendor not chosen first, then by the soonest due date" do
     with_orders(@world) do
       approved_request(@world, title: "Later", needed_by: Date.current + 20,
         lines: [ { description: "Barn bolts", price: 5, vendor_id: @world.other_vendor.id } ])

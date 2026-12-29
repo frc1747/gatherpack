@@ -5,7 +5,6 @@
      [ [ "0", OrderLine.new(quantity: 1), false ] ] %>
 <% vendors = order_vendors(lines.map(&:second)) %>
 <% teams = order_request_team_options(order_request.requested_by) %>
-<% events = order_next_events(teams) %>
 <% autosave = order_request.new_record? || order_request.draft? %>
 <% show_funding = policy(order_request).set_funding? %>
 
@@ -16,7 +15,6 @@
         controller: "order-form",
         order_form_autosave_value: autosave,
         order_form_vendors_value: order_vendors_json(vendors),
-        order_form_events_value: events.to_json,
         action: "input->order-form#changed change->order-form#changed submit->order-form#submit"
       } do |f| %>
   <% Orders.line_entry_extensions.all.select(&:partial).each do |extension| %>
@@ -38,26 +36,11 @@
     <i class="fa fa-plus"></i> Add another item
   </button>
 
+  <%= render "orders/requests/due_fields", f: f, order_request: order_request, due_error: local_assigns[:due_error] %>
+
   <details class="orders-more" data-more>
     <summary>More details</summary>
     <div class="pt-2">
-      <fieldset class="mb-3">
-        <legend class="form-label fs-6">When is it needed?</legend>
-        <% picks = order_needed_by_picks(order_request.needed_by, events[order_request.team_id]) %>
-        <% picks.each_with_index do |pick, index| %>
-          <%# The event pick follows the team box: hidden while the team has no event coming up. %>
-          <div class="form-check" <%= tag.attributes(data: { order_form_target: "eventPick" }, hidden: pick[:hidden]) if pick[:kind] == :event %>>
-            <%= radio_button_tag "needed_by_pick", pick[:value], pick[:checked], id: "needed_by_pick_#{index}",
-                  class: "form-check-input", data: { action: "change->order-form#pickNeededBy" } %>
-            <%= label_tag "needed_by_pick_#{index}", pick[:label], class: "form-check-label" %>
-          </div>
-        <% end %>
-        <div class="mt-2" data-order-form-target="pickDate" <%= "hidden" unless picks.find { |pick| pick[:checked] }&.dig(:value) == "pick" %>>
-          <%= f.label :needed_by, "Needed by", class: "visually-hidden" %>
-          <%= f.date_field :needed_by, class: "form-control", data: { order_form_target: "neededBy" } %>
-        </div>
-      </fieldset>
-
       <div class="mb-3">
         <%= f.label :purpose, "What is it for?", class: "form-label" %>
         <%= f.text_area :purpose, rows: 2, class: "form-control", placeholder: "Optional: tell the approver why" %>
@@ -66,8 +49,7 @@
       <% if teams.size > 1 %>
         <div class="mb-3">
           <%= f.label :team_id, "Team", class: "form-label" %>
-          <%= f.select :team_id, teams.map { |team| [ team.name, team.id ] }, {}, class: "form-select",
-                data: { action: "change->order-form#teamChanged" } %>
+          <%= f.select :team_id, teams.map { |team| [ team.name, team.id ] }, {}, class: "form-select" %>
         </div>
       <% end %>
 
@@ -90,7 +72,7 @@
       <%= link_to "Cancel", orders_request_path(order_request), class: "btn btn-secondary" %>
     <% end %>
     <% if order_request.new_record? || order_request.draft? %>
-      <%= f.button "Save draft", type: "submit", class: "btn btn-secondary" %>
+      <%= f.button "Save draft", type: "submit", formnovalidate: true, class: "btn btn-secondary" %>
       <%= f.button "Submit for approval", type: "submit", name: "submit_request", value: "1", class: "btn btn-primary" %>
     <% elsif order_request.changes_requested? %>
       <%= f.button "Save", type: "submit", class: "btn btn-secondary" %>
