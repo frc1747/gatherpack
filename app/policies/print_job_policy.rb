@@ -1,6 +1,6 @@
 # Prints (PrintQueue::Access). Each step is by the person who has the
-# print; managers can also put one back in the queue; the requester and
-# followers say they got it or report a problem. Someone who has left the
+# print; managers can also drop one off or put it back in the queue; the
+# requester and followers say they got it or report a problem. Someone who has left the
 # print team keeps the prints they still have in hand.
 class PrintJobPolicy < ApplicationPolicy
   class Scope < ApplicationPolicy::Scope
@@ -49,7 +49,7 @@ class PrintJobPolicy < ApplicationPolicy
   end
 
   def drop_off?
-    holder? && record.printed?
+    (holder? || access.manages?) && record.printed?
   end
 
   def expected?
@@ -57,6 +57,8 @@ class PrintJobPolicy < ApplicationPolicy
   end
 
   def give_back?
+    return access.manages? if record.printed?
+
     (holder? || access.manages?) && (record.taken? || record.printing?)
   end
 

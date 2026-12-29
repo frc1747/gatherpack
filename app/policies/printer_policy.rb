@@ -52,9 +52,12 @@ class PrinterPolicy < ApplicationPolicy
     @access ||= PrintQueue::Access.for(person)
   end
 
-  # A saved printer counts as whoever's it was, so changing the owner in
-  # memory doesn't let anyone in.
+  # A saved printer counts as whoever's it was (nobody's, for the group's),
+  # so changing the owner in memory doesn't let anyone in.
   def looks_after?
-    access.manages? || (access.prints? && [ record.owner_id, record.owner_id_in_database || record.owner_id ].all?(person.id))
+    return true if access.manages?
+
+    owners = record.new_record? ? [ record.owner_id ] : [ record.owner_id, record.owner_id_in_database ]
+    access.prints? && owners.all?(person.id)
   end
 end

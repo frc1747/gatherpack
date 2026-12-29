@@ -180,9 +180,10 @@ module PrintQueue
       def check_ready_to_send(print_request, by)
         refuse("Choose who prints first, on Setup.") if PrintQueue::Config.print_team.nil?
         allow(access(by).may_ask?, "You can't ask for 3D prints.")
-        parts = print_request.print_parts.includes(:print_strength, print_files: { file_attachment: :blob }).to_a
+        parts = print_request.print_parts.includes(:print_strength, :print_jobs, print_files: { file_attachment: :blob }).to_a
         refuse("Add at least one part.") if parts.empty?
-        without = parts.reject(&:design?)
+        # A part already printed needs no file, which may have been cleared.
+        without = parts.select { |part| part.still_to_print.positive? && !part.design? }
         refuse("Add a file or a link for #{without.map(&:name).to_sentence}.") if without.any?
         refuse("Say what it's for.") if print_request.purpose.blank?
       end

@@ -41,12 +41,20 @@ class PrintRequest < ApplicationRecord
     open.where(id: PrintPart.to_take.select(:print_request_id)).in_queue_order
   end
 
+  # Searches and sorts by who asked, by the name everyone sees. Never open
+  # requested_by itself to searches: through it anyone who can ask could
+  # guess at a person's address, email or tokens a letter at a time.
+  ransacker :requested_by_name, type: :string do |parent|
+    people = Person.arel_table.alias("requesters")
+    Arel::Nodes::Grouping.new(Arel::SelectManager.new(people).project(people[:display_name]).where(people[:id].eq(parent.table[:requested_by_id])))
+  end
+
   def self.ransackable_attributes(auth_object = nil)
-    %w[number title purpose status needed_by do_first requested_by_id submitted_at finished_at created_at updated_at]
+    %w[number title purpose status needed_by do_first requested_by_id requested_by_name submitted_at finished_at created_at updated_at]
   end
 
   def self.ransackable_associations(auth_object = nil)
-    %w[requested_by print_parts]
+    %w[print_parts]
   end
 
   def identifier_name
@@ -112,13 +120,20 @@ class PrintRequest < ApplicationRecord
   private
 
   def open_words
-    if taken_quantity.zero?
+    if only_new_files_left?
+      "Waiting for a new file"
+    elsif taken_quantity.zero?
       "Waiting for someone to print it"
     elsif ready_quantity.positive?
       with_count("Ready to pick up", ready_quantity)
     else
       with_count("Being printed", taken_quantity, "taken")
     end
+  end
+
+  # Nothing to take, print or pick up until the requester adds a file.
+  def only_new_files_left?
+    still_to_print.positive? && print_parts.sum(&:to_take).zero? && print_parts.flat_map(&:live_prints).all?(&:collected?)
   end
 
   def with_count(words, count, suffix = nil)

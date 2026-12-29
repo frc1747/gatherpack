@@ -103,6 +103,22 @@ class PrintQueue::TakingTest < ActiveSupport::TestCase
     end
   end
 
+  test "a printer marked not now takes no new prints, except from its owner" do
+    with_print_queue(@world) do
+      group = Printer.create!(name: "Shop")
+      own = Printer.create!(name: "Mine", owner: @world.printer_a, taking_prints: false)
+      print = take(open_print_request(@world), printer: group).first
+      group.update!(taking_prints: false)
+
+      assert_equal [ own ], Printer.usable_by(@world.printer_a).to_a
+      assert_empty Printer.usable_by(@world.printer_b)
+      assert_refused(/Shop isn't taking prints now/) { take(open_print_request(@world), printer: group) }
+      assert_equal own, take(open_print_request(@world), printer: own).first.printer
+      PrintQueue::Actions.start(print, by: @world.printer_a)
+      assert print.reload.printing?
+    end
+  end
+
   test "giving back returns the parts to the queue" do
     with_print_queue(@world) do
       print = print_at(@world, :printing, quantity: 4)
@@ -124,7 +140,22 @@ class PrintQueue::TakingTest < ActiveSupport::TestCase
         assert print.reload.given_back?
         assert_equal [ @world.printer_a ], print.print_part.print_request.events.last.print_people
       end
-      assert_refused(/isn't finished/) { PrintQueue::Actions.give_back(print_at(@world, :printed), by: @world.print_manager) }
+      assert_refused(/isn't finished/) { PrintQueue::Actions.give_back(print_at(@world, :ready), by: @world.print_manager) }
+    end
+  end
+
+  test "a manager can put back a printed one that never turned up; whoever has it can't" do
+    with_print_queue(@world) do
+      print = print_at(@world, :printed, quantity: 2)
+      assert_refused(/isn't finished/) { PrintQueue::Actions.give_back(print, by: @world.printer_a) }
+      assert_refused(/isn't finished/) { PrintQueue::Actions.give_back(print, by: nil) }
+      assert_refused { PrintQueue::Actions.give_back(print, by: @world.printer_b) }
+
+      PrintQueue::Actions.give_back(print, by: @world.print_manager)
+      assert print.reload.given_back?
+      assert_equal 2, print.print_part.reload.still_to_print
+      event = print.print_part.print_request.events.last
+      assert_equal [ @world.print_manager, [ @world.printer_a ] ], [ event.actor, event.print_people ]
     end
   end
 

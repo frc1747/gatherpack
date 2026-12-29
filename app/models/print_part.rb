@@ -62,6 +62,10 @@ class PrintPart < ApplicationRecord
     %w[name print_material_id print_color_id print_strength_id]
   end
 
+  def self.ransackable_associations(auth_object = nil)
+    []
+  end
+
   def identifier_name
     name
   end

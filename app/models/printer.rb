@@ -18,8 +18,9 @@ class Printer < ApplicationRecord
   validates :nozzle, numericality: { greater_than: 0, less_than: 100 }, allow_nil: true
 
   scope :active, -> { where(active: true) }
-  # The printers a person can put a print on: the group's and their own.
-  scope :usable_by, ->(person) { active.where(owner_id: [ nil, person.id ]) }
+  # The printers a person can put a print on: the group's that are taking
+  # prints, and their own.
+  scope :usable_by, ->(person) { active.where(owner_id: nil, taking_prints: true).or(active.where(owner_id: person.id)) }
 
   def self.ransackable_attributes(auth_object = nil)
     %w[name model owner_id taking_prints active]
@@ -31,6 +32,12 @@ class Printer < ApplicationRecord
 
   def group_owned?
     owner_id.nil?
+  end
+
+  # As .usable_by. "Not now" (taking_prints: false) keeps others off it, but
+  # not its owner, and prints already on it carry on.
+  def usable_by?(person)
+    active? && (owner_id == person.id || (group_owned? && taking_prints?))
   end
 
   # What's on it now.

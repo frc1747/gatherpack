@@ -41,9 +41,12 @@ module PrintQueue
           # nothing left to print there's no fix to wait for.
           fixed = part.url_changed? && part.current_file.nil? && part.design?
           part.waiting_for_file = false if fixed || part.still_to_print.zero?
+          # One already printed needs no file, which may have been cleared.
+          # But its link can't be taken away: a print may still come back.
+          needs_design = part.still_to_print.positive? || part.url_changed?
           part.save!
           unless print_request.draft?
-            refuse("Add a file or a link for #{part.name}.") unless part.design? || part.waiting_for_file?
+            refuse("Add a file or a link for #{part.name}.") if needs_design && !part.design? && !part.waiting_for_file?
             log(print_request, :edited, by: by, part: part, prints: part.print_jobs.in_hand.to_a, changes: changes) if changes.any?
             finish_if_done(print_request, by: by)
           end

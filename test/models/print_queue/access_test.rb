@@ -118,9 +118,49 @@ class PrintQueue::AccessTest < ActiveSupport::TestCase
       assert_equal %w[Admin Clubmanager Printmanager], allowed.() { |user| PrintReportPolicy.new(user, :print_report).show? }
       assert_equal %w[Admin], allowed.() { |user| PrintSettingsPolicy.new(user, :print_settings).update? }
 
+      group.owner = @world.printer_a
+      assert_not PrinterPolicy.new(@world.printer_a.user, group).update?, "can't claim the group's"
+      assert PrinterPolicy.new(@world.printer_a.user, Printer.new(owner: @world.printer_a)).create?
+      assert_not PrinterPolicy.new(@world.printer_a.user, Printer.new).create?
+
       own.owner = @world.printer_b
       assert_not PrinterPolicy.new(@world.printer_a.user, own).update?, "can't give it away"
       assert_not PrinterPolicy.new(@world.printer_b.user, own).update?, "can't take it"
+    end
+  end
+
+  test "who may do each step of a print" do
+    with_print_queue(@world) do
+      allowed = ->(print, question) { names(@world.people.select { |person| PrintJobPolicy.new(person.user, print).public_send(question) }) }
+      managers = %w[Admin Clubmanager Printmanager]
+      taken = print_at(@world, :taken)
+      printed = print_at(@world, :printed)
+
+      %i[start? printed? expected?].each { |question| assert_equal %w[Printera], allowed.(taken, question), question }
+      assert_equal (managers + %w[Printera]).sort, allowed.(taken, :give_back?)
+      assert_empty allowed.(taken, :drop_off?)
+      assert_equal (managers + %w[Printera]).sort, allowed.(printed, :drop_off?)
+      assert_equal managers, allowed.(printed, :give_back?), "not whoever has it"
+      assert_empty allowed.(print_at(@world, :ready), :give_back?)
+    end
+  end
+
+  test "searching by who asked reaches their name and nothing else about them" do
+    with_print_queue(@world) do
+      mine = open_print_request(@world)
+      theirs = open_print_request(@world, by: @world.builder)
+      @world.requester.update!(address: "12 Mill Lane")
+      search = ->(query) { PrintRequest.ransack(query).result.to_a }
+
+      assert_equal [ mine ], search.(requested_by_name_i_cont: "requester")
+      assert_equal [ theirs, mine ], search.(s: "requested_by_name asc")
+      assert_equal [ mine, theirs ], search.(s: "requested_by_name desc")
+      assert_equal [ mine ], search.(requested_by_name_i_cont: "requester", print_parts_name_i_cont: "brack", s: "requested_by_name asc")
+      assert_equal %w[print_parts], PrintRequest.ransackable_associations
+      { requested_by_address_cont: "nowhere", requested_by_tokens_value_start: "x", requested_by_user_email_cont: "nobody",
+        print_parts_print_request_requested_by_address_cont: "nowhere", followers_address_cont: "nowhere" }.each do |key, value|
+        assert_equal 2, search.(key => value).size, "#{key} is ignored"
+      end
     end
   end
 

@@ -103,12 +103,25 @@ class PrintQueue::StatesTest < ActiveSupport::TestCase
       [ @world.printer_b, @world.print_manager, @world.requester, nil ].each do |person|
         assert_refused(/Someone else/) { actions.start(taken, by: person) }
         assert_refused(/Someone else/) { actions.printed(taken, by: person) }
-        assert_refused(/Someone else/) { actions.drop_off(printed, by: person, place: print_shelf) }
+        assert_refused(/Someone else/) { actions.drop_off(printed, by: person, place: print_shelf) } unless person == @world.print_manager
         assert_refused(/Someone else/) { actions.change_expected(taken, by: person, on: Date.tomorrow) }
       end
       ready = print_at(@world, :ready)
       assert_refused { actions.collect(ready, by: @world.teammate) }
       assert_refused { actions.collect(ready, by: a) }
+    end
+  end
+
+  test "a manager can drop off a finished print for whoever has it" do
+    with_print_queue(@world) do
+      { print_shelf => "ready", handed_over_place => "collected" }.each do |place, status|
+        print = print_at(@world, :printed)
+        actions.drop_off(print, by: @world.print_manager, place: place)
+
+        assert_equal [ status, @world.printer_a ], [ print.reload.status, print.person ]
+        event = request_of(print).events.find { |entry| entry.action.in?(%w[dropped_off handed_over]) }
+        assert_equal [ @world.print_manager, [ @world.printer_a ] ], [ event.actor, event.print_people ]
+      end
     end
   end
 
@@ -204,8 +217,48 @@ class PrintQueue::StatesTest < ActiveSupport::TestCase
       assert_empty PrintRequest.to_take
       assert_refused(/being fixed/) { actions.take(request_of(print), by: @world.printer_b, expected_on: Date.current, parts: { part.id => 1 }) }
 
+      assert_equal "Waiting for a new file", request_of(print).state_words
+      [ nil, {} ].each do |parts|
+        assert_refused("The design of Bracket is being fixed.") { actions.take(request_of(print), by: @world.printer_b, expected_on: Date.current, parts: parts) }
+      end
+
       actions.replace_file(part, print_upload("cube.3mf"), by: @world.requester)
       assert_equal [ request_of(print) ], PrintRequest.to_take.to_a
+      assert_equal "Waiting for someone to print it", request_of(print).state_words
+    end
+  end
+
+  test "it's waiting for a file only when nothing else is going on" do
+    with_print_queue(@world) do
+      print_request = open_print_request(@world, parts: [ { name: "Bracket" }, { name: "Clip" } ])
+      prints = actions.take(print_request, by: @world.printer_a, expected_on: Date.current)
+      prints.each { |print| actions.printed(print, by: @world.printer_a) }
+      actions.drop_off(prints, by: @world.printer_a, place: print_shelf)
+      actions.problem(prints.first, by: @world.requester, comment: "Holes too small", fix: :design)
+      assert_equal "Ready to pick up (1 of 2)", print_request.reload.state_words
+
+      actions.collect(prints.last, by: @world.requester)
+      assert_equal "Waiting for a new file", print_request.reload.state_words
+    end
+  end
+
+  test "a part already printed needs no file, but its link can't be taken away" do
+    with_print_queue(@world) do
+      print_request = open_print_request(@world, parts: [ { name: "One" }, { name: "Two" }, { name: "Three", file: nil, url: "https://cad.example/three" } ])
+      one, two, three = print_request.print_parts.to_a
+      prints = actions.take(print_request, by: @world.printer_a, expected_on: Date.current)
+      prints.each { |print| actions.printed(print, by: @world.printer_a) }
+      actions.drop_off(prints, by: @world.printer_a, place: handed_over_place)
+      [ one, two ].each { |part| part.current_file.file.purge }
+      actions.problem(prints.first, by: @world.requester, comment: "Snapped")
+      actions.replace_file(one, print_upload, by: @world.requester)
+
+      actions.edit_part(two, { note: "Fits well" }, by: @world.requester)
+      assert_refused(/file or a link for Two/) { actions.edit_part(two, { quantity: 2 }, by: @world.requester) }
+      assert_refused(/file or a link for Three/) { actions.edit_part(three, { url: "" }, by: @world.requester) }
+      actions.ask_for_changes(print_request, by: @world.printer_a, comment: "Thicker, please")
+      actions.resubmit(print_request, by: @world.requester)
+      assert print_request.reload.open?
     end
   end
 

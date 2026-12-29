@@ -1,9 +1,12 @@
 # Actions on prints: taking parts, printing them, handing them over, and
 # what happens when one goes wrong. Each step is by the person who has the
-# print; managers can also put one back in the queue.
+# print; managers can also drop one off, or put one back in the queue.
 module PrintQueue
   module Actions
     module Prints
+      HELD_BY_ANOTHER = "Someone else has this print.".freeze
+      private_constant :HELD_BY_ANOTHER
+
       # Takes parts to print: one print for each. parts: { part id (or neat
       # id) => how many }, or nil for everything still to print. Returns the
       # prints.
@@ -18,7 +21,7 @@ module PrintQueue
           wanted = parts.nil? ? available.to_h { |part| [ part, part.to_take ] } : wanted_parts(available, parts)
           wanted = wanted.select { |_, quantity| quantity.positive? }
           if wanted.empty?
-            refuse(parts.nil? || available.sum(&:to_take).zero? ? just_taken(available) : "Choose how many to take.")
+            refuse(parts.nil? || available.sum(&:to_take).zero? ? nothing_to_take(available) : "Choose how many to take.")
           end
 
           prints = wanted.map do |part, quantity|
@@ -72,14 +75,15 @@ module PrintQueue
       end
 
       # Leaves finished prints at a pickup place. A place marked handed_over
-      # means they went straight to whoever asked, so they're collected.
+      # means they went straight to whoever asked, so they're collected. By
+      # whoever has them, or a manager who has the parts in hand.
       def drop_off(prints, by:, place:)
         refuse("Say where you left it.") unless place.is_a?(PrintPickupPlace)
 
         now = Time.current
         change_prints(prints) do |print_request, own|
           own.each do |print|
-            allow_holder(print, by)
+            allow(access(by).holds?(print) || access(by).manages?, HELD_BY_ANOTHER)
             refuse("#{print.identifier_name} isn't printed yet.") if print.taken? || print.printing?
             refuse("#{print.identifier_name} was already dropped off.") unless print.printed?
 
@@ -93,10 +97,12 @@ module PrintQueue
 
       # Puts a print that isn't finished back in the queue: by whoever has
       # it, a manager, or the site (by: nil) when they leave the print team.
+      # A manager can also put back a printed one that never turned up.
       def give_back(print, by:, comment: nil)
         change_print(print) do |print_request|
           allow(by.nil? || access(by).holds?(print) || access(by).manages?)
-          refuse("Only a print that isn't finished can go back in the queue.") unless print.taken? || print.printing?
+          missing = print.printed? && access(by).manages?
+          refuse("Only a print that isn't finished can go back in the queue.") unless print.taken? || print.printing? || missing
 
           print.update!(status: :given_back, given_back_at: Time.current)
           log(print_request, :given_back, by: by, prints: print, comment: comment)
@@ -166,7 +172,7 @@ module PrintQueue
       private
 
       def allow_holder(print, by)
-        allow(access(by).holds?(print), "Someone else has this print.")
+        allow(access(by).holds?(print), HELD_BY_ANOTHER)
       end
 
       def date_from(value)
@@ -179,8 +185,9 @@ module PrintQueue
       end
 
       def check_printer(printer, by)
-        return if printer.nil? || (printer.active? && (printer.group_owned? || printer.owner_id == by.id))
+        return if printer.nil? || printer.usable_by?(by)
 
+        refuse("#{printer.name} isn't taking prints now.") if printer.active? && printer.group_owned?
         refuse("Choose one of your own printers, or one of the group's.")
       end
 
@@ -189,11 +196,20 @@ module PrintQueue
           part = available.find { |candidate| candidate.id == key.to_s || candidate.to_param == key.to_s } || refuse(GONE)
           count = count.blank? ? 0 : whole_number(count, "Choose how many to take.")
           refuse("Choose how many to take.") if count.negative?
-          refuse("The design of #{part.name} is being fixed.") if count.positive? && part.waiting_for_file?
+          refuse(being_fixed([ part ])) if count.positive? && part.waiting_for_file?
           refuse(just_taken(available)) if count > part.to_take
 
           [ part, count ]
         end
+      end
+
+      def being_fixed(parts)
+        "The design of #{parts.map(&:name).to_sentence} is being fixed."
+      end
+
+      def nothing_to_take(available)
+        held = available.select { |part| part.waiting_for_file? && part.still_to_print.positive? }
+        held.any? ? being_fixed(held) : just_taken(available)
       end
 
       def just_taken(available)

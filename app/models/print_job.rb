@@ -4,9 +4,10 @@
 #   taken → printing → printed → ready → collected
 #
 # Start can be skipped, and one handed straight over goes from printed to
-# collected. Until it's printed it can be given back; once it's ready it can
-# be rejected (a problem, or a new version of the file). Those two stop
-# counting toward the part's quantity.
+# collected. Until it's printed it can be given back, and a manager can put
+# back a printed one that never turned up; once it's ready it can be rejected
+# (a problem, or a new version of the file). Those two stop counting toward
+# the part's quantity.
 class PrintJob < ApplicationRecord
   has_neat_id :prj
   include CanBeHooked
