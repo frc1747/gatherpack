@@ -9,7 +9,7 @@ class Mcp::Tools::OrdersWaitingOnMe < Mcp::Tool
   KINDS = %w[approve reapprove update buy resolve receive].freeze
 
   tool_name "orders_waiting_on_me"
-  description "Your next steps in orders, soonest needed first: requests to approve or re-approve (approve, reapprove), " \
+  description "Your next steps in orders, ASAP first, then by due date: requests to approve or re-approve (approve, reapprove), " \
     "your requests sent back for changes with the approver's comment (update), problem deliveries on things you bought " \
     "(resolve), and how many items wait for you to buy (buy) or receive (receive)."
   scope :read
@@ -27,9 +27,10 @@ class Mcp::Tools::OrdersWaitingOnMe < Mcp::Tool
             order_request: { anyOf: [ Mcp::OrderRecords::REQUEST_REF_SCHEMA, { type: "null" } ] },
             count: { type: %w[integer null] },
             needed_by: { type: %w[string null] },
+            asap: { type: "boolean" },
             comment: { type: %w[string null] }
           },
-          required: %w[kind order_request count needed_by comment]
+          required: %w[kind order_request count needed_by asap comment]
         }
       }
     },
@@ -48,6 +49,7 @@ class Mcp::Tools::OrdersWaitingOnMe < Mcp::Tool
           order_request: todo.order_request && request_ref_json(todo.order_request),
           count: todo.count,
           needed_by: date_json(todo.needed_by),
+          asap: todo.asap ? true : false,
           comment: todo.comment.presence
         }
       end

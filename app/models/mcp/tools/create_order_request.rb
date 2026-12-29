@@ -34,14 +34,16 @@ class Mcp::Tools::CreateOrderRequest < Mcp::Tool
 
   tool_name "create_order_request"
   description "Ask for things to be bought: makes an order request with one or more items and sends it for approval, as New " \
-    "request does. Each item needs a link or a description. Optional: team (default your first team you may ask for), " \
-    "needed_by, purpose, and a funding source where you may set one. submit: false keeps it as a draft. Returns the request."
+    "request does. Each item needs a link or a description, and needed_by (the due date) is needed to send it: " \
+    "ask the person for it, don't make one up. Optional: asap, team (default your first team you may ask for), purpose, and " \
+    "a funding source where you may set one. submit: false keeps it as a draft. Returns the request."
   scope :write
   feature :orders
   input_schema(
     properties: {
       team_id: { type: "string", description: "Whose need this is (tm_). Default: your first team you may ask for." },
-      needed_by: { type: "string", format: "date", description: "When it's needed (YYYY-MM-DD). Optional." },
+      needed_by: { type: "string", format: "date", description: "Due by (YYYY-MM-DD), today or later. Only a draft can go without." },
+      asap: { type: "boolean", description: "Flag it ASAP (default false); needed_by is needed either way" },
       purpose: { type: "string", description: "What it's for; shown to approvers" },
       funding_source_id: { type: "string", description: "Paid from (fund_), where you may choose it. Optional." },
       lines: { type: "array", minItems: 1, maxItems: 50, items: { type: "object", properties: LINE_PROPERTIES, additionalProperties: false } },
@@ -52,10 +54,10 @@ class Mcp::Tools::CreateOrderRequest < Mcp::Tool
   )
   output_schema(Mcp::OrderRecords::REQUEST_SCHEMA)
 
-  def call(lines:, team_id: nil, needed_by: nil, purpose: nil, funding_source_id: nil, submit: true)
+  def call(lines:, team_id: nil, needed_by: nil, asap: false, purpose: nil, funding_source_id: nil, submit: true)
     team = team_id ? ctx.find(Team, team_id) : default_team
     ctx.authorize!(OrderRequest.new(requested_by: ctx.person, team: team), :create?)
-    params = form_params(lines, team, needed_by, purpose, funding_source_id)
+    params = form_params(lines, team, needed_by, asap, purpose, funding_source_id)
 
     order_request = nil
     OrderRequest.transaction do
@@ -84,8 +86,8 @@ class Mcp::Tools::CreateOrderRequest < Mcp::Tool
       invalid_argument!("Give a team_id: you aren't on a team you may ask for")
   end
 
-  def form_params(lines, team, needed_by, purpose, funding_source_id)
-    params = { "team_id" => team&.id, "purpose" => purpose, "lines" => {} }
+  def form_params(lines, team, needed_by, asap, purpose, funding_source_id)
+    params = { "team_id" => team&.id, "purpose" => purpose, "asap" => asap, "lines" => {} }
     params["needed_by"] = parse_order_date(needed_by, "needed_by")&.iso8601 if needed_by
     params["funding_source_id"] = ctx.find(FundingSource, funding_source_id).id if funding_source_id
     lines.each_with_index { |line, index| params["lines"][index.to_s] = line_params(line.to_h.stringify_keys) }

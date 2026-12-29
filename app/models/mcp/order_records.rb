@@ -50,11 +50,12 @@ module Mcp::OrderRecords
       team: Mcp::Tool::REF_SCHEMA,
       requested_by: Mcp::Tool::REF_SCHEMA,
       needed_by: { type: %w[string null] },
+      asap: { type: "boolean" },
       total: MONEY_SCHEMA,
       items: { type: "integer" },
       updated_at: { type: "string" }
     },
-    required: %w[id title status status_text team requested_by needed_by total items updated_at]
+    required: %w[id title status status_text team requested_by needed_by asap total items updated_at]
   }.freeze
 
   # An item on a request, as the request page shows it.
@@ -196,6 +197,7 @@ module Mcp::OrderRecords
       team: team_json(order_request.team),
       requested_by: person_json(order_request.requested_by),
       needed_by: date_json(order_request.needed_by),
+      asap: order_request.asap?,
       total: money_json(order_words.order_request_shown_total(order_request)),
       items: order_request.live_lines.size,
       updated_at: time_json(order_request.updated_at)

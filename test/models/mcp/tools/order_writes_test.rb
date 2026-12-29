@@ -37,14 +37,32 @@ class Mcp::Tools::OrderWritesTest < ActionDispatch::IntegrationTest
 
     count = OrderRequest.count
     assert_match "Add an item", call_as(@world.requester, "create_order_request", lines: [ { quantity: 2 } ]).error
-    assert_match "Item 1", call_as(@world.requester, "create_order_request", lines: [ { description: "Wheel", url: "javascript:alert(1)" } ]).error
+    assert_match "Item 1", call_as(@world.requester, "create_order_request", needed_by: "2030-01-15", lines: [ { description: "Wheel", url: "javascript:alert(1)" } ]).error
     assert_equal count, OrderRequest.count
 
     with_orders_settings(orders_require_other_vendor_reason: "true") do
-      result = call_as(@world.requester, "create_order_request", lines: [ { description: "Paint", store: "other", other_vendor_name: "Corner Store" } ])
+      result = call_as(@world.requester, "create_order_request", needed_by: "2030-01-15", lines: [ { description: "Paint", store: "other", other_vendor_name: "Corner Store" } ])
       assert_not_nil result.error
     end
     assert_equal count, OrderRequest.count
+  end
+
+  test "create_order_request needs a due date to send, ASAP or not, and carries ASAP to every list" do
+    lines = [ { description: "Wheel" } ]
+    count = OrderRequest.count
+    assert_match "Choose a due date", call_as(@world.requester, "create_order_request", asap: true, lines: lines).error
+    assert_match "Choose today or later", call_as(@world.requester, "create_order_request", needed_by: "2020-01-15", lines: lines).error
+    assert_equal count, OrderRequest.count
+
+    due = 5.days.from_now.to_date.iso8601
+    made = call_as(@world.requester, "create_order_request", needed_by: due, asap: true, lines: lines).value
+    assert_equal [ due, true ], made.values_at("needed_by", "asap")
+    todo = call_as(@world.mentor, "orders_waiting_on_me").value["items"].first
+    assert_equal [ due, true ], todo.values_at("needed_by", "asap")
+
+    call_as(@world.mentor, "decide_order_request", order_request_id: made["id"], decision: "approve")
+    group = call_as(@world.buyer, "list_to_buy").value["groups"].find { |one| one["asap"] }
+    assert_equal [ due, true ], group["items"].first.values_at("needed_by", "asap")
   end
 
   test "create_order_request is refused to those New request refuses, and for a funding source they can't set" do
@@ -52,27 +70,27 @@ class Mcp::Tools::OrderWritesTest < ActionDispatch::IntegrationTest
     count = OrderRequest.count
 
     with_orders_settings(orders_requesters: @world.robotics.name) do
-      assert_equal "Not allowed", call_as(@world.outsider, "create_order_request", lines: [ { description: "Paint" } ]).error
+      assert_equal "Not allowed", call_as(@world.outsider, "create_order_request", needed_by: "2030-01-15", lines: [ { description: "Paint" } ]).error
     end
-    assert_nil call_as(@world.requester, "create_order_request", team_id: @world.robotics.neat_id, lines: [ { description: "Paint" } ]).error
-    assert_not_nil call_as(@world.requester, "create_order_request", team_id: @world.art.neat_id, lines: [ { description: "Paint" } ]).error
-    assert_not_nil call_as(@world.requester, "create_order_request", funding_source_id: source.neat_id, lines: [ { description: "Paint" } ]).error
+    assert_nil call_as(@world.requester, "create_order_request", needed_by: "2030-01-15", team_id: @world.robotics.neat_id, lines: [ { description: "Paint" } ]).error
+    assert_not_nil call_as(@world.requester, "create_order_request", needed_by: "2030-01-15", team_id: @world.art.neat_id, lines: [ { description: "Paint" } ]).error
+    assert_not_nil call_as(@world.requester, "create_order_request", needed_by: "2030-01-15", funding_source_id: source.neat_id, lines: [ { description: "Paint" } ]).error
     assert_equal count + 1, OrderRequest.count
 
     with_orders_settings(orders_requesters_pick_funding: "true") do
-      result = call_as(@world.requester, "create_order_request", funding_source_id: source.neat_id, lines: [ { description: "Paint" } ])
+      result = call_as(@world.requester, "create_order_request", needed_by: "2030-01-15", funding_source_id: source.neat_id, lines: [ { description: "Paint" } ])
       assert_nil result.error
       assert_equal source, OrderRequest.find_by_neat_id(result.value["id"]).funding_source
     end
   end
 
   test "create_order_request links an inventory item the requester can see" do
-    result = call_as(@world.requester, "create_order_request", lines: [ { description: "Screws", linked_item_id: @stock.screws.neat_id } ])
+    result = call_as(@world.requester, "create_order_request", needed_by: "2030-01-15", lines: [ { description: "Screws", linked_item_id: @stock.screws.neat_id } ])
     assert_nil result.error
     assert_equal @stock.screws, OrderRequest.find_by_neat_id(result.value["id"]).order_lines.first.item
 
     art_item = Item.create!(team: @world.art, name: "Brushes")
-    assert_equal "Not found", call_as(@world.requester, "create_order_request", lines: [ { description: "Brushes", linked_item_id: art_item.neat_id } ]).error
+    assert_equal "Not found", call_as(@world.requester, "create_order_request", needed_by: "2030-01-15", lines: [ { description: "Brushes", linked_item_id: art_item.neat_id } ]).error
   end
 
   test "decide_order_request decides as the request page does, and refuses the requester and relatives" do

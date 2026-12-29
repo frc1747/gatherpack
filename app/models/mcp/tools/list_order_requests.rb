@@ -8,7 +8,7 @@ class Mcp::Tools::ListOrderRequests < Mcp::Tool
   include Mcp::OrderRecords
 
   tool_name "list_order_requests"
-  description "Order requests you can see, most recently changed first, with status, team, requester, needed-by and total. " \
+  description "Order requests you can see, most recently changed first, with status, team, requester, due date (needed_by), whether it's ASAP, and total. " \
     "Filters: status, team_id, mine (your own and those you follow), waiting_on_me (waiting for you to approve, update, " \
     "resolve or receive)."
   scope :read
