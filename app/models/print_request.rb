@@ -41,16 +41,17 @@ class PrintRequest < ApplicationRecord
     open.where(id: PrintPart.to_take.select(:print_request_id)).in_queue_order
   end
 
-  # Searches and sorts by who asked, by the name everyone sees. Never open
+  # Searches by who asked, by the name everyone sees. Never open
   # requested_by itself to searches: through it anyone who can ask could
   # guess at a person's address, email or tokens a letter at a time.
-  ransacker :requested_by_name, type: :string do |parent|
-    people = Person.arel_table.alias("requesters")
-    Arel::Nodes::Grouping.new(Arel::SelectManager.new(people).project(people[:display_name]).where(people[:id].eq(parent.table[:requested_by_id])))
+  ransacker(:requested_by_name, type: :string) do |parent|
+    PrintQueue::NameMatch.new(Person, :display_name) { |people| people[:id].eq(parent.table[:requested_by_id]) }
   end
 
   # Searches by the name of any part.
-  ransacker(:part_name, type: :string) { |parent| PrintPart::AnyName.new(parent.table) }
+  ransacker(:part_name, type: :string) do |parent|
+    PrintQueue::NameMatch.new(PrintPart, :name) { |parts| parts[:print_request_id].eq(parent.table[:id]) }
+  end
 
   # Sorting by requested_by_name, which Ransack leaves to these scopes. The
   # name is selected as well, because a distinct list can only be sorted by
