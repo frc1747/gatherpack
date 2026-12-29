@@ -60,7 +60,7 @@ class PrintQueue::SetupTest < ActiveSupport::TestCase
     skip "GatherPack::PersonMerge is not loaded" unless defined?(GatherPack::PersonMerge)
 
     %w[print_requests.requested_by_id print_request_followers.person_id print_files.uploaded_by_id print_jobs.person_id
-       printers.owner_id print_request_events.actor_id].each do |name|
+       printers.owner_id print_request_events.actor_id print_summary_sends.person_id].each do |name|
       assert GatherPack::PersonMerge.covers?(*name.split(".")), "#{name} is not covered"
     end
   end

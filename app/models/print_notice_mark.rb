@@ -5,15 +5,19 @@ class PrintNoticeMark < ApplicationRecord
 
   # Sends the reminder (the block, which returns how many people it went to)
   # unless it already went out for this occasion (detail). When no one was
-  # told, the claim is given back, so a later run can try again. Returns the
-  # count.
+  # told, or the block fails, the claim is given back, so a later run can
+  # try again. Returns the count.
   def self.once(print_request, kind, detail, print: nil)
     key = { print_request_id: print_request.id, print_job_id: print&.id, kind: kind.to_s }
     previous = claim(key, detail.to_s)
     return 0 if previous.nil?
 
-    told = yield.to_i
-    release(key, previous) if told.zero?
+    told = 0
+    begin
+      told = yield.to_i
+    ensure
+      release(key, previous) if told.zero?
+    end
     told
   end
 

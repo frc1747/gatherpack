@@ -97,22 +97,26 @@ module PrintQueue
         end
       end
 
-      # Puts a print that isn't finished back in the queue: by whoever has
-      # it, a manager, or the site (by: nil) when they leave the print team.
-      # A manager can also put back a printed one that never turned up. The
-      # site takes back only prints not started yet, which it may have been
-      # since the caller looked.
-      def give_back(print, by:, comment: nil)
-        change_print(print) do |print_request|
-          allow(by.nil? || access(by).holds?(print) || access(by).manages?)
-          missing = print.printed? && access(by).manages?
-          returnable = print.taken? || (by.present? && (print.printing? || missing))
-          refuse("Only a print that isn't finished can go back in the queue.") unless returnable
+      # Puts a print that isn't finished back in the queue, or several at
+      # once: by whoever has it, a manager, or the site (by: nil) when they
+      # leave the print team. A manager can also put back a printed one that
+      # never turned up. The site takes back only prints not started yet,
+      # and passes over any started since the caller looked. Returns what it
+      # was given.
+      def give_back(prints, by:, comment: nil)
+        change_prints(prints) do |print_request, own|
+          own = own.select(&:taken?) if by.nil?
+          refuse("Only a print that isn't finished can go back in the queue.") if own.empty?
+          own.each do |print|
+            allow(by.nil? || access(by).holds?(print) || access(by).manages?)
+            missing = print.printed? && access(by).manages?
+            refuse("Only a print that isn't finished can go back in the queue.") unless print.taken? || print.printing? || missing
 
-          print.update!(status: :given_back, given_back_at: Time.current)
-          log(print_request, :given_back, by: by, prints: print, comment: comment)
-          print
+            print.update!(status: :given_back, given_back_at: Time.current)
+          end
+          log(print_request, :given_back, by: by, prints: own, comment: comment)
         end
+        prints
       end
 
       def change_expected(print, by:, on:)
@@ -181,9 +185,10 @@ module PrintQueue
       end
 
       def date_from(value)
+        value = PrintQueue.local(value) if value.acts_like?(:time)
         date = value.respond_to?(:to_date) && !value.is_a?(String) ? value.to_date : Date.iso8601(value.to_s.strip)
-        refuse("Choose today or a later day.") if date < Date.current
-        refuse("Choose a day within the next year.") if date > 1.year.from_now.to_date
+        refuse("Choose today or a later day.") if date < PrintQueue.today
+        refuse("Choose a day within the next year.") if date > PrintQueue.today + 1.year
         date
       rescue ArgumentError # Date::Error, or text too long to be a date
         refuse("Say when it will be ready.")
