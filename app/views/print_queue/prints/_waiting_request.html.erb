@@ -1,0 +1,24 @@
+<%# locals: (print_request:) -%>
+<%# A request with something still to print. %>
+<div class="list-group-item bg-transparent" id="<%= dom_id(print_request) %>">
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <%= link_to "#{print_request.number_text} #{print_request.display_title}", print_queue_request_path(print_request), class: "fw-semibold" %>
+    <% if print_request.do_first? %><span class="badge text-bg-danger">Do first</span><% end %>
+  </div>
+  <div class="small text-muted">
+    <%= print_request.requested_by.identifier_name %> · <%= print_request.needed_by ? "Needed by #{print_day(print_request.needed_by)}" : "No rush" %>
+  </div>
+  <div><%= print_request.purpose %></div>
+  <ul class="list-unstyled my-2">
+    <% print_request.print_parts.select { |part| part.to_take.positive? }.each do |part| %>
+      <li class="mb-2">
+        <strong><%= part.to_take %> × <%= part.name %></strong>
+        <% if part.to_take < part.quantity %><small class="text-muted">of <%= part.quantity %></small><% end %>
+        <div><%= print_part_choices(part) %></div>
+        <div class="small"><%= print_part_downloads(part) %></div>
+        <%= render "print_queue/prints/instructions", part: part %>
+      </li>
+    <% end %>
+  </ul>
+  <%= render "print_queue/prints/take_panel", request: print_request %>
+</div>

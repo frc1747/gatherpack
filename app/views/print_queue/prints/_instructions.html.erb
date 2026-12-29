@@ -1,0 +1,10 @@
+<%# locals: (part:) -%>
+<details>
+  <summary class="py-1">How to print it</summary>
+  <dl class="mb-0">
+    <% print_part_instructions(part).each do |label, value| %>
+      <dt><%= label %></dt>
+      <dd><%= value %></dd>
+    <% end %>
+  </dl>
+</details>

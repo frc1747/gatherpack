@@ -1,0 +1,91 @@
+<%# locals: (print:, part: print.print_part, full: false, tick: false) -%>
+<%# One print, as a list group item, with its next step for whoever has it and
+    what a manager can do. full: also says which request it's for and how to
+    print it (To print; the request page says so itself). tick: a box for
+    moving several on together. %>
+<% print_request = part.print_request %>
+<% steps = policy(print) %>
+<% mine = print.person_id == current_user.person&.id %>
+<div class="list-group-item bg-transparent" id="<%= dom_id(print) %>">
+  <div class="d-flex gap-2">
+    <% if tick %>
+      <div class="pt-1">
+        <%= check_box_tag "ids[]", print.id, false, id: "tick_#{print.id}", form: "print_batch", class: "form-check-input", style: "width: 1.5rem; height: 1.5rem",
+              aria: { label: "Tick #{print.identifier_name}" },
+              data: { print_queue_batch_target: "item", action: "print-queue-batch#update", step: print_next_step(print), name: print.identifier_name } %>
+      </div>
+    <% end %>
+    <div class="flex-grow-1">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <strong><%= print.identifier_name %></strong>
+        <%= print_status_badge(print) %>
+        <% if print.overdue? %><span class="badge text-bg-warning">Late</span><% end %>
+      </div>
+      <% if full %>
+        <div>
+          <%= link_to "#{print_request.number_text} #{print_request.display_title}", print_queue_request_path(print_request) %>
+          for <%= print_request.requested_by.identifier_name %>
+        </div>
+        <div><%= print_part_choices(part) %></div>
+      <% end %>
+      <div class="small text-muted">
+        <%= [
+          ("#{print.person.identifier_name} has it" if !mine && print.in_hand?),
+          ("Printed by #{print.person.identifier_name}" if !mine && (print.ready? || print.collected?)),
+          ("#{print.overdue? ? "Was due" : "Ready"} #{print_day(print.expected_on)}" if print.in_hand? && print.expected_on),
+          ("Needed by #{print_day(print_request.needed_by)}" if full && print_request.needed_by),
+          ("On #{print.printer.name}" if print.printer && policy(Printer).index?),
+          (print.pickup_place.name if print.pickup_place && (print.ready? || print.collected?)),
+          (print.note if print.rejected?)
+        ].compact.join(" · ") %>
+      </div>
+      <% if print.from_old_version? && print.live? %>
+        <div class="text-danger">Made from version <%= print.print_file.version %>. Version <%= part.current_file.version %> is newer.</div>
+      <% end %>
+      <% if full %>
+        <div><%= print_part_downloads(part) %></div>
+        <%= render "print_queue/prints/instructions", part: part %>
+      <% end %>
+
+      <div class="d-flex flex-wrap align-items-start gap-2 mt-2">
+        <% if steps.start? %>
+          <%= button_to "Start", start_print_queue_print_path(print), class: print_button_class("btn-primary"), style: print_button_style,
+                aria: { label: "Start #{print.identifier_name}" } %>
+        <% elsif steps.printed? %>
+          <%= render "print_queue/prints/printed_form", print: print, label: "Printed", style: "btn-primary" %>
+        <% elsif steps.drop_off? %>
+          <details>
+            <summary class="<%= print_button_class("btn-primary") %>" style="<%= print_button_style %>" aria-label="Dropped off <%= print.identifier_name %>">Dropped off</summary>
+            <%= form_with url: drop_off_print_queue_print_path(print), class: "border rounded p-3 mt-2" do %>
+              <%= render "print_queue/prints/place_field", id: "place_#{print.id}" %>
+              <%= submit_tag "Save", name: nil, class: print_button_class("btn-primary"), style: print_button_style %>
+            <% end %>
+          </details>
+        <% end %>
+
+        <% if !mine && steps.give_back? %>
+          <%= render "print_queue/prints/give_back_form", print: print, label: "Put back in the queue" %>
+        <% elsif steps.expected? %>
+          <details>
+            <summary class="<%= print_button_class("btn-secondary") %>" style="<%= print_button_style %>" aria-label="More for <%= print.identifier_name %>">More</summary>
+            <div class="border rounded p-3 mt-2 d-flex flex-column align-items-start gap-3">
+              <%= form_with url: expected_print_queue_print_path(print) do %>
+                <%= label_tag "expected_#{print.id}", "When will it be ready?", class: "form-label" %>
+                <div class="d-flex gap-2">
+                  <%= date_field_tag :expected_on, print.expected_on, id: "expected_#{print.id}", min: Date.current, required: true, class: "form-control", style: "min-height: 44px" %>
+                  <%= submit_tag "Save", name: nil, class: print_button_class("btn-secondary"), style: print_button_style %>
+                </div>
+              <% end %>
+              <% if print.taken? %>
+                <%= render "print_queue/prints/printed_form", print: print, label: "Already printed", style: "btn-secondary" %>
+              <% end %>
+              <% if steps.give_back? %>
+                <%= render "print_queue/prints/give_back_form", print: print, label: print.printed? ? "Put back in the queue" : "Give back" %>
+              <% end %>
+            </div>
+          </details>
+        <% end %>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,52 @@
+<%# locals: (request:) -%>
+<%# Take, opening to everything left to print, when it will be ready and on
+    which printer. Draws nothing when there's nothing this person can take. %>
+<% parts = request.print_parts.select { |part| part.to_take.positive? } %>
+<% if policy(request).take? && parts.any? %>
+  <% id = "take_#{request.id}" %>
+  <details id="<%= id %>">
+    <summary class="<%= print_button_class("btn-primary") %>" style="<%= print_button_style %>" aria-label="Take <%= request.number_text %>">Take</summary>
+    <%= form_with url: print_queue_prints_path, class: "border rounded p-3 mt-2", data: { controller: "print-queue-take" } do %>
+      <%= hidden_field_tag :print_request_id, request.id, id: nil %>
+      <p class="mb-2">Taking <%= parts.map { |part| "#{part.to_take} × #{part.name}" }.to_sentence %>.</p>
+      <% if parts.many? || parts.first.to_take > 1 %>
+        <details class="mb-3">
+          <summary class="py-2">Take some</summary>
+          <% parts.each do |part| %>
+            <div class="d-flex align-items-center gap-2 mb-2">
+              <%= text_field_tag "parts[#{part.id}]", part.to_take, id: "#{id}_#{part.id}", inputmode: "numeric", autocomplete: "off",
+                    class: "form-control", style: "width: 5rem; min-height: 44px" %>
+              <%= label_tag "#{id}_#{part.id}", "of #{part.to_take} × #{part.name}", class: "form-label mb-0" %>
+            </div>
+          <% end %>
+        </details>
+      <% else %>
+        <%= hidden_field_tag "parts[#{parts.first.id}]", 1, id: nil %>
+      <% end %>
+      <fieldset class="mb-3">
+        <legend class="form-label fs-6">When will it be ready?</legend>
+        <% print_ready_picks.each_with_index do |(label, day), index| %>
+          <div class="form-check py-1">
+            <%= radio_button_tag :expected_on, day.iso8601, false, id: "#{id}_day_#{index}", class: "form-check-input", required: true %>
+            <%= label_tag "#{id}_day_#{index}", label, class: "form-check-label" %>
+          </div>
+        <% end %>
+        <div class="form-check py-1">
+          <%= radio_button_tag :expected_on, "pick", false, id: "#{id}_pick", class: "form-check-input", required: true, data: { print_queue_take_target: "pick" } %>
+          <%= label_tag "#{id}_pick", "Pick a date", class: "form-check-label" %>
+          <%= date_field_tag :picked_on, nil, id: "#{id}_picked_on", min: Date.current, class: "form-control mt-1", style: "max-width: 12rem; min-height: 44px",
+                aria: { label: "Date" }, data: { action: "input->print-queue-take#pick" } %>
+        </div>
+      </fieldset>
+      <% if print_printer_choices.any? %>
+        <div class="mb-3">
+          <%= label_tag "#{id}_printer", "Which printer?", class: "form-label" %>
+          <%= select_tag :printer_id, options_from_collection_for_select(print_printer_choices, :id, :name, print_printer_choices.reject(&:group_owned?).first&.id),
+                include_blank: "Not sure yet", id: "#{id}_printer", class: "form-select", style: "min-height: 44px" %>
+          <% print_busy_printers.each do |words| %><div class="form-text"><%= words %></div><% end %>
+        </div>
+      <% end %>
+      <%= submit_tag "Take these", name: nil, class: print_button_class("btn-primary"), style: print_button_style %>
+    <% end %>
+  </details>
+<% end %>

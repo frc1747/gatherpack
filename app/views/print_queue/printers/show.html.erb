@@ -1,0 +1,70 @@
+<% breadcrumb :print_queue_printer, @printer %>
+
+<div class="card mb-4">
+  <%= render "shared/page_header", title: @printer.name, summary: @printer.model,
+        state: state_line(@printer.active? ? "Taking prints: #{printer_taking_words(@printer)}" : "Retired") %>
+  <div class="card-body">
+    <dl class="mb-0">
+      <dt>Whose it is</dt>
+      <dd><%= printer_owner_name(@printer) %></dd>
+      <dt>Bed size (width × depth × height)</dt>
+      <dd><%= printer_bed(@printer) || "Not given" %></dd>
+      <dt>Nozzle size</dt>
+      <dd><%= @printer.nozzle ? "#{printer_number(@printer.nozzle)} mm" : "Not given" %></dd>
+      <dt>Materials it can print</dt>
+      <dd><%= @printer.print_materials.sort_by(&:position).map(&:name).to_sentence.presence || "Not given" %></dd>
+      <% if @printer.note.present? %>
+        <dt>Note</dt>
+        <dd><%= simple_format(h(@printer.note)) %></dd>
+      <% end %>
+    </dl>
+  </div>
+  <% may_change = policy(@printer).update? %>
+  <%= render "shared/action_row", actions: [
+        screen_action("Edit", edit_print_queue_printer_path(@printer), style: :warning, visible: may_change),
+        screen_action("Retire", print_queue_printer_path(@printer, printer: { active: "0" }), method: :patch, lifecycle: true, visible: may_change && @printer.active?),
+        screen_action("Restore", print_queue_printer_path(@printer, printer: { active: "1" }), method: :patch, lifecycle: true, visible: may_change && !@printer.active?),
+        screen_action("Delete", print_queue_printer_path(@printer), method: :delete, destructive: true, confirm: "Delete #{@printer.name}?",
+          visible: policy(@printer).destroy? && @printer.print_jobs.none?)
+      ] %>
+</div>
+
+<div class="card mb-4" id="on_it_now">
+  <div class="card-header"><h2 class="h5 mb-0">On it now</h2></div>
+  <% if @current.empty? %>
+    <div class="card-body"><%= render "shared/empty_state", text: "Nothing is printing." %></div>
+  <% else %>
+    <div class="list-group list-group-flush">
+      <% @current.each do |print| %>
+        <%= render "print_queue/prints/print_row", print: print, full: true %>
+      <% end %>
+    </div>
+  <% end %>
+</div>
+
+<div class="card" id="printed_on_it">
+  <div class="card-header"><h2 class="h5 mb-0">What it has printed</h2></div>
+  <div class="card-body">
+    <% if @printed.empty? %>
+      <%= render "shared/empty_state" %>
+    <% else %>
+      <%= tag.div class: "table-responsive", data: print_table_data("print-queue-printer") do %>
+        <table class="table table-striped align-middle">
+          <thead><tr><th>Printed</th><th>Print</th><th>Request</th><th>By</th></tr></thead>
+          <tbody>
+            <% @printed.each do |print| %>
+              <% print_request = print.print_part.print_request %>
+              <tr>
+                <td data-sort-value="<%= print.printed_at.iso8601 %>"><%= l print.printed_at.to_date, format: :long %></td>
+                <td><%= print.identifier_name %></td>
+                <td><%= link_to "#{print_request.number_text} #{print_request.display_title}", print_queue_request_path(print_request) %></td>
+                <td><%= print.person.identifier_name %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      <% end %>
+      <%= paginate @printed %>
+    <% end %>
+  </div>
+</div>

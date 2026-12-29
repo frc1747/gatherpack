@@ -1,0 +1,7 @@
+<%# Until a print team is chosen, only admins get this far. %>
+<% if PrintQueue::Config.print_team.nil? %>
+  <div class="alert alert-warning">
+    Choose who prints first.
+    <%= link_to "3D Printing setup", print_queue_settings_path, class: "alert-link" if policy(:print_settings).show? %>
+  </div>
+<% end %>

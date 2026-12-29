@@ -1,0 +1,9 @@
+<%# locals: (print:, label:) -%>
+<details>
+  <summary class="<%= print_button_class("btn-secondary") %>" style="<%= print_button_style %>" aria-label="<%= label %>: <%= print.identifier_name %>"><%= label %></summary>
+  <%= form_with url: give_back_print_queue_print_path(print), class: "border rounded p-3 mt-2" do %>
+    <%= label_tag "give_back_#{print.id}", "Why? (optional)", class: "form-label" %>
+    <%= text_field_tag :comment, nil, id: "give_back_#{print.id}", autocomplete: "off", class: "form-control mb-2", style: "min-height: 44px" %>
+    <%= submit_tag "Put back", name: nil, class: print_button_class("btn-primary"), style: print_button_style %>
+  <% end %>
+</details>
