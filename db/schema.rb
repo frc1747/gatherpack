@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_100500) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_100600) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -639,6 +639,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_100500) do
     t.index ["key"], name: "index_print_strengths_on_key", unique: true
   end
 
+  create_table "print_summary_sends", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "person_id", null: false
+    t.date "sent_on", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["person_id"], name: "index_print_summary_sends_on_person_id", unique: true
+  end
+
   create_table "printer_materials", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "printer_id", null: false
     t.uuid "print_material_id", null: false
@@ -1027,6 +1035,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_100500) do
   add_foreign_key "print_request_followers", "people"
   add_foreign_key "print_request_followers", "print_requests"
   add_foreign_key "print_requests", "people", column: "requested_by_id"
+  add_foreign_key "print_summary_sends", "people", on_delete: :cascade
   add_foreign_key "printer_materials", "print_materials"
   add_foreign_key "printer_materials", "printers"
   add_foreign_key "printers", "people", column: "owner_id"
