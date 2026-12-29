@@ -67,8 +67,6 @@ Test: someone with a finished file can send a request in under a minute, from a 
 5. **More details**, closed, per part: which way up, supports, layer height, walls, infill, "Holes or edges that must fit exactly", finishing ("Press in the brass inserts"), file units, extra files (a drawing or photo) and a note.
 6. **Send request.** The draft saves itself, as the orders form does.
 
-The form also says once, above the parts: "Need a left and a right? Upload both, or say so in the note."
-
 Required to send: at least one part, a file or link on each part, what it's for, and the due date. A draft can be saved without them.
 
 ### 3.2 What the person printing needs to know
