@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_09_27_140000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_100500) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -458,6 +458,212 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_27_140000) do
     t.index ["user_id"], name: "index_people_on_user_id"
   end
 
+  create_table "print_colors", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.string "name", null: false
+    t.string "plural"
+    t.string "key"
+    t.integer "position", default: 0, null: false
+    t.boolean "active", default: true, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "lower((name)::text)", name: "index_print_colors_on_lower_name", unique: true
+    t.index ["key"], name: "index_print_colors_on_key", unique: true
+  end
+
+  create_table "print_files", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "print_part_id", null: false
+    t.integer "kind", default: 0, null: false
+    t.integer "version", default: 1, null: false
+    t.string "filename", null: false
+    t.bigint "byte_size", null: false
+    t.uuid "uploaded_by_id"
+    t.decimal "size_x", precision: 8, scale: 2
+    t.decimal "size_y", precision: 8, scale: 2
+    t.decimal "size_z", precision: 8, scale: 2
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["print_part_id", "version"], name: "index_print_files_on_model_version", unique: true, where: "(kind = 0)"
+    t.index ["print_part_id"], name: "index_print_files_on_print_part_id"
+    t.index ["uploaded_by_id"], name: "index_print_files_on_uploaded_by_id"
+  end
+
+  create_table "print_jobs", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "print_part_id", null: false
+    t.uuid "person_id", null: false
+    t.uuid "printer_id"
+    t.uuid "print_file_id"
+    t.uuid "pickup_place_id"
+    t.integer "quantity", null: false
+    t.integer "status", default: 0, null: false
+    t.date "expected_on"
+    t.decimal "grams", precision: 8, scale: 1
+    t.string "filament_owner"
+    t.text "note"
+    t.datetime "taken_at"
+    t.datetime "started_at"
+    t.datetime "printed_at"
+    t.datetime "ready_at"
+    t.datetime "collected_at"
+    t.datetime "given_back_at"
+    t.datetime "rejected_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["person_id"], name: "index_print_jobs_on_person_id"
+    t.index ["pickup_place_id"], name: "index_print_jobs_on_pickup_place_id"
+    t.index ["print_file_id"], name: "index_print_jobs_on_print_file_id"
+    t.index ["print_part_id"], name: "index_print_jobs_on_print_part_id"
+    t.index ["printer_id"], name: "index_print_jobs_on_printer_id"
+    t.index ["status"], name: "index_print_jobs_on_status"
+  end
+
+  create_table "print_materials", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.string "name", null: false
+    t.string "plural"
+    t.string "key"
+    t.integer "position", default: 0, null: false
+    t.boolean "active", default: true, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "lower((name)::text)", name: "index_print_materials_on_lower_name", unique: true
+    t.index ["key"], name: "index_print_materials_on_key", unique: true
+  end
+
+  create_table "print_notice_marks", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "print_request_id", null: false
+    t.uuid "print_job_id"
+    t.string "kind", null: false
+    t.string "detail"
+    t.datetime "sent_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["print_job_id", "kind"], name: "index_print_notice_marks_on_print_job_id_and_kind", unique: true
+    t.index ["print_request_id", "kind"], name: "index_print_notice_marks_on_request_and_kind", unique: true, where: "(print_job_id IS NULL)"
+  end
+
+  create_table "print_parts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "print_request_id", null: false
+    t.integer "position", default: 0, null: false
+    t.string "name", null: false
+    t.integer "quantity", default: 1, null: false
+    t.string "url"
+    t.uuid "print_material_id"
+    t.uuid "print_color_id"
+    t.uuid "print_strength_id"
+    t.string "units"
+    t.string "orientation"
+    t.string "supports"
+    t.decimal "layer_height", precision: 4, scale: 2
+    t.integer "walls"
+    t.integer "infill_percent"
+    t.text "must_fit"
+    t.text "finishing"
+    t.text "note"
+    t.boolean "waiting_for_file", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["print_color_id"], name: "index_print_parts_on_print_color_id"
+    t.index ["print_material_id"], name: "index_print_parts_on_print_material_id"
+    t.index ["print_request_id"], name: "index_print_parts_on_print_request_id"
+    t.index ["print_strength_id"], name: "index_print_parts_on_print_strength_id"
+  end
+
+  create_table "print_pickup_places", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.string "name", null: false
+    t.string "plural"
+    t.string "key"
+    t.integer "position", default: 0, null: false
+    t.boolean "active", default: true, null: false
+    t.boolean "handed_over", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "lower((name)::text)", name: "index_print_pickup_places_on_lower_name", unique: true
+    t.index ["key"], name: "index_print_pickup_places_on_key", unique: true
+  end
+
+  create_table "print_request_events", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "print_request_id", null: false
+    t.uuid "print_part_id"
+    t.uuid "print_job_id"
+    t.uuid "actor_id"
+    t.string "action", null: false
+    t.jsonb "field_changes", default: {}, null: false
+    t.text "comment"
+    t.datetime "created_at", null: false
+    t.index ["actor_id"], name: "index_print_request_events_on_actor_id"
+    t.index ["print_job_id"], name: "index_print_request_events_on_print_job_id"
+    t.index ["print_part_id"], name: "index_print_request_events_on_print_part_id"
+    t.index ["print_request_id", "created_at"], name: "index_print_request_events_on_print_request_id_and_created_at"
+  end
+
+  create_table "print_request_followers", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "print_request_id", null: false
+    t.uuid "person_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["person_id"], name: "index_print_request_followers_on_person_id"
+    t.index ["print_request_id", "person_id"], name: "idx_on_print_request_id_person_id_61cadf8192", unique: true
+  end
+
+  create_table "print_requests", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.serial "number", null: false
+    t.uuid "requested_by_id", null: false
+    t.string "title"
+    t.text "purpose"
+    t.date "needed_by"
+    t.integer "status", default: 0, null: false
+    t.boolean "do_first", default: false, null: false
+    t.boolean "keep_files", default: false, null: false
+    t.datetime "submitted_at"
+    t.datetime "finished_at"
+    t.datetime "files_cleared_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["number"], name: "index_print_requests_on_number", unique: true
+    t.index ["requested_by_id"], name: "index_print_requests_on_requested_by_id"
+    t.index ["status"], name: "index_print_requests_on_status"
+  end
+
+  create_table "print_strengths", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.string "name", null: false
+    t.string "plural"
+    t.string "key"
+    t.integer "position", default: 0, null: false
+    t.boolean "active", default: true, null: false
+    t.string "description"
+    t.decimal "layer_height", precision: 4, scale: 2
+    t.integer "walls"
+    t.integer "infill_percent"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "lower((name)::text)", name: "index_print_strengths_on_lower_name", unique: true
+    t.index ["key"], name: "index_print_strengths_on_key", unique: true
+  end
+
+  create_table "printer_materials", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "printer_id", null: false
+    t.uuid "print_material_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["print_material_id"], name: "index_printer_materials_on_print_material_id"
+    t.index ["printer_id", "print_material_id"], name: "index_printer_materials_on_printer_id_and_print_material_id", unique: true
+  end
+
+  create_table "printers", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.string "name", null: false
+    t.uuid "owner_id"
+    t.string "model"
+    t.decimal "bed_x", precision: 7, scale: 1
+    t.decimal "bed_y", precision: 7, scale: 1
+    t.decimal "bed_z", precision: 7, scale: 1
+    t.decimal "nozzle", precision: 4, scale: 2
+    t.boolean "taking_prints", default: true, null: false
+    t.boolean "active", default: true, null: false
+    t.text "note"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["owner_id"], name: "index_printers_on_owner_id"
+  end
+
   create_table "questions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.boolean "closed", default: false, null: false
     t.text "content", null: false
@@ -801,6 +1007,29 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_27_140000) do
   add_foreign_key "oauth_access_grants", "users", column: "resource_owner_id"
   add_foreign_key "oauth_access_tokens", "oauth_applications", column: "application_id"
   add_foreign_key "oauth_access_tokens", "users", column: "resource_owner_id"
+  add_foreign_key "print_files", "people", column: "uploaded_by_id"
+  add_foreign_key "print_files", "print_parts"
+  add_foreign_key "print_jobs", "people"
+  add_foreign_key "print_jobs", "print_files"
+  add_foreign_key "print_jobs", "print_parts"
+  add_foreign_key "print_jobs", "print_pickup_places", column: "pickup_place_id"
+  add_foreign_key "print_jobs", "printers"
+  add_foreign_key "print_notice_marks", "print_jobs", on_delete: :cascade
+  add_foreign_key "print_notice_marks", "print_requests"
+  add_foreign_key "print_parts", "print_colors"
+  add_foreign_key "print_parts", "print_materials"
+  add_foreign_key "print_parts", "print_requests"
+  add_foreign_key "print_parts", "print_strengths"
+  add_foreign_key "print_request_events", "people", column: "actor_id"
+  add_foreign_key "print_request_events", "print_jobs", on_delete: :nullify
+  add_foreign_key "print_request_events", "print_parts", on_delete: :nullify
+  add_foreign_key "print_request_events", "print_requests"
+  add_foreign_key "print_request_followers", "people"
+  add_foreign_key "print_request_followers", "print_requests"
+  add_foreign_key "print_requests", "people", column: "requested_by_id"
+  add_foreign_key "printer_materials", "print_materials"
+  add_foreign_key "printer_materials", "printers"
+  add_foreign_key "printers", "people", column: "owner_id"
   add_foreign_key "questions", "people"
   add_foreign_key "questions", "teams"
   add_foreign_key "relationships", "people", column: "child_id"

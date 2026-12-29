@@ -1,0 +1,7 @@
+en:
+  activerecord:
+    models:
+      print_job: "Print"
+      print_part: "Part"
+      print_request: "3D print request"
+      printer_material: "Printer"
