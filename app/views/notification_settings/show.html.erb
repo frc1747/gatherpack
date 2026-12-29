@@ -4,7 +4,7 @@
 <div class="card mb-3" data-controller="push-notifications"
      data-push-notifications-url-value="<%= push_subscription_path %>"
      data-push-notifications-public-key-value="<%= @gateway&.public_key %>">
-  <%= render "shared/page_header", title: "Notifications", summary: "Choose what you hear about and where." %>
+  <%= render "shared/page_header", title: "Notifications" %>
   <div class="card-body">
     <% if @gateway %>
       <div class="form-check form-switch">
@@ -61,7 +61,7 @@
 <% if @sections.any? %>
   <% unless @phone %>
     <div class="card mb-3">
-      <%= render "shared/page_header", title: "Notifications", summary: "Choose what you hear about and where." %>
+      <%= render "shared/page_header", title: "Notifications" %>
     </div>
   <% end %>
   <% @sections.each do |section| %>

@@ -271,7 +271,6 @@ class PhoneNotificationsTest < ActionDispatch::IntegrationTest
     get notifications_path
 
     assert_select ".card > .card-header h1", text: "Notifications"
-    assert_select ".card > .card-header .text-muted", text: "Choose what you hear about and where."
     assert_select "form[action='#{test_notifications_path}'] button.btn.btn-secondary", text: "Send a test notification"
     assert_select "form[action='#{test_notifications_path}'] button.btn-outline-secondary", false
   end
