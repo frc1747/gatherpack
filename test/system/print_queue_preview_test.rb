@@ -86,6 +86,69 @@ class PrintQueuePreviewTest < ApplicationSystemTestCase
     end
   end
 
+  test "an object is read once, however often it's placed" do
+    padded = solid_box(1, 1, 1, 1).sub("<mesh>") { "#{"<x/>" * 100_000}<mesh>" }
+    with_print_queue(@world) do
+      visit_as @world.requester, print_queue_requests_path, DESKTOP
+      drawn = meshes_of(three_mf(model_xml(padded, [ [ 1 ] ] * 2000)))
+      assert_equal 2000, drawn["boxes"].size
+      assert_operator drawn["milliseconds"], :<, 3000
+    end
+  end
+
+  test "a 3MF unpacks only the models it uses, and counts what they really take" do
+    objects = (0...30).map { |index| "3D/Objects/#{index}.model" }
+    component = ->(path) { %(<component p:path="/#{path}" objectid="1"/>) }
+    # Every file in the zip is this one: an object of its own, padded to 5 MB,
+    # and one that uses it from the next ones.
+    model = ->(used) do
+      model_xml([ solid_box(1, 1, 1, 1), %(<object id="2"><components>#{used.map(&component).join}</components></object>) ], [ [ 2 ] ]) + " " * 5.megabytes
+    end
+    names = [ "3D/3dmodel.model", *objects ]
+    with_print_queue(@world) do
+      visit_as @world.requester, print_queue_requests_path, DESKTOP
+      assert_equal 3, meshes_of(lying_zip(names, model.call(objects.first(3))))["boxes"].size
+      assert_match "Too many bytes", meshes_of(lying_zip(names, model.call(objects)))["problem"]
+      assert_match "Two files with one name", meshes_of(lying_zip(names + [ "3D/3DModel.model" ], model.call([])))["problem"]
+    end
+  end
+
+  test "a 3MF with too many tags is refused before it's read, over all its models" do
+    tags = ->(count) { solid_box(1, 1, 1, 1) + "<x/>" * count }
+    split = %(<object id="1"><components><component p:path="/3D/a.model" objectid="1"/><component p:path="/3D/b.model" objectid="1"/></components></object>)
+    with_print_queue(@world) do
+      visit_as @world.requester, print_queue_requests_path, DESKTOP
+      assert_match "Too many tags", meshes_of(three_mf(model_xml(tags.call(1_100_000), [ [ 1 ] ])))["problem"]
+      half = model_xml(tags.call(600_000), [])
+      assert_match "Too many tags", meshes_of(three_mf(model_xml(split, [ [ 1 ] ]), "3D/a.model" => half, "3D/b.model" => half))["problem"]
+      wide = solid_box(1, 1, 1, 1) + %(<x #{(1..60).map { |n| %(a#{n}="") }.join(" ")}/>) * 90_000
+      assert_match "Too many attributes", meshes_of(three_mf(model_xml(wide, [ [ 1 ] ])))["problem"]
+    end
+  end
+
+  test "an object that can't be drawn isn't left out" do
+    boolean = %(<object id="2"><booleanshape objectid="1"/></object>)
+    empty = solid_box(2, 1, 1, 1).sub(%r{<triangles>.*</triangles>}, "<triangles/>")
+    both = solid_box(2, 1, 1, 1).sub("<mesh>", '<components><component objectid="1"/></components><mesh>')
+    with_print_queue(@world) do
+      visit_as @world.requester, print_queue_requests_path, DESKTOP
+      { boolean => "Not an object this can draw", empty => "A mesh without triangles", both => "Not an object this can draw" }.each do |object, problem|
+        file = ->(items) { three_mf(model_xml([ solid_box(1, 9, 9, 9), object ], items)) }
+        assert_match problem, meshes_of(file.call([ [ 1 ], [ 2 ] ]))["problem"]
+        assert_equal 1, meshes_of(file.call([ [ 1 ] ]))["boxes"].size, "one that isn't placed doesn't matter"
+      end
+    end
+  end
+
+  test "no more triangles are placed than can be drawn" do
+    many = solid_box(1, 1, 1, 1).sub(%r{<triangles>.*</triangles>}) { "<triangles>#{%(<triangle v1="0" v2="1" v3="2"/>) * 20_000}</triangles>" }
+    with_print_queue(@world) do
+      visit_as @world.requester, print_queue_requests_path, DESKTOP
+      assert_match "Too many triangles", meshes_of(three_mf(model_xml(many, [ [ 1 ] ] * 1001)))["problem"]
+      assert_equal 10, meshes_of(three_mf(model_xml(many, [ [ 1 ] ] * 10)))["boxes"].size
+    end
+  end
+
   test "a 3MF shows its own colors, and the plain one where it has a picture" do
     picture = %(<texture2d id="7" path="/3D/Textures/red.png" contenttype="image/png"/><texture2dgroup id="8" texid="7"><tex2coord u="0" v="0"/></texture2dgroup>)
     textured = three_mf(model_xml([ picture, solid_box(1, 20, 20, 20, attributes: 'pid="8" pindex="0"') ], [ [ 1 ] ]),
@@ -120,12 +183,14 @@ class PrintQueuePreviewTest < ApplicationSystemTestCase
     with_print_queue(@world) do
       deep = [ mesh_object(1, 1, 1, 1) ] + (2..12).map { |id| components_object(id, [ [ id - 1 ] ] * 10) }
       print_request = draft_print_request(@world, parts: [])
-      { "Broken" => three_mf("not xml"), "Endless" => three_mf(model_xml(deep, [ [ 12 ] ])), "Empty" => binary_stl(0, 0, 0) }.each do |name, bytes|
+      { "Broken" => three_mf("not xml"), "Endless" => three_mf(model_xml(deep, [ [ 12 ] ])),
+        "Unknown" => three_mf(model_xml(%(<object id="1"><booleanshape/></object>), [ [ 1 ] ])),
+        "Crowded" => three_mf(model_xml(solid_box(1, 1, 1, 1) + "<x/>" * 1_100_000, [ [ 1 ] ])), "Empty" => binary_stl(0, 0, 0) }.each do |name, bytes|
         upload = model_upload(bytes, name == "Empty" ? "empty.stl" : "#{name}.3mf")
         PrintQueue::Actions.add_part(print_request, { name: name }, by: @world.requester, upload: upload)
       end
       visit_as @world.requester, print_queue_request_path(print_request), PHONE
-      %w[Broken Endless Empty].each do |name|
+      %w[Broken Endless Unknown Crowded Empty].each do |name|
         press "View #{name} in 3D"
         assert_text NOT_SHOWN
         assert_no_selector "canvas"
@@ -226,21 +291,26 @@ class PrintQueuePreviewTest < ApplicationSystemTestCase
     assert_selector "canvas"
   end
 
-  # { "boxes" => where each mesh of a 3MF is } as the preview builds it, or
-  # { "problem" => why it doesn't }.
+  # { "boxes" => where each mesh of a 3MF is, "milliseconds" => how long it
+  # took } as the preview builds it, or { "problem" => why it doesn't }.
   def meshes_of(bytes)
-    evaluate_async_script(<<~JS, Base64.strict_encode64(bytes))
+    # A large file takes longer than a page does.
+    script = <<~JS
       const [ encoded, done ] = arguments
       const bytes = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0))
       Promise.all([ import("print_queue/three_mf"), import("three") ]).then(([ { parse3mf }, { Box3 } ]) => {
         const round = (point) => point.toArray().map((side) => Math.round(side * 1000) / 1000)
-        const boxes = parse3mf(bytes.buffer, "#5b9bd5").children.map((mesh) => {
+        const started = performance.now()
+        const { children } = parse3mf(bytes.buffer, "#5b9bd5")
+        const milliseconds = performance.now() - started
+        const boxes = children.map((mesh) => {
           const box = new Box3().setFromObject(mesh, true)
           return { from: round(box.min), to: round(box.max) }
         })
-        done({ boxes })
+        done({ boxes, milliseconds })
       }).catch((error) => done({ problem: String(error) }))
     JS
+    Capybara.using_wait_time(30) { evaluate_async_script(script, Base64.strict_encode64(bytes)) }
   end
 
   def library_requests

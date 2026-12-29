@@ -10,14 +10,26 @@ import { BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, MeshStand
 // part aren't shown, and a file with a lattice, which this doesn't draw, is
 // refused rather than shown without it.
 //
-// The file is treated as hostile: one that unpacks too large, or repeats its
-// objects too often, is refused before it can hang the page.
-const MAX_UNPACKED = 250 * 1024 * 1024
+// The file is treated as hostile: one that unpacks too large, lists too much
+// or repeats its objects too often is refused before it can hang the page.
+// The first four are for all of the file's models together.
+const MAX_UNPACKED = 100 * 1024 * 1024
+const MAX_MODELS = 500
+// Tags, opening and closing, and what's written in them. Reading them can't
+// be stopped once it starts, so they're counted first. A file this full
+// (330,000 corners and 660,000 triangles) takes a few seconds to open.
+const MAX_TAGS = 1_000_000
+const MAX_ATTRIBUTES = 5_000_000
+// Drawn each time the part turns.
+const MAX_TRIANGLES = 20_000_000
 const MAX_PLACED = 20_000
 const MAX_DEPTH = 16
 const START = "_rels/.rels"
 const MODEL_RELATIONSHIP = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"
 const USUAL_MODEL = "3D/3dmodel.model"
+// A triangle's attributes: its corners, and a color for each.
+const CORNERS = [ "v1", "v2", "v3" ]
+const COLORS = [ "p1", "p2", "p3" ]
 
 export function parse3mf(buffer, color) {
   return new ThreeMf(buffer, color).build()
@@ -25,74 +37,93 @@ export function parse3mf(buffer, color) {
 
 class ThreeMf {
   constructor(buffer, color) {
-    this.files = unpack(buffer)
+    this.archive = new Archive(buffer)
     this.color = color
     this.models = new Map()
     this.placed = 0
+    this.triangles = 0
   }
 
   build() {
     const group = new Group()
     const root = this.rootPath()
-    const build = child(this.model(root).element, "build")
-    for (const item of children(build, "item")) this.place(item, root, new Matrix4(), 1, group)
+    for (const item of this.model(root).items) this.place(item, new Matrix4(), 1, group)
     return group
   }
 
   rootPath() {
-    const start = this.files.get(entryKey(START))
-    const relationship = start && children(parseXml(start), "Relationship").find((element) => element.getAttribute("Type") === MODEL_RELATIONSHIP)
+    const start = this.archive.has(START) ? this.archive.xml(START) : null
+    const relationship = children(start, "Relationship").find((element) => element.getAttribute("Type") === MODEL_RELATIONSHIP)
     return entryKey(relationship?.getAttribute("Target") || USUAL_MODEL)
   }
 
-  // One of the file's models: its element, and its own objects and colors by
-  // id.
+  // One of the file's models: what its build places, and its own objects and
+  // colors by id.
   model(path) {
-    if (!this.models.has(path)) {
-      const bytes = this.files.get(path)
-      if (!bytes) throw new Error(`No ${path}`)
-
-      this.files.delete(path)
-      const element = parseXml(bytes)
-      if (element.localName !== "model") throw new Error("Not a model")
-      if (element.getElementsByTagNameNS("*", "beamlattice").length > 0) throw new Error("A lattice isn't drawn")
-
-      const model = { element, objects: new Map(), colors: new Map() }
-      for (const resource of child(element, "resources")?.children || []) {
-        const id = resource.getAttribute("id")
-        if (resource.localName === "object") {
-          if (model.objects.has(id)) throw new Error("Two objects with one id")
-
-          model.objects.set(id, { element: resource })
-        } else if (resource.localName === "basematerials") {
-          model.colors.set(id, children(resource, "base").map((base) => readColor(base.getAttribute("displaycolor"))))
-        } else if (resource.localName === "colorgroup") {
-          model.colors.set(id, children(resource, "color").map((one) => readColor(one.getAttribute("color"))))
-        }
-      }
-      this.models.set(path, model)
-    }
+    if (!this.models.has(path)) this.models.set(path, this.readModel(path))
     return this.models.get(path)
   }
 
-  // Adds the object an item or a component names, and everything in it.
-  place(reference, path, outer, depth, group) {
-    if (depth > MAX_DEPTH || ++this.placed > MAX_PLACED) throw new Error("Too many objects")
+  readModel(path) {
+    if (this.models.size >= MAX_MODELS) throw new Error("Too many models")
 
-    // "p:path", whatever the file calls the namespace.
-    const other = [ ...reference.attributes ].find((attribute) => attribute.localName === "path")
-    const place = other ? entryKey(other.value) : path
-    const model = this.model(place)
-    const object = model.objects.get(reference.getAttribute("objectid"))
+    const element = this.archive.xml(path)
+    if (element.localName !== "model") throw new Error("Not a model")
+    if (element.getElementsByTagNameNS("*", "beamlattice").length > 0) throw new Error("A lattice isn't drawn")
+
+    const model = { items: children(child(element, "build"), "item").map((item) => readPlacement(item, path)), objects: new Map(), colors: new Map() }
+    for (const resource of child(element, "resources")?.children || []) {
+      const id = resource.getAttribute("id")
+      if (resource.localName === "object") {
+        if (model.objects.has(id)) throw new Error("Two objects with one id")
+
+        model.objects.set(id, { element: resource })
+      } else if (resource.localName === "basematerials") {
+        model.colors.set(id, children(resource, "base").map((base) => readColor(base.getAttribute("displaycolor"))))
+      } else if (resource.localName === "colorgroup") {
+        model.colors.set(id, children(resource, "color").map((one) => readColor(one.getAttribute("color"))))
+      }
+    }
+    return model
+  }
+
+  // An object as it's placed: { components } or { geometry, material,
+  // triangles }. Read the first time it's used, and only then, as it can be
+  // placed thousands of times. One this can't draw is refused, not left out.
+  object({ path, id }) {
+    const model = this.model(path)
+    const object = model.objects.get(id)
     if (!object) throw new Error("No such object")
 
-    const matrix = new Matrix4().multiplyMatrices(outer, readTransform(reference.getAttribute("transform")))
-    const components = child(object.element, "components")
-    if (components) {
-      for (const component of children(components, "component")) this.place(component, place, matrix, depth + 1, group)
+    if (object.element) {
+      const { element } = object
+      delete object.element
+      const components = children(child(element, "components"), "component")
+      const mesh = child(element, "mesh")
+      if (components.length > 0 === Boolean(mesh)) throw new Error("Not an object this can draw")
+
+      if (mesh) {
+        Object.assign(object, this.shape(element, mesh, model.colors))
+      } else {
+        object.components = components.map((component) => readPlacement(component, path))
+      }
+    }
+    return object
+  }
+
+  // Adds the object an item or a component names, and everything in it.
+  place(placement, outer, depth, group) {
+    if (depth > MAX_DEPTH || ++this.placed > MAX_PLACED) throw new Error("Too many objects")
+
+    const object = this.object(placement)
+    const matrix = new Matrix4().multiplyMatrices(outer, placement.transform)
+    if (object.components) {
+      for (const component of object.components) this.place(component, matrix, depth + 1, group)
     } else {
-      object.shape ||= this.shape(object.element, model.colors)
-      const mesh = new Mesh(object.shape.geometry, object.shape.material)
+      this.triangles += object.triangles
+      if (this.triangles > MAX_TRIANGLES) throw new Error("Too many triangles")
+
+      const mesh = new Mesh(object.geometry, object.material)
       // As it is: taken apart into a turn and a size, a slanted one would
       // come out straight.
       mesh.matrix.copy(matrix)
@@ -102,60 +133,117 @@ class ThreeMf {
     }
   }
 
-  // Each triangle has corners of its own, so its edges stay sharp.
-  shape(element, colorGroups) {
-    const mesh = child(element, "mesh")
-    const corners = children(child(mesh, "vertices"), "vertex").map((vertex) => [ "x", "y", "z" ].map((axis) => number(vertex, axis)))
+  // Each triangle has corners of its own, so its edges stay sharp. A part can
+  // have a million of them, so nothing is made for each one along the way.
+  shape(element, mesh, colorGroups) {
+    const vertices = children(child(mesh, "vertices"), "vertex")
+    const corners = new Float32Array(vertices.length * 3)
+    vertices.forEach((vertex, index) => {
+      corners[index * 3] = number(vertex, "x")
+      corners[index * 3 + 1] = number(vertex, "y")
+      corners[index * 3 + 2] = number(vertex, "z")
+    })
+
     const triangles = children(child(mesh, "triangles"), "triangle")
+    if (triangles.length === 0) throw new Error("A mesh without triangles")
+
     const positions = new Float32Array(triangles.length * 9)
-    const plain = new Color(this.color)
-    let colors = null
-
     triangles.forEach((triangle, index) => {
-      const group = colorGroups.get(triangle.getAttribute("pid") ?? element.getAttribute("pid"))
-      // A triangle's own color, else its object's. The second and third
-      // corners are the first's when they don't say.
-      const first = triangle.getAttribute("p1") ?? element.getAttribute("pindex")
       for (let at = 0; at < 3; at++) {
-        const corner = corners[number(triangle, `v${at + 1}`)]
-        if (!corner) throw new Error("No such corner")
+        const corner = number(triangle, CORNERS[at])
+        if (!Number.isInteger(corner) || corner < 0 || corner >= vertices.length) throw new Error("No such corner")
 
-        positions.set(corner, index * 9 + at * 3)
-        const color = group?.[triangle.getAttribute(`p${at + 1}`) ?? first]
-        if (!color) continue
-
-        if (!colors) {
-          colors = new Float32Array(positions.length)
-          for (let start = 0; start < colors.length; start += 3) plain.toArray(colors, start)
-        }
-        color.toArray(colors, index * 9 + at * 3)
+        for (let axis = 0; axis < 3; axis++) positions[index * 9 + at * 3 + axis] = corners[corner * 3 + axis]
       }
     })
+    const colors = colorGroups.size > 0 ? this.cornerColors(element, triangles, colorGroups) : null
 
     const geometry = new BufferGeometry()
     geometry.setAttribute("position", new BufferAttribute(positions, 3))
     if (colors) geometry.setAttribute("color", new BufferAttribute(colors, 3))
     geometry.computeVertexNormals()
     const material = new MeshStandardMaterial({ color: colors ? "#ffffff" : this.color, vertexColors: Boolean(colors), roughness: 0.7 })
-    return { geometry, material }
+    return { geometry, material, triangles: triangles.length }
+  }
+
+  // A color for each corner, or null when the part has none of its own.
+  cornerColors(element, triangles, colorGroups) {
+    const plain = new Color(this.color)
+    const objectGroup = element.getAttribute("pid")
+    const objectColor = element.getAttribute("pindex")
+    let colors = null
+    triangles.forEach((triangle, index) => {
+      const group = colorGroups.get(triangle.getAttribute("pid") ?? objectGroup)
+      if (!group) return
+
+      // A triangle's own color, else its object's. The second and third
+      // corners are the first's when they don't say.
+      const first = triangle.getAttribute("p1") ?? objectColor
+      for (let at = 0; at < 3; at++) {
+        const color = group[triangle.getAttribute(COLORS[at]) ?? first]
+        if (!color) continue
+
+        if (!colors) {
+          colors = new Float32Array(triangles.length * 9)
+          for (let start = 0; start < colors.length; start += 3) plain.toArray(colors, start)
+        }
+        color.toArray(colors, index * 9 + at * 3)
+      }
+    })
+    return colors
   }
 }
 
-// The models and the list that names the first one, by name. Each gets only
-// the room it says it needs, so one that lies about it comes out cut off.
-function unpack(buffer) {
-  let unpacked = 0
-  const files = unzipSync(new Uint8Array(buffer), {
-    filter: ({ name, originalSize }) => {
+// The zip, unpacked one file at a time as it's asked for.
+class Archive {
+  constructor(buffer) {
+    this.bytes = new Uint8Array(buffer)
+    this.left = { bytes: MAX_UNPACKED, tags: MAX_TAGS, attributes: MAX_ATTRIBUTES }
+    this.entries = new Map()
+    // Reads the listing only.
+    this.list(({ name, size, originalSize }) => {
       const key = entryKey(name)
-      if (key !== entryKey(START) && !key.endsWith(".model")) return false
+      if (key !== START && !key.endsWith(".model")) return false
+      if (this.entries.has(key)) throw new Error("Two files with one name")
 
-      unpacked += originalSize
-      if (unpacked > MAX_UNPACKED) throw new Error("Too large to unpack")
-      return true
+      // A file that isn't compressed is copied whole, whatever size it
+      // claims. A compressed one gets only the room it claims, so one that
+      // lies comes out cut off.
+      this.entries.set(key, { name, bytes: Math.max(size, originalSize) })
+      return false
+    })
+  }
+
+  has(path) {
+    return this.entries.has(path)
+  }
+
+  // A file's top element.
+  xml(path) {
+    const entry = this.entries.get(path)
+    if (!entry) throw new Error(`No ${path}`)
+
+    this.spend("bytes", entry.bytes)
+    const bytes = this.list(({ name }) => name === entry.name)[entry.name]
+    let tags = 0
+    let attributes = 0
+    for (let at = 0; at < bytes.length; at++) {
+      if (bytes[at] === 0x3c) tags++
+      else if (bytes[at] === 0x3d) attributes++
     }
-  })
-  return new Map(Object.entries(files).map(([ name, bytes ]) => [ entryKey(name), bytes ]))
+    this.spend("tags", tags)
+    this.spend("attributes", attributes)
+    return parseXml(bytes)
+  }
+
+  list(filter) {
+    return unzipSync(this.bytes, { filter })
+  }
+
+  spend(what, count) {
+    this.left[what] -= count
+    if (this.left[what] < 0) throw new Error(`Too many ${what}`)
+  }
 }
 
 // Names in the file ignore case, and may start with a slash.
@@ -169,6 +257,13 @@ function parseXml(bytes) {
   const page = new DOMParser().parseFromString(new TextDecoder(encoding).decode(bytes), "application/xml")
   if (page.doctype || page.getElementsByTagName("parsererror").length > 0) throw new Error("Not readable")
   return page.documentElement
+}
+
+// Where an item or a component puts an object, and which.
+function readPlacement(element, path) {
+  // "p:path", whatever the file calls the namespace.
+  const other = [ ...element.attributes ].find((attribute) => attribute.localName === "path")
+  return { path: other ? entryKey(other.value) : path, id: element.getAttribute("objectid"), transform: readTransform(element.getAttribute("transform")) }
 }
 
 function children(element, name) {

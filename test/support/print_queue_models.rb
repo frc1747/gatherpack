@@ -61,6 +61,15 @@ module PrintQueueModels
     end.string
   end
 
+  # A zip whose files aren't compressed, say they're empty, and all are the
+  # same bytes, stored once.
+  def lying_zip(names, content)
+    header = ->(name) { [ 20, 0, 0, 0, 33, Zlib.crc32(content), content.bytesize, 0, name.bytesize, 0 ].pack("v5V3v2") }
+    local = [ 0x04034b50 ].pack("V") + header.call(names.first) + names.first + content
+    listing = names.map { |name| [ 0x02014b50, 20 ].pack("Vv") + header.call(name) + [ 0, 0, 0, 0, 0 ].pack("v3V2") + name }.join
+    (local.b + listing.b + [ 0x06054b50, 0, 0, names.size, names.size, listing.bytesize, local.bytesize, 0 ].pack("Vv4V2v"))
+  end
+
   # A form upload of these bytes.
   def model_upload(bytes, name)
     file = Tempfile.new([ "model", File.extname(name) ], binmode: true)
