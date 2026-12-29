@@ -11,7 +11,7 @@ class PrintRequest < ApplicationRecord
   has_paper_trail versions: { class_name: "AuditLog" }
 
   MAX_PARTS = 30
-  EDITABLE_FIELDS = %w[title purpose needed_by].freeze
+  EDITABLE_FIELDS = %w[title purpose needed_by asap].freeze
   FINISHED_STATUSES = %w[done declined cancelled].freeze
 
   belongs_to :requested_by, class_name: "Person"
@@ -31,9 +31,10 @@ class PrintRequest < ApplicationRecord
   validates :purpose, presence: true, unless: :draft?
 
   scope :unfinished, -> { where.not(status: FINISHED_STATUSES) }
-  # Do first at the top, then needed by (blank last), then oldest.
+  # Do first at the top, then ASAP, then the date it's due by (blank last),
+  # then oldest.
   scope :in_queue_order, -> {
-    order(do_first: :desc).order(Arel.sql("print_requests.needed_by ASC NULLS LAST")).order(:submitted_at, :number)
+    order(do_first: :desc, asap: :desc).order(Arel.sql("print_requests.needed_by ASC NULLS LAST")).order(:submitted_at, :number)
   }
 
   # Requests with something someone can take now, in queue order.
@@ -62,12 +63,17 @@ class PrintRequest < ApplicationRecord
     select("print_requests.*", "(SELECT people.display_name FROM people WHERE people.id = print_requests.requested_by_id) AS requested_by_name")
   }
 
+  # Sorting by the date, which Ransack leaves to these scopes too: ASAP
+  # first, and no date last, whichever way.
+  scope :sort_by_needed_by_asc, -> { order(asap: :desc).order(Arel.sql("print_requests.needed_by ASC NULLS LAST")) }
+  scope :sort_by_needed_by_desc, -> { order(asap: :desc).order(Arel.sql("print_requests.needed_by DESC NULLS LAST")) }
+
   def self.ransackable_attributes(auth_object = nil)
-    %w[number title purpose status needed_by do_first requested_by_id requested_by_name part_name submitted_at finished_at created_at updated_at]
+    %w[number title purpose status needed_by asap do_first requested_by_id requested_by_name part_name submitted_at finished_at created_at updated_at]
   end
 
   def self.ransortable_attributes(auth_object = nil)
-    ransackable_attributes(auth_object) - %w[requested_by_name part_name]
+    ransackable_attributes(auth_object) - %w[requested_by_name part_name needed_by]
   end
 
   # None: a join would list a request once for each matching part.

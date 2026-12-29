@@ -353,20 +353,19 @@ class PrintQueue::RequestsControllerTest < ActionDispatch::IntegrationTest
       get new_print_queue_request_path
       assert_response :success
       assert_select "input[type=file][multiple][name=?]", "print_request[files][]"
-      assert_select "body", /Everyone who can ask for prints can see this\./
 
-      post print_queue_requests_path, params: { print_request: { purpose: "Holds the camera", needed_by_pick: Date.current.iso8601,
-        needed_by: "", files: [ "", print_upload("cube-binary.stl", as: "left.stl"), print_upload("cube.3mf", as: "right.3mf") ],
+      post print_queue_requests_path, params: { print_request: { purpose: "Holds the camera", needed_by: Date.current.iso8601, asap: "1",
+        files: [ "", print_upload("cube-binary.stl", as: "left.stl"), print_upload("cube.3mf", as: "right.3mf") ],
         link: { url: "models.example/part/3", name: "Knob" } } }
       draft = PrintRequest.find_by!(requested_by: @world.requester)
       assert_redirected_to edit_print_queue_request_path(draft)
       assert_equal %w[left right Knob], draft.print_parts.map(&:name)
       assert_equal "https://models.example/part/3", draft.print_parts.last.url
-      assert_equal Date.current, draft.needed_by
+      assert_equal [ Date.current, true ], [ draft.needed_by, draft.asap ]
 
       part = draft.print_parts.first
       petg = PrintMaterial.find_by!(name: "PETG")
-      patch print_queue_request_path(draft), params: { send_request: "1", print_request: { purpose: "Holds the camera", needed_by_pick: "pick",
+      patch print_queue_request_path(draft), params: { send_request: "1", print_request: { purpose: "Holds the camera", asap: "0",
         needed_by: 5.days.from_now.to_date.iso8601, parts: { part.id => { name: "Left bracket", quantity: "4", print_material_id: petg.id,
           walls: "5", units: "inches", extras: [ print_upload("drawing.pdf") ] } } } }
       assert_redirected_to print_queue_request_path(draft)
@@ -374,7 +373,7 @@ class PrintQueue::RequestsControllerTest < ActionDispatch::IntegrationTest
       part.reload
       assert_equal [ "Left bracket", 4, petg.id, 5, "inches" ], part.values_at(:name, :quantity, :print_material_id, :walls, :units)
       assert_equal [ "drawing.pdf" ], part.extra_files.map(&:filename)
-      assert_equal 5.days.from_now.to_date, draft.needed_by
+      assert_equal [ 5.days.from_now.to_date, false ], [ draft.needed_by, draft.asap ]
     end
   end
 
@@ -516,10 +515,54 @@ class PrintQueue::RequestsControllerTest < ActionDispatch::IntegrationTest
       print_request = open_print_request(@world, parts: [ { name: "A" }, { name: "B" } ])
       as @world.requester
       assert_no_difference -> { PrintRequestEvent.count } do
-        patch print_queue_request_path(print_request), params: { print_request: { purpose: print_request.purpose, needed_by: "", needed_by_pick: "",
+        patch print_queue_request_path(print_request), params: { print_request: { purpose: print_request.purpose, needed_by: print_request.needed_by.iso8601, asap: "0",
           parts: print_request.print_parts.to_h { |part| [ part.id, form_fields(part) ] } } }
       end
       assert_redirected_to print_queue_request_path(print_request)
+    end
+  end
+
+  test "Due by is a plain date from today on, with ASAP beside it" do
+    with_print_queue(@world) do
+      as @world.requester
+      get new_print_queue_request_path
+      assert_select "label", text: "Due by"
+      assert_select "input[type=date][name=?][min=?]:not([value])", "print_request[needed_by]", Date.current.iso8601
+      assert_select "input[type=checkbox][name=?]:not([checked])", "print_request[asap]"
+      assert_select "input[type=radio]", 0
+
+      # One whose date has passed can still have the rest changed.
+      late = open_print_request(@world, needed_by: Date.current)
+      travel 2.days
+      PrintQueue::Current.reset
+      get edit_print_queue_request_path(late)
+      assert_select "input[type=date][min=?]", late.needed_by.iso8601
+      patch print_queue_request_path(late), params: { print_request: { purpose: "Another", needed_by: late.needed_by.iso8601, asap: "0" } }
+      assert_equal "Another", late.reload.purpose
+      patch print_queue_request_path(late), params: { print_request: { needed_by: 1.day.ago.to_date.iso8601 } }
+      assert_response :unprocessable_content
+      assert_match "Choose today or later.", response.body
+    end
+  end
+
+  test "the page, the list and the timeline show the date and ASAP, and a date that's missing" do
+    with_print_queue(@world) do
+      soon = open_print_request(@world, title: "Soon", needed_by: Date.current + 2)
+      PrintQueue::Actions.edit(soon, { asap: true }, by: @world.requester)
+      none = open_print_request(@world, title: "None")
+      none.update_columns(needed_by: nil)
+
+      as @world.requester
+      get print_queue_request_path(soon)
+      assert_select ".card-header", /Due by #{I18n.l(soon.needed_by, format: :long)}\s+ASAP/
+      assert_select ".card-header .badge.text-bg-danger", "ASAP"
+      assert_select "#timeline li", "Marked ASAP"
+      get print_queue_request_path(none)
+      assert_select ".card-header", /No due date/
+      get print_queue_requests_path(show: "all")
+      assert_select "th", /Due by/
+      assert_select "tr##{ActionView::RecordIdentifier.dom_id(soon)} .badge.text-bg-danger", "ASAP"
+      assert_select "tr##{ActionView::RecordIdentifier.dom_id(none)}", /No due date/
     end
   end
 

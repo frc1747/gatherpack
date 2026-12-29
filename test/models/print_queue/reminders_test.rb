@@ -52,7 +52,7 @@ class PrintQueue::RemindersTest < ActiveSupport::TestCase
       @actions.edit(sent, { needed_by: Date.current }, by: @requester)
       travel 1.day do
         assert_equal addresses(*print_team), emailed_by { @reminders.needed_soon }
-        assert_match "was needed by", email_to(@printer)
+        assert_match "was due by", email_to(@printer)
       end
       travel(2.days) { assert_empty emailed_by { @reminders.needed_soon } }
     end
@@ -63,19 +63,12 @@ class PrintQueue::RemindersTest < ActiveSupport::TestCase
       soon = open_print_request(@world, needed_by: Date.tomorrow)
       2.times { print_at(@world, :taken, expected_on: Date.current) }
       travel 1.day do
-        failing = true
-        original = PrintNotices.instance_method(:deliver)
-        PrintNotices.define_method(:deliver) { |*args, **options, &body| failing ? raise("no mail today") : original.bind_call(self, *args, **options, &body) }
-        assert_equal [ 0, 0 ], [ @reminders.needed_soon, @reminders.overdue ]
+        with_failing_notice(:deliver) { assert_equal [ 0, 0 ], [ @reminders.needed_soon, @reminders.overdue ] }
         assert_empty soon.print_notice_marks.reload
 
-        failing = false
         assert_equal addresses(*print_team), emailed_by { @reminders.needed_soon }
         assert_equal addresses(@printer), emailed_by { @reminders.overdue }
         assert_equal 2, email_to(@printer).scan("× Bracket").size
-      ensure
-        PrintNotices.define_method(:deliver, original)
-        PrintNotices.send(:private, :deliver)
       end
     end
   end

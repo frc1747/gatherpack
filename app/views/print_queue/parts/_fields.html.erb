@@ -27,6 +27,7 @@
       <% elsif !part.design? %>
         <p class="text-danger">This part needs a file or a link.</p>
       <% end %>
+      <%= render "print_queue/parts/size", part: part, form: true %>
 
       <div class="row g-2">
         <div class="col-8 col-md-9">

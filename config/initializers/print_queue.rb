@@ -77,8 +77,11 @@ Rails.application.config.to_prepare do
         { name: :walls, label: "Walls" },
         { name: :infill_percent, label: "Infill (%)" }
       ])
-    GatherPack::ManagedLists.register(:print_pickup_places, model: "PrintPickupPlace", label: "Pickup Place", plural_label: "Pickup Places",
+    GatherPack::ManagedLists.register(:print_nozzle_types, model: "PrintNozzleType", label: "Nozzle Type", plural_label: "Nozzle Types",
       setup_section: section, setup_position: 23, feature: :print_queue,
+      description: "What printers' nozzles are made of.")
+    GatherPack::ManagedLists.register(:print_pickup_places, model: "PrintPickupPlace", label: "Pickup Place", plural_label: "Pickup Places",
+      setup_section: section, setup_position: 24, feature: :print_queue,
       description: "Where finished prints are left. Use the group's own places, never someone's home address.",
       fields: [ { name: :handed_over, label: "Handed straight to them", hint: "The print counts as picked up, and no pickup notice is sent." } ])
   end

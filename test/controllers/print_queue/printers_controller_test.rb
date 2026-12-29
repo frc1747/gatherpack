@@ -8,7 +8,7 @@ class PrintQueue::PrintersControllerTest < ActionDispatch::IntegrationTest
   setup do
     host! "localhost"
     @world = build_print_queue_world
-    @group = Printer.create!(name: "Big printer", model: "X1", bed_x: 250, bed_y: 210, bed_z: 220.5, nozzle: 0.4)
+    @group = Printer.create!(name: "Big printer", model: "X1", bed_x: 250, bed_y: 210, bed_z: 220.5)
     @own = Printer.create!(name: "Desk printer", owner: @world.printer_a)
     @managers = [ @world.print_manager, @world.club_manager, @world.admin ]
     @print_team = [ @world.printer_a, @world.printer_b, @world.resin_printer ]
@@ -110,6 +110,81 @@ class PrintQueue::PrintersControllerTest < ActionDispatch::IntegrationTest
 
       patch print_queue_printer_path(@own), params: { printer: { print_material_ids: [ petg.id ] } }
       assert_equal [ petg ], @own.print_materials.reload.to_a
+    end
+  end
+
+  test "nozzles are saved with the printer, and shown on its page and in the list" do
+    with_print_queue(@world) do
+      stainless, hardened = PrintNozzleType.where(name: %w[Stainless Hardened]).order(:position).to_a
+      as @world.printer_a
+      get new_print_queue_printer_path
+      assert_select "#printer_nozzles [data-print-queue-nozzles-target=list] input[inputmode=decimal]", 1, "one blank row"
+      post print_queue_printers_path, params: { printer: { name: "Attic", default_nozzle: "b",
+        nozzles: { a: { size: "0.2", print_nozzle_type_id: stainless.id }, b: { size: "0.4", print_nozzle_type_id: hardened.id }, new: { size: "", print_nozzle_type_id: "" } } } }
+      attic = Printer.find_by!(name: "Attic")
+      get print_queue_printer_path(attic)
+      assert_select "dd", "0.4 mm hardened (default), 0.2 mm stainless"
+      get print_queue_printers_path
+      assert_select "td", "0.4 mm hardened (default), 0.2 mm stainless"
+
+      # The default is removed, the other changes type and a third is added.
+      small, large = attic.printer_nozzles.to_a
+      patch print_queue_printer_path(attic), params: { printer: { default_nozzle: large.id, nozzles: {
+        small.id => { size: "0.20", print_nozzle_type_id: "" }, large.id => { size: "0.4", print_nozzle_type_id: hardened.id, remove: "1" }, new: { size: "0.6" } } } }
+      assert_equal [ [ 0.2, true, nil ], [ 0.6, false, nil ] ], attic.printer_nozzles.reload.map { |nozzle| [ nozzle.size.to_f, nozzle.default, nozzle.print_nozzle_type_id ] }
+
+      patch print_queue_printer_path(attic, printer: { active: "0" })
+      assert_equal 2, attic.printer_nozzles.reload.size, "not on that form"
+      patch print_queue_printer_path(attic), params: { printer: { default_nozzle: "" } }
+      assert_empty attic.printer_nozzles.reload
+    end
+  end
+
+  test "a nozzle that's wrong saves nothing, and says so beside what was typed" do
+    with_print_queue(@world) do
+      nozzle = @own.printer_nozzles.create!(size: 0.4)
+      as @world.printer_a
+      patch print_queue_printer_path(@own), params: { printer: { name: "Desk 2", default_nozzle: "b", nozzles: {
+        nozzle.id => { size: "0.6" }, a: { size: "wide" }, b: { size: "0.60" }, c: { size: "", print_nozzle_type_id: PrintNozzleType.first.id } } } }
+      assert_response :unprocessable_content
+      assert_equal [ "Size is not a number", "This size and type is here twice", "Give its size" ], css_select("#printer_nozzles .text-danger").map { |error| error.text.strip }
+      assert_select "#printer_nozzles input[value=wide].is-invalid"
+      assert_select "#printer_nozzles input[type=radio][value=b][checked]"
+      assert_equal [ "Desk printer", [ nozzle ] ], [ @own.reload.name, @own.printer_nozzles.to_a ]
+
+      patch print_queue_printer_path(@own), params: { printer: { name: "", default_nozzle: "a", nozzles: { a: { size: "0.6" } } } }
+      assert_response :unprocessable_content
+      assert_equal [ nozzle ], @own.printer_nozzles.reload.to_a
+    end
+  end
+
+  test "only whoever may edit the printer changes its nozzles" do
+    with_print_queue(@world) do
+      add = { printer: { default_nozzle: "a", nozzles: { a: { size: "0.6" } } } }
+      [ @world.printer_b, @world.teammate, @world.guardian ].each do |person|
+        as person
+        patch print_queue_printer_path(@own), params: add
+        assert_empty @own.printer_nozzles.reload, person.first_name
+      end
+      as @world.printer_a
+      patch print_queue_printer_path(@group), params: add
+      assert_empty @group.printer_nozzles.reload
+      as @world.print_manager
+      patch print_queue_printer_path(@own), params: add
+      assert_equal 1, @own.printer_nozzles.reload.size
+    end
+  end
+
+  test "more printers in the list don't take more queries" do
+    with_print_queue(@world) do
+      type = PrintNozzleType.first
+      add = -> { Printer.create!(name: "Another").printer_nozzles.create!(size: 0.4, print_nozzle_type: type) }
+      add.call
+      as @world.print_manager
+      get print_queue_printers_path
+      few = queries_for { get print_queue_printers_path }
+      3.times { add.call }
+      assert_operator queries_for { get print_queue_printers_path }, :<=, few
     end
   end
 

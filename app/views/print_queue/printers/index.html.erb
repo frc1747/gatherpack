@@ -3,7 +3,7 @@
 <%= render "print_queue/prints/choose_team" %>
 
 <div class="card">
-  <%= render "shared/page_header", title: "Printers", summary: "The 3D printers parts can be printed on: the group's, and the print team's own." %>
+  <%= render "shared/page_header", title: "Printers" %>
   <div class="card-body">
     <%= tag.div data: column_chooser_data("print-queue-printers") do %>
       <% if @retired_count.positive? %>
@@ -16,7 +16,7 @@
         <div class="table-responsive">
           <table class="table table-striped align-middle">
             <thead>
-              <tr><th data-column-chooser-fixed>Name</th><th>Whose</th><th>On it now</th><th>Taking prints</th><th>Model</th><th>Bed size</th><th>Nozzle</th><th>Materials</th></tr>
+              <tr><th data-column-chooser-fixed>Name</th><th>Whose</th><th>On it now</th><th>Taking prints</th><th>Model</th><th>Bed size</th><th>Nozzles</th><th>Materials</th></tr>
             </thead>
             <tbody>
               <% @printers.each do |printer| %>
@@ -27,7 +27,7 @@
                   <td><%= printer_taking_words(printer) %></td>
                   <td><%= printer.model %></td>
                   <td class="text-nowrap"><%= printer_bed(printer) %></td>
-                  <td class="text-nowrap"><%= "#{printer_number(printer.nozzle)} mm" if printer.nozzle %></td>
+                  <td><%= printer_nozzles_text(printer) %></td>
                   <td><%= printer.print_materials.sort_by(&:position).map(&:name).join(", ") %></td>
                 </tr>
               <% end %>

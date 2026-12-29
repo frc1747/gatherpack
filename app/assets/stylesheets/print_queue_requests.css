@@ -61,11 +61,6 @@
   border-color: var(--bs-primary);
 }
 
-/* The date box shows for Pick a date only, with or without script. */
-.print-queue-needed-by:not(:has(input[value="pick"]:checked)) .print-queue-date {
-  display: none;
-}
-
 .print-queue-bar {
   display: flex;
   flex-wrap: wrap;
@@ -113,5 +108,25 @@
 @media print {
   .print-queue-timeline > li {
     break-inside: avoid;
+  }
+}
+
+/* Lets the 3D view be dragged without scrolling the page, and leaves room
+   beside it to scroll by. */
+.print-queue-stage {
+  height: min(60vh, 28rem);
+  margin-bottom: 0.5rem;
+  overflow: hidden;
+}
+
+.print-queue-stage canvas {
+  display: block;
+  cursor: grab;
+}
+
+/* Buttons that do nothing without script. */
+@media (scripting: none) {
+  .print-queue-scripted {
+    display: none !important;
   }
 }

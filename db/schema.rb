@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_100600) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_200100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -557,6 +557,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_100600) do
     t.index ["print_request_id", "kind"], name: "index_print_notice_marks_on_request_and_kind", unique: true, where: "(print_job_id IS NULL)"
   end
 
+  create_table "print_nozzle_types", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.string "name", null: false
+    t.string "plural"
+    t.string "key"
+    t.integer "position", default: 0, null: false
+    t.boolean "active", default: true, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "lower((name)::text)", name: "index_print_nozzle_types_on_lower_name", unique: true
+    t.index ["key"], name: "index_print_nozzle_types_on_key", unique: true
+  end
+
   create_table "print_parts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "print_request_id", null: false
     t.integer "position", default: 0, null: false
@@ -635,6 +647,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_100600) do
     t.datetime "files_cleared_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "asap", default: false, null: false
     t.index ["number"], name: "index_print_requests_on_number", unique: true
     t.index ["requested_by_id"], name: "index_print_requests_on_requested_by_id"
     t.index ["status"], name: "index_print_requests_on_status"
@@ -673,6 +686,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_100600) do
     t.index ["printer_id", "print_material_id"], name: "index_printer_materials_on_printer_id_and_print_material_id", unique: true
   end
 
+  create_table "printer_nozzles", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "printer_id", null: false
+    t.decimal "size", precision: 4, scale: 2, null: false
+    t.uuid "print_nozzle_type_id"
+    t.boolean "default", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["print_nozzle_type_id"], name: "index_printer_nozzles_on_print_nozzle_type_id"
+    t.index ["printer_id", "size", "print_nozzle_type_id"], name: "index_printer_nozzles_on_size_and_type", unique: true
+    t.index ["printer_id", "size"], name: "index_printer_nozzles_on_size_without_type", unique: true, where: "(print_nozzle_type_id IS NULL)"
+    t.index ["printer_id"], name: "index_printer_nozzles_on_default", unique: true, where: "\"default\""
+  end
+
   create_table "printers", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.string "name", null: false
     t.uuid "owner_id"
@@ -680,7 +706,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_100600) do
     t.decimal "bed_x", precision: 7, scale: 1
     t.decimal "bed_y", precision: 7, scale: 1
     t.decimal "bed_z", precision: 7, scale: 1
-    t.decimal "nozzle", precision: 4, scale: 2
     t.boolean "taking_prints", default: true, null: false
     t.boolean "active", default: true, null: false
     t.text "note"
@@ -1057,6 +1082,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_100600) do
   add_foreign_key "print_summary_sends", "people", on_delete: :cascade
   add_foreign_key "printer_materials", "print_materials"
   add_foreign_key "printer_materials", "printers"
+  add_foreign_key "printer_nozzles", "print_nozzle_types"
+  add_foreign_key "printer_nozzles", "printers"
   add_foreign_key "printers", "people", column: "owner_id"
   add_foreign_key "questions", "people"
   add_foreign_key "questions", "teams"

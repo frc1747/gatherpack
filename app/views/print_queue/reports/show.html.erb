@@ -1,9 +1,10 @@
 <% breadcrumb :print_queue_report %>
 
 <div class="card">
-  <%= render "shared/page_header", title: "Filament report",
-        summary: "3D prints made from #{l @report.from, format: :long} to #{l @report.to, format: :long}." %>
+  <%= render "shared/page_header", title: "Filament report" %>
   <%= tag.div class: "card-body", data: column_chooser_data("print-queue-report") do %>
+    <%# On paper the boxes below aren't there to say which days these are. %>
+    <p class="d-none d-print-block"><%= l @report.from, format: :long %> to <%= l @report.to, format: :long %></p>
     <div class="no-print">
       <% days = capture do %>
         <div>

@@ -85,7 +85,7 @@ class PrintQueue::PrintsControllerTest < ActionDispatch::IntegrationTest
     with_print_queue(@world) do
       petg = PrintMaterial.find_by!(name: "PETG")
       strong = PrintStrength.find_by!(name: "Strong")
-      open_print_request(@world, title: "No rush")
+      open_print_request(@world, title: "Later")
       open_print_request(@world, title: "Soon", needed_by: 2.days.from_now.to_date)
       first = open_print_request(@world, title: "Urgent",
         parts: [ { name: "Clamp", quantity: 4, print_material_id: petg.id, print_strength_id: strong.id, walls: 8, must_fit: "The bore" } ])
@@ -94,7 +94,7 @@ class PrintQueue::PrintsControllerTest < ActionDispatch::IntegrationTest
       as @world.printer_a
       get print_queue_prints_path
       titles = css_select("#waiting_requests .list-group-item > div:first-child > a").map { |link| link.text[/#\d+ (.*)/, 1] }
-      assert_equal %w[Urgent Soon No\ rush], titles
+      assert_equal %w[Urgent Soon Later], titles
       assert_select "##{ActionView::RecordIdentifier.dom_id(first)}" do
         assert_select ".badge", "Do first"
         assert_select "li", /4 × Clamp.*PETG · Any color · Strong.*0.2 mm layers, 8 walls, 40% infill.*The bore/m
@@ -448,6 +448,19 @@ class PrintQueue::PrintsControllerTest < ActionDispatch::IntegrationTest
       get print_queue_prints_path
       assert_select "select[name=printer_id] option[selected]", 1
       assert_select "select[name=printer_id] option[selected][value=?]", good.id
+    end
+  end
+
+  test "To print says when it's due and whether it's ASAP" do
+    with_print_queue(@world) do
+      print_at(@world, :taken, asap: true, needed_by: Date.tomorrow)
+      open_print_request(@world, asap: true, needed_by: Date.tomorrow)
+      open_print_request(@world).update_columns(needed_by: nil)
+      as @world.printer_a
+      get print_queue_prints_path
+      assert_select "#my_prints", /Due by tomorrow\s+ASAP/
+      assert_select "#waiting_requests .badge.text-bg-danger", "ASAP"
+      assert_select "#waiting_requests", /No due date/
     end
   end
 

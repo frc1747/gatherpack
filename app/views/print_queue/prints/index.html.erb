@@ -3,7 +3,7 @@
 <%= render "print_queue/prints/choose_team" %>
 
 <div class="card mb-4">
-  <%= render "shared/page_header", title: "To print", summary: "3D prints you've taken, and the ones waiting for someone." %>
+  <%= render "shared/page_header", title: "To print" %>
 </div>
 
 <% if @takes || @mine.any? %>
@@ -41,20 +41,29 @@
 <% if @takes || @manages %>
   <div class="card mb-4" id="waiting_requests">
     <div class="card-header"><h2 class="h5 mb-0">Waiting for someone</h2></div>
-    <% if @materials.any? %>
+    <% if @materials.any? || @my_printers.any? %>
       <div class="card-body pb-0">
-        <% material_field = capture do %>
-          <div>
-            <%= label_tag :material_id, "Material", class: "form-label" %>
-            <%= select_tag :material_id, options_for_select([ *@materials.map { |material| [ material.name, material.id ] }, ([ "Any material", "none" ] if @no_material) ].compact, @material_id),
-                  include_blank: "All", class: "form-select" %>
-          </div>
+        <% filter_fields = capture do %>
+          <% if @materials.any? %>
+            <div>
+              <%= label_tag :material_id, "Material", class: "form-label" %>
+              <%= select_tag :material_id, options_for_select([ *@materials.map { |material| [ material.name, material.id ] }, ([ "Any material", "none" ] if @no_material) ].compact, @material_id),
+                    include_blank: "All", class: "form-select" %>
+            </div>
+          <% end %>
+          <% if @my_printers.any? %>
+            <div class="d-flex align-items-center gap-2" style="min-height: 44px">
+              <%= check_box_tag :fits, "1", @fits, class: "form-check-input mt-0" %>
+              <%= label_tag :fits, "Fits my printers", class: "form-check-label" %>
+            </div>
+          <% end %>
         <% end %>
-        <%= render "shared/filter_bar", url: print_queue_prints_path, fields: material_field, auto_submit: true %>
+        <%= render "shared/filter_bar", url: print_queue_prints_path, fields: filter_fields, auto_submit: true %>
+        <% if @fits %><p class="small text-muted">Parts whose size isn't known aren't shown.</p><% end %>
       </div>
     <% end %>
     <% if @waiting.empty? %>
-      <div class="card-body"><%= render "shared/empty_state", text: "Nothing is waiting to be printed." %></div>
+      <div class="card-body"><%= render "shared/empty_state", text: @fits ? "Nothing that's waiting fits your printers." : "Nothing is waiting to be printed." %></div>
     <% else %>
       <div class="list-group list-group-flush">
         <% @waiting.each do |print_request| %>

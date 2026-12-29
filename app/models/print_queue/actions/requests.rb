@@ -7,7 +7,10 @@ module PrintQueue
       def start_draft(by:, attributes: {})
         allow(access(by).may_ask?, "You can't ask for 3D prints.")
 
-        PrintRequest.create!(attributes.to_h.stringify_keys.slice(*PrintRequest::EDITABLE_FIELDS).merge(requested_by: by))
+        print_request = PrintRequest.new(attributes.to_h.stringify_keys.slice(*PrintRequest::EDITABLE_FIELDS).merge(requested_by: by))
+        check_new_date(print_request)
+        print_request.save!
+        print_request
       rescue ActiveRecord::RecordInvalid => e
         refuse(e.record.errors.full_messages.to_sentence)
       end
@@ -17,6 +20,7 @@ module PrintQueue
         change(print_request) do
           check_editable(print_request, by)
           print_request.assign_attributes(attributes.to_h.stringify_keys.slice(*PrintRequest::EDITABLE_FIELDS))
+          check_new_date(print_request)
           changes = print_request.changes.transform_values { |pair| pair.map(&:as_json) }
           print_request.save!
           unless print_request.draft? || changes.empty?
@@ -152,8 +156,8 @@ module PrintQueue
       end
 
       # A new draft with the same parts and the current version of each
-      # file. A part whose file has been cleared comes without one
-      # (PrintPart#design? is false).
+      # file, and with no due date or ASAP. A part whose file has been
+      # cleared comes without one (PrintPart#design? is false).
       def duplicate(print_request, by:)
         allow(access(by).sees?(print_request))
         allow(access(by).may_ask?, "You can't ask for 3D prints.")
@@ -177,6 +181,19 @@ module PrintQueue
         refuse("This request can't be changed any more.") if print_request.finished?
       end
 
+      # A date that's set or changed can't be past, and one that's been sent
+      # can't be cleared. One left as it was may be either.
+      def check_new_date(print_request)
+        return unless print_request.needed_by_changed?
+
+        check_date(print_request) unless print_request.draft? && print_request.needed_by.nil?
+      end
+
+      def check_date(print_request)
+        refuse("Choose a due date.") if print_request.needed_by.nil?
+        refuse("Choose today or later.") if print_request.needed_by < PrintQueue.today
+      end
+
       def check_ready_to_send(print_request, by)
         refuse("Choose who prints first, on Setup.") if PrintQueue::Config.print_team.nil?
         allow(access(by).may_ask?, "You can't ask for 3D prints.")
@@ -186,6 +203,7 @@ module PrintQueue
         without = parts.select { |part| part.still_to_print.positive? && !part.design? }
         refuse("Add a file or a link for #{without.map(&:name).to_sentence}.") if without.any?
         refuse("Say what it's for.") if print_request.purpose.blank?
+        check_date(print_request)
       end
 
       # Ends a request early: prints not finished yet are given back, and

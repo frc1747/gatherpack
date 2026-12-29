@@ -251,7 +251,7 @@ module PrintQueue
       form = params.fetch(:print_request, {})
       parts = form[:parts].respond_to?(:keys) ? form[:parts] : {}
       ids = parts.keys.select { |id| parts[id].respond_to?(:permit) }
-      form.permit(:title, :purpose, :needed_by, :needed_by_pick, files: [], link: %i[url name]).to_h.merge(
+      form.permit(:title, :purpose, :needed_by, :asap, files: [], link: %i[url name]).to_h.merge(
         parts: ids.to_h { |id| [ id, parts[id].permit(*PrintPart::EDITABLE_FIELDS, :file, extras: []).to_h ] }
       )
     end

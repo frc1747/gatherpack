@@ -35,6 +35,16 @@ module PrintQueue::PrintsHelper
     end
   end
 
+  # "Due by tomorrow", with ASAP beside it, on the print team's lists.
+  def print_due_text(print_request)
+    date = print_request.needed_by
+    safe_join([ date ? "Due by #{print_day(date)}" : "No due date", print_asap_badge(print_request) ].compact, " ")
+  end
+
+  def print_asap_badge(print_request)
+    tag.span("ASAP", class: "badge text-bg-danger") if print_request.asap?
+  end
+
   # [label, day] for "When will it be ready?". Near the end of a week some of
   # them are the same day, which is offered once.
   def print_ready_picks

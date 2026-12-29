@@ -14,6 +14,10 @@ class PrintPartPolicy < ApplicationPolicy
     request_policy.show?
   end
 
+  def size?
+    show?
+  end
+
   def new?
     create?
   end
