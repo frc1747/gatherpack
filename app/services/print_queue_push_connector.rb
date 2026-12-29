@@ -44,13 +44,16 @@ module PrintQueuePushConnector
       []
     end
 
-    # Overdue prints open To print, and the summary (sent to a person) opens
-    # the requests list. Everything else is about one request and opens it.
+    # Overdue prints open To print. The summary (sent to a person) opens the
+    # requests list, or To print for someone who may not open that: they left
+    # the print team with a print still in hand. Everything else is about one
+    # request and opens it.
     def push_path_for(name, subject)
       urls = Rails.application.routes.url_helpers
       if OVERDUE.include?(name) then urls.print_queue_prints_path
       elsif subject.is_a?(PrintRequest) then urls.print_queue_request_path(subject)
-      else urls.print_queue_requests_path
+      elsif PrintRequestPolicy.new(subject.user, PrintRequest).index? then urls.print_queue_requests_path
+      else urls.print_queue_prints_path
       end
     end
 end

@@ -229,6 +229,22 @@ class PrintQueuePushConnectorTest < ActiveSupport::TestCase
     end
   end
 
+  test "digest opens To print for someone who left the print team with a print in hand and can't open the requests list" do
+    opt_in @printer
+    with_push(prints_notices: "daily") do
+      sent = print_at(@world, :printed).print_request
+      leave_team(@printer, @world.printing)
+      @actions.comment(sent, by: @requester, comment: "Is it done?")
+      clear_enqueued_jobs
+      with_summaries(handles: false) { @reminders.digest }
+
+      assert_not PrintRequestPolicy.new(@printer.user, PrintRequest).index?
+      assert PrintJobPolicy.new(@printer.user, PrintJob).index?
+      assert_equal user_ids(@printer), pushed_user_ids
+      assert_equal [ "/print_queue/prints" ], push_paths
+    end
+  end
+
   test "each person's own choice counts" do
     opt_in(*@world.people)
     with_push do
