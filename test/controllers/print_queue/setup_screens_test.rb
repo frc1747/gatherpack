@@ -17,13 +17,23 @@ class PrintQueue::SetupScreensTest < ActionDispatch::IntegrationTest
       get setup_path
       assert_response :success
       assert_select "a[href=?]", print_queue_settings_path, text: /3D Printing/
-      { print_materials: "Materials", print_colors: "Colors", print_strengths: "Strengths", print_pickup_places: "Pickup Places" }.each do |key, label|
+      { print_materials: "Materials", print_colors: "Colors", print_strengths: "Strengths", print_nozzle_types: "Nozzle Types", print_pickup_places: "Pickup Places" }.each do |key, label|
         assert_select "a[href=?]", managed_list_path(key), text: /#{label}/
       end
     end
     with_print_queue(@world, feature_print_queue: "false") do
       get setup_path
       assert_select "a[href=?]", print_queue_settings_path, count: 0
+    end
+  end
+
+  test "a list with nothing to explain has no description, or an empty line for one" do
+    with_print_queue(@world) do
+      get print_queue_settings_path
+      assert_select "a[href=?] div", managed_list_path(:print_nozzle_types), 0
+      assert_select "a[href=?] div", managed_list_path(:print_pickup_places), "Use the group's own places, never someone's home address."
+      get managed_list_path(:print_nozzle_types)
+      assert_select ".card-header .text-muted", 0
     end
   end
 

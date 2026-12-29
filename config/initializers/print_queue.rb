@@ -64,13 +64,13 @@ Rails.application.config.to_prepare do
   if defined?(GatherPack::ManagedLists)
     GatherPack::ManagedLists.register(:print_materials, model: "PrintMaterial", label: "Material", plural_label: "Materials",
       setup_section: section, setup_position: 20, feature: :print_queue,
-      description: "What parts can be printed in. People asking can also say \"Not sure\".")
+      description: "People asking can also say \"Not sure\".")
     GatherPack::ManagedLists.register(:print_colors, model: "PrintColor", label: "Color", plural_label: "Colors",
       setup_section: section, setup_position: 21, feature: :print_queue,
-      description: "The colors people can ask for. They can also say \"Any\".")
+      description: "People asking can also say \"Any\".")
     GatherPack::ManagedLists.register(:print_strengths, model: "PrintStrength", label: "Strength", plural_label: "Strengths",
       setup_section: section, setup_position: 22, feature: :print_queue,
-      description: "How strong a part should be, in plain words. The person printing sees the settings behind each one.",
+      description: "The person printing sees the settings behind each one.",
       fields: [
         { name: :description, label: "Shown under it", hint: "What it's good for, for example \"Takes load or hits\"." },
         { name: :layer_height, label: "Layer height (mm)" },
@@ -78,11 +78,10 @@ Rails.application.config.to_prepare do
         { name: :infill_percent, label: "Infill (%)" }
       ])
     GatherPack::ManagedLists.register(:print_nozzle_types, model: "PrintNozzleType", label: "Nozzle Type", plural_label: "Nozzle Types",
-      setup_section: section, setup_position: 23, feature: :print_queue,
-      description: "What printers' nozzles are made of.")
+      setup_section: section, setup_position: 23, feature: :print_queue)
     GatherPack::ManagedLists.register(:print_pickup_places, model: "PrintPickupPlace", label: "Pickup Place", plural_label: "Pickup Places",
       setup_section: section, setup_position: 24, feature: :print_queue,
-      description: "Where finished prints are left. Use the group's own places, never someone's home address.",
+      description: "Use the group's own places, never someone's home address.",
       fields: [ { name: :handed_over, label: "Handed straight to them", hint: "The print counts as picked up, and no pickup notice is sent." } ])
   end
 
