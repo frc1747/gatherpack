@@ -238,7 +238,9 @@ class Mcp::Tools::PrintQueueReadsTest < ActionDispatch::IntegrationTest
   end
 
   test "list_printers is for the print team and its managers" do
-    group = Printer.create!(name: "Zed", model: "Core", bed_x: 250, nozzle: 0.4, print_materials: [ PrintMaterial.find_by!(name: "PLA") ])
+    group = Printer.create!(name: "Zed", model: "Core", bed_x: 250, print_materials: [ PrintMaterial.find_by!(name: "PLA") ])
+    hardened = PrintNozzleType.find_by!(name: "Hardened")
+    [ [ 0.4, hardened ], [ 0.2, nil ] ].each { |size, type| group.printer_nozzles.create!(size: size, print_nozzle_type: type) }
     own = Printer.create!(name: "Attic", owner: @world.printer_a, taking_prints: false)
     old = Printer.create!(name: "Old one", active: false)
     print = PrintQueue::Actions.take(@open, by: @world.printer_a, expected_on: Date.current, parts: { @open.print_parts.first.id => 1 }, printer: group).first
@@ -249,8 +251,10 @@ class Mcp::Tools::PrintQueueReadsTest < ActionDispatch::IntegrationTest
     assert_equal [ old.neat_id ], ids_of(value_as(@world.printer_b, "list_printers", retired: true))
 
     zed, attic = value_as(@world.printer_a, "list_printers")["items"]
-    assert_equal [ nil, "Core", 250.0, nil, 0.4, [ "PLA" ], true, true ],
-      zed.values_at("owner", "model", "bed_width", "bed_depth", "nozzle", "materials", "taking_prints", "usable_by_me")
+    assert_equal [ nil, "Core", 250.0, nil, [ "PLA" ], true, true ],
+      zed.values_at("owner", "model", "bed_width", "bed_depth", "materials", "taking_prints", "usable_by_me")
+    assert_equal [ [ 0.4, "Hardened", true ], [ 0.2, nil, false ] ], zed["nozzles"].map { |nozzle| nozzle.values_at("size", "type", "default") }
+    assert_empty attic["nozzles"]
     assert_equal [ print.neat_id ], zed["on_it_now"].map { |one| one["id"] }
     assert_equal [ @world.printer_a.neat_id, false, true ], [ attic["owner"]["id"], attic["taking_prints"], attic["usable_by_me"] ]
     assert_equal [ true, false ], value_as(@world.printer_b, "list_printers")["items"].map { |printer| printer["usable_by_me"] }

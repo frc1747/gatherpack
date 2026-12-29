@@ -8,7 +8,7 @@ class Mcp::Tools::ListPrinters < Mcp::Tool
 
   tool_name "list_printers"
   description "The 3D printers, for the print team and its managers: whose each is (owner null: the group's), model, bed and " \
-    "nozzle size in mm, materials, whether it's taking prints, whether you can take prints on it, and what's printing on it now."
+    "nozzles (size in mm, type, and which is the default), materials, whether it's taking prints, whether you can take prints on it, and what's printing on it now."
   scope :read
   feature :print_queue
   input_schema(
@@ -32,14 +32,21 @@ class Mcp::Tools::ListPrinters < Mcp::Tool
             bed_width: { type: %w[number null] },
             bed_depth: { type: %w[number null] },
             bed_height: { type: %w[number null] },
-            nozzle: { type: %w[number null] },
+            nozzles: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: { size: { type: "number" }, type: { type: %w[string null] }, default: { type: "boolean" } },
+                required: %w[size type default]
+              }
+            },
             materials: { type: "array", items: { type: "string" } },
             taking_prints: { type: "boolean" },
             usable_by_me: { type: "boolean" },
             note: Mcp::PrintRecords::NULLABLE_STRING,
             on_it_now: { type: "array", items: Mcp::PrintRecords::PRINT_SCHEMA }
           },
-          required: %w[id name owner model bed_width bed_depth bed_height nozzle materials taking_prints usable_by_me note on_it_now]
+          required: %w[id name owner model bed_width bed_depth bed_height nozzles materials taking_prints usable_by_me note on_it_now]
         }
       },
       truncated: { type: "boolean" }
@@ -49,7 +56,7 @@ class Mcp::Tools::ListPrinters < Mcp::Tool
 
   def call(retired: false, limit: DEFAULT_LIMIT)
     ctx.authorize!(Printer, :index?)
-    printers = ctx.policy_scope(Printer).where(active: !retired).includes(:owner, :print_materials)
+    printers = ctx.policy_scope(Printer).where(active: !retired).includes(:owner, :print_materials, printer_nozzles: :print_nozzle_type)
       .order(Arel.sql("printers.owner_id IS NOT NULL"), Arel.sql("LOWER(printers.name)"), :id)
     current = ctx.policy_scope(PrintJob).printing.where(printer_id: printers.reorder(nil).select(:id))
       .includes(:person, :printer, :print_file, print_part: :print_files).order(:started_at).group_by(&:printer_id)
@@ -68,7 +75,7 @@ class Mcp::Tools::ListPrinters < Mcp::Tool
       bed_width: printer.bed_x&.to_f,
       bed_depth: printer.bed_y&.to_f,
       bed_height: printer.bed_z&.to_f,
-      nozzle: printer.nozzle&.to_f,
+      nozzles: printer.printer_nozzles.map { |nozzle| { size: nozzle.size.to_f, type: nozzle.print_nozzle_type&.name, default: nozzle.default? } },
       materials: printer.print_materials.sort_by(&:position).map(&:name),
       taking_prints: printer.active? && printer.taking_prints?,
       usable_by_me: usable,

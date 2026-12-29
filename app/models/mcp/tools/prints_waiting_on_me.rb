@@ -29,11 +29,12 @@ class Mcp::Tools::PrintsWaitingOnMe < Mcp::Tool
             print_request: { anyOf: [ Mcp::PrintRecords::REQUEST_REF_SCHEMA, { type: "null" } ] },
             count: { type: %w[integer null] },
             needed_by: Mcp::PrintRecords::NULLABLE_STRING,
+            asap: { type: "boolean" },
             comment: Mcp::PrintRecords::NULLABLE_STRING,
             places: { type: "array", items: { type: "string" } },
             print_ids: { type: "array", items: { type: "string" } }
           },
-          required: %w[kind print_request count needed_by comment places print_ids]
+          required: %w[kind print_request count needed_by asap comment places print_ids]
         }
       },
       to_print: {
@@ -68,6 +69,7 @@ class Mcp::Tools::PrintsWaitingOnMe < Mcp::Tool
       print_request: todo.print_request && print_request_ref_json(todo.print_request),
       count: todo.count,
       needed_by: date_json(todo.needed_by),
+      asap: todo.asap ? true : false,
       comment: todo.comment.presence,
       places: Array(todo.places),
       print_ids: Array(todo.prints).map(&:neat_id)

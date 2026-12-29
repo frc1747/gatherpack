@@ -14,8 +14,8 @@ class Mcp::Tools::PrintQueueWritesTest < ActionDispatch::IntegrationTest
     PrintRequest.find_by_neat_id(value["id"])
   end
 
-  def create_as(person, parts: [ { name: "Bracket", link: LINK } ], purpose: "Holds the camera", **arguments)
-    call_as(person, "create_print_request", parts: parts, purpose: purpose, **arguments)
+  def create_as(person, parts: [ { name: "Bracket", link: LINK } ], purpose: "Holds the camera", needed_by: "2030-01-15", **arguments)
+    call_as(person, "create_print_request", parts: parts, purpose: purpose, **{ needed_by: needed_by }.compact, **arguments)
   end
 
   def take_as(person, print_request, expected_on: Date.tomorrow.iso8601, **arguments)
@@ -27,7 +27,7 @@ class Mcp::Tools::PrintQueueWritesTest < ActionDispatch::IntegrationTest
   end
 
   test "create_print_request sends a request whose parts all have links, when asked to" do
-    result = create_as(@world.requester, submit: true, title: "Camera mount", needed_by: "2030-01-15", parts: [
+    result = create_as(@world.requester, submit: true, title: "Camera mount", asap: true, parts: [
       { name: "Bracket", link: "designs.example/bracket", quantity: 4, material: "petg", color: PrintColor.find_by!(name: "Black").neat_id,
         strength: "Strong", units: "inches", supports: "no", orientation: "Flat side down", layer_height: 0.15, walls: 6, infill_percent: 60,
         must_fit: "The two holes", finishing: "Sand the edge", note: "One left, one right" },
@@ -39,6 +39,7 @@ class Mcp::Tools::PrintQueueWritesTest < ActionDispatch::IntegrationTest
     assert_equal [ "open", @world.requester, "Camera mount", "Holds the camera", Date.new(2030, 1, 15) ],
       [ print_request.status, print_request.requested_by, print_request.title, print_request.purpose, print_request.needed_by ]
     assert_equal %w[submitted], print_request.events.map(&:action)
+    assert_equal [ "2030-01-15", true ], result.value["print_request"].values_at("needed_by", "asap")
 
     part, knob = print_request.print_parts.to_a
     assert_equal [ 4, "https://designs.example/bracket", "PETG", "Black", "Strong", "inches", "no", "Flat side down", 0.15, 6, 60 ],
@@ -62,6 +63,8 @@ class Mcp::Tools::PrintQueueWritesTest < ActionDispatch::IntegrationTest
   test "create_print_request leaves nothing behind when it's refused" do
     {
       "Say what it's for." => { purpose: " ", submit: true },
+      "Choose a due date." => { needed_by: nil, asap: true, submit: true },
+      "Choose today or later." => { needed_by: "2020-01-15", submit: true },
       "Url must be a web link (https://...)" => { parts: [ { name: "Bracket", link: LINK }, { name: "Clip", link: "javascript:alert(1)" } ] },
       "Name can't be blank" => { parts: [ { name: " " } ] },
       "material must be one of: PLA, PETG, ABS, ASA, TPU (flexible), Nylon" => { parts: [ { name: "Clip", material: "Wood" } ] },

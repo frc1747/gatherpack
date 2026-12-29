@@ -28,12 +28,13 @@ module Mcp::PrintRecords
       status_text: { type: "string" },
       requested_by: Mcp::Tool::REF_SCHEMA,
       needed_by: NULLABLE_STRING,
+      asap: { type: "boolean" },
       do_first: { type: "boolean" },
       part_count: { type: "integer" },
       still_to_print: { type: "integer" },
       updated_at: { type: "string" }
     ),
-    required: REQUEST_REF_SCHEMA[:required] + %w[status status_text requested_by needed_by do_first part_count still_to_print updated_at]
+    required: REQUEST_REF_SCHEMA[:required] + %w[status status_text requested_by needed_by asap do_first part_count still_to_print updated_at]
   }.freeze
 
   # A print: some number of one part, with whoever has it.
@@ -111,6 +112,7 @@ module Mcp::PrintRecords
       status_text: print_request.state_words,
       requested_by: person_json(print_request.requested_by),
       needed_by: date_json(print_request.needed_by),
+      asap: print_request.asap?,
       do_first: print_request.do_first?,
       part_count: print_request.print_parts.size,
       still_to_print: still_to_print(print_request),

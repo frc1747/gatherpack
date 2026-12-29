@@ -179,9 +179,9 @@ class Mcp::Tools::PrintQueuePagesTest < ActionDispatch::IntegrationTest
         PrintRequest.where(requested_by: person).where.not(id: before).to_a
       end
       by_page = made.call do
-        as(person) { post print_queue_requests_path, params: { send_request: "1", print_request: { purpose: "Holds it", link: { url: link, name: "Bracket" } } } }
+        as(person) { post print_queue_requests_path, params: { send_request: "1", print_request: { purpose: "Holds it", needed_by: "2030-01-15", link: { url: link, name: "Bracket" } } } }
       end
-      by_tool = made.call { call_as(person, "create_print_request", purpose: "Holds it", parts: [ { name: "Bracket", link: link } ], submit: true) }
+      by_tool = made.call { call_as(person, "create_print_request", purpose: "Holds it", needed_by: "2030-01-15", parts: [ { name: "Bracket", link: link } ], submit: true) }
       summary = ->(requests) { requests.map { |one| [ one.status, one.purpose, one.print_parts.map { |part| part.slice(:name, :url, :quantity) }, one.events.map(&:action) ] } }
       assert_equal summary.call(by_page), summary.call(by_tool), name
       assert_equal (name == :guardian ? 0 : 1), by_tool.size, name

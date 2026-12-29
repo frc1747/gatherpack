@@ -46,7 +46,8 @@ class Mcp::Tools::CreatePrintRequest < Mcp::Tool
       },
       purpose: { type: "string", description: "What it's for, in a line; required to send. The most useful thing for the person printing: \"Holds the camera on the robot; takes hits\"" },
       title: { type: "string", description: "A name for the request (default the first part's)" },
-      needed_by: { type: "string", format: "date", description: "When it's needed (YYYY-MM-DD). Leave out for no rush." },
+      needed_by: { type: "string", format: "date", description: "Due by (YYYY-MM-DD), today or later; required to send. Ask the person for it, don't make one up." },
+      asap: { type: "boolean", description: "Flag it ASAP (default false); needed_by is required either way" },
       submit: { type: "boolean", description: "Send it to the print team if no part needs a file (default false: keep a draft)" }
     },
     required: %w[parts],
@@ -58,8 +59,8 @@ class Mcp::Tools::CreatePrintRequest < Mcp::Tool
     required: %w[print_request sent needs_files]
   )
 
-  def call(parts:, purpose: nil, title: nil, needed_by: nil, submit: false)
-    attributes = { "title" => title, "purpose" => purpose, "needed_by" => needed_by_date(needed_by) }.compact
+  def call(parts:, purpose: nil, title: nil, needed_by: nil, asap: false, submit: false)
+    attributes = { "title" => title, "purpose" => purpose, "needed_by" => needed_by_date(needed_by), "asap" => asap }.compact
     print_request = print_action do
       PrintRequest.transaction do
         draft = PrintQueue::Actions.start_draft(by: ctx.person, attributes: attributes)
