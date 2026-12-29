@@ -33,13 +33,13 @@ Two principles come before every rule below.
 - Same kind of screen, same layout: a list page, a record page, a setup page and a form each have one shape across all features (header card with title, filters, then the table or content, then actions). Before designing, find the nearest existing screen of the same kind, fork or upstream, and copy its layout, button order and words.
 - Same action, same word, style and place: the words and styles are in gp-map "Views", the places in "The standard" below.
 - Same pieces: status badges, filters, tick lists, empty states ("Nobody here."), the people table. If a feature needs one that doesn't exist, build it once as a shared partial and use it everywhere, rather than a near-copy.
-- When a new screen and an old one disagree, fix the old one to match (or note it in the backlog), don't add a third style.
+- When a new screen and an old one disagree, fix the old one (or note it in the backlog).
 
 **2. Simple first: dead simple for people reading, flexible for people setting up.** Most people only consume information: members, guardians, readers of a report. Their screens show the answer, not the machinery.
 - One screen per job. Don't split one list into status, results, totals and print views; show it once with sensible defaults, and let people hide parts they don't want (BL-060 is the pattern).
 - At most three visible actions on a page; the rest go in a **More** menu.
 - A control sits where the thing it changes is set up, not in a row of action buttons: whether a form takes answers is a choice on its setup page, next to its opening time and deadline.
-- Nobody should have to guess what a control does. Say the effect in the control itself ("Taking answers: Not yet / Yes, open now / No, closed") and show the current state in words on the page ("Taking answers until Nov 30"), rather than a bare state word on a button ("Open") or a description bolted on beside it.
+- Nobody should have to guess what a control does. Say the effect in the control itself ("Taking answers: Not yet / Yes, open now / No, closed") and show the current state in words on the page ("Taking answers until Nov 30"), not a bare state word on a button ("Open").
 - No settings on consumer screens. Configuration lives on the feature's Setup or Edit page, with defaults that suit most groups, and rarely used choices behind a "More choices" disclosure.
 - Every new setting, button or option has to earn its place: first ask whether a good default would do, and whether an existing option can absorb it. Removing an option is a good change.
 - Keep the flexibility admins rely on; just keep it out of everyone else's way.
@@ -71,7 +71,6 @@ Reasoning, sketches, the screen kit and upstream's exceptions: `fork/specs/scree
 - **Guardian parts only when a guardian is reached:** split counts and wording into "themselves" and "guardians" only when the real recipients include guardians. Steer guardians with wording, not new permission settings.
 - **Native over config:** surface a feature the way the nearest existing feature does (native card, profile tab), even if that costs a one-line `render` in an upstream view (recorded in `FORK.md`). Never a second mechanism such as an admin-built widget.
 - **Match upstream's look:** copy the nearest upstream screen. Buttons follow gp-map "Views".
-- Don't use demo data that makes a feature look pointless.
 
 ## Defined things (types, units, conditions, categories)
 
