@@ -29,7 +29,8 @@
           · <%= order_request.team.name %>
           · <%= pluralize(order_request.live_lines.size, "item") %>
           · <%= order_request_shown_total(order_request).format %>
-          <% if order_request.needed_by %>· needed by <%= l order_request.needed_by, format: :short %><% end %>
+          <% if (due = order_due_text(order_request)) %>· <%= due %><% end %>
+          <%= order_asap_badge(order_request.asap?) %>
         </small>
       <% end %>
     <% end %>

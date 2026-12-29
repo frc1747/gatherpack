@@ -13,6 +13,6 @@
         <strong>Changes asked for:</strong> <%= asked.comment %>
       </div>
     <% end %>
-    <%= order_request_slot :form, order_request: @order_request, lines: @lines %>
+    <%= order_request_slot :form, order_request: @order_request, lines: @lines, due_error: @due_error %>
   </div>
 </div>

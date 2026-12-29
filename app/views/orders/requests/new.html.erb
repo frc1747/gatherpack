@@ -5,6 +5,6 @@
     <h1>New request</h1>
   </div>
   <div class="card-body">
-    <%= order_request_slot :form, order_request: @order_request, lines: @lines %>
+    <%= order_request_slot :form, order_request: @order_request, lines: @lines, due_error: @due_error %>
   </div>
 </div>

@@ -35,6 +35,12 @@ class OrderRequest < ApplicationRecord
   validates :estimated_shipping_cents, numericality: { greater_than_or_equal_to: 0 }
   validate :funding_source_usable
   validate :team_is_requesters
+  validate :due_date_allowed
+
+  # What a missing or passed due date (needed_by) is told.
+  DUE_MISSING = "Choose a due date.".freeze
+  DUE_PASSED = "Choose today or later.".freeze
+  DUE_ERRORS = [ DUE_MISSING, DUE_PASSED ].freeze
 
   # Statuses a requester may still edit in, and those that are over.
   EDITABLE_STATUSES = %w[draft submitted changes_requested].freeze
@@ -49,7 +55,7 @@ class OrderRequest < ApplicationRecord
   after_commit :announce_status_changes
 
   def self.ransackable_attributes(auth_object = nil)
-    %w[title status team_id requested_by_id needed_by submitted_at created_at updated_at]
+    %w[title status team_id requested_by_id needed_by asap submitted_at created_at updated_at]
   end
 
   def self.ransackable_associations(auth_object = nil)
@@ -67,6 +73,23 @@ class OrderRequest < ApplicationRecord
       end
       order_request
     end
+  end
+
+  # Why a request can't be sent with this due date, or nil when it can.
+  def self.due_error(date)
+    return DUE_MISSING if date.nil?
+
+    DUE_PASSED if date < Date.current
+  end
+
+  # Where a request goes in a list by urgency: ASAP first, then by due date
+  # with none last.
+  def self.urgency(asap, needed_by)
+    [ asap ? 0 : 1, needed_by ? 0 : 1, needed_by || Date.new(0) ]
+  end
+
+  def urgency
+    self.class.urgency(asap?, needed_by)
   end
 
   def identifier_name
@@ -150,6 +173,17 @@ class OrderRequest < ApplicationRecord
     return if funding_source.nil? || !(will_save_change_to_funding_source_id? || will_save_change_to_team_id?)
 
     errors.add(:funding_source, "can't be used by #{team&.name}") unless funding_source.usable_by?(team)
+  end
+
+  # Only a date being set or changed is checked, so a request whose date has
+  # passed, or one sent before the date was needed, still saves. Once sent,
+  # its date can change but not go.
+  def due_date_allowed
+    return unless will_save_change_to_needed_by?
+    return if needed_by.nil? && (new_record? || draft?)
+
+    error = self.class.due_error(needed_by)
+    errors.add(:base, error) if error
   end
 
   # A request is for one of its requester's teams (or one they manage), so

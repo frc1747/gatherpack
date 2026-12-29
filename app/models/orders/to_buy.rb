@@ -1,7 +1,7 @@
 # The To buy queue for one buyer (spec §3.4): the approved, unbought items
 # Orders::WaitingOn counts for them, grouped by vendor. Items with vendor
 # "Not sure" come first, as "Vendor not chosen"; the other groups follow by
-# their oldest needed-by date, with no date last.
+# ASAP, then their soonest due date, with no date last.
 #
 #   to_buy = Orders::ToBuy.new(person)
 #   to_buy.groups               # Group structs
@@ -15,6 +15,10 @@ module Orders
 
       def name
         vendor&.name || other_vendor_name || "Vendor not chosen"
+      end
+
+      def asap?
+        lines.any? { |line| line.order_request.asap? }
       end
 
       def earliest_needed_by
@@ -73,13 +77,11 @@ module Orders
     end
 
     def line_order(line)
-      needed_by = line.order_request.needed_by
-      [ needed_by ? 0 : 1, needed_by || Date.new(0), line.order_request.approved_at || Time.at(0), line.order_request_id, line.position.to_i ]
+      [ *line.order_request.urgency, line.order_request.approved_at || Time.at(0), line.order_request_id, line.position.to_i ]
     end
 
     def group_order(group)
-      earliest = group.earliest_needed_by
-      [ group.not_sure? ? 0 : 1, earliest ? 0 : 1, earliest || Date.new(0), group.name.downcase ]
+      [ group.not_sure? ? 0 : 1, *OrderRequest.urgency(group.asap?, group.earliest_needed_by), group.name.downcase ]
     end
   end
 end

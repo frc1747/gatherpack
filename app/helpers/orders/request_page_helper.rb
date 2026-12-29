@@ -2,11 +2,12 @@
 # the one job for the viewer, and the rest in More.
 module Orders
   module RequestPageHelper
-    # "Robotics · Pat Doe · Needed by November 30, 2026"
+    # "Robotics · Pat Doe · Due by November 30, 2026", with a badge
+    # when it's ASAP
     def order_request_summary(order_request)
       parts = [ order_request.team.name, order_request.requested_by.identifier_name ]
-      parts << "Needed by #{l order_request.needed_by, format: :long}" if order_request.needed_by
-      parts.join(" · ")
+      parts << order_due_text(order_request, format: :long)
+      safe_join([ parts.compact.join(" · "), order_asap_badge(order_request.asap?) ].compact, " ")
     end
 
     # The status words, with who it waits on or when it was ordered:

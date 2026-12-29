@@ -27,7 +27,7 @@ module Orders
       end
     end
 
-    # Needed in 3 days (or less) with nothing ordered, to whoever holds it,
+    # Due in 3 days (or less) with nothing ordered, to whoever holds it,
     # once for each holder: the approvers, then the buyers once approved.
     def needed_soon(today: Date.current)
       return 0 unless Orders.enabled?
@@ -72,12 +72,13 @@ module Orders
     end
 
     # Approved requests with something not yet bought, within the buyer's
-    # reach, the most urgent first.
+    # reach, the most urgent first: ASAP,
+    # then due soonest.
     def to_buy(access)
       scope = OrderRequest.where(status: %i[approved ordering],
         id: OrderLine.where(status: :approved, purchase_id: nil).select(:order_request_id))
       scope = scope.where(team_id: access.buyer_team_ids.to_a) unless access.admin?
-      scope.includes(:team).order(Arel.sql("needed_by NULLS LAST"), :submitted_at).to_a
+      scope.includes(:team).order({ asap: :desc }, Arel.sql("needed_by NULLS LAST"), :submitted_at).to_a
     end
   end
 end

@@ -19,7 +19,7 @@ module Orders
     DESCRIPTIONS = {
       "open" => "Requests that aren't finished, by status and how long since they were submitted",
       "spending" => "What's been bought, by store, team and month, with shipping and tax shown apart",
-      "overdue" => "Items still waiting past the date they were needed by",
+      "overdue" => "Items still waiting past their due date",
       "non_preferred" => "Money spent at stores that aren't preferred"
     }.freeze
     AGE_BANDS = [ [ "Up to 7 days", 0..7 ], [ "8 to 14 days", 8..14 ], [ "15 to 30 days", 15..30 ], [ "Over 30 days", 31..Float::INFINITY ] ].freeze
@@ -91,12 +91,17 @@ module Orders
       end
       [
         Table.new(title: "By status and age", headers: [ "Status", "Requests", *AGE_BANDS.map(&:first), "Total" ], rows: by_status),
-        Table.new(title: "Oldest first", headers: [ "Request", "Team", "Requested by", "Status", "Days open", "Needed by", "Total" ],
+        Table.new(title: "Oldest first", headers: [ "Request", "Team", "Requested by", "Status", "Days open", "Due by", "ASAP", "Total" ],
           rows: list.sort_by { |request| -age_days(request) }.map do |request|
             [ request.display_title, request.team.name, request.requested_by.display_name, OrdersHelper::REQUEST_STATUS_WORDS[request.status],
-              age_days(request), request.needed_by, Money.new(request.total_cents) ]
+              age_days(request), *due_columns(request), Money.new(request.total_cents) ]
           end)
       ]
+    end
+
+    # The Due by and ASAP columns.
+    def due_columns(request)
+      [ request.needed_by || "No due date", request.asap? ? "Yes" : "No" ]
     end
 
     def age_days(request)
@@ -143,11 +148,11 @@ module Orders
       lines = OrderLine.where(status: WAITING_LINES).joins(:order_request).merge(requests)
         .where(order_requests: { status: %w[approved ordering] }).where("order_requests.needed_by < ?", @today)
         .includes(:vendor, :purchase, order_request: %i[team requested_by]).to_a
-        .sort_by { |line| line.order_request.needed_by }
-      [ Table.new(title: "Past their needed-by date", headers: [ "Item", "Request", "Team", "Needed by", "Days late", "Status", "Store", "Expected" ],
+        .sort_by { |line| line.order_request.urgency }
+      [ Table.new(title: "Past their due date", headers: [ "Item", "Request", "Team", "Due by", "ASAP", "Days late", "Status", "Store", "Expected" ],
         rows: lines.map do |line|
           request = line.order_request
-          [ line.display_name, request.display_title, request.team.name, request.needed_by, (@today - request.needed_by).to_i,
+          [ line.display_name, request.display_title, request.team.name, *due_columns(request), (@today - request.needed_by).to_i,
             OrdersHelper::LINE_STATUS_WORDS[line.status], line.vendor_name, line.expected_on || line.purchase&.expected_on ]
         end) ]
     end

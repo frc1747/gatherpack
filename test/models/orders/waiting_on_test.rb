@@ -139,7 +139,7 @@ class Orders::WaitingOnTest < ActiveSupport::TestCase
   test "rows sort by needed_by with none last" do
     with_orders(@world) do
       later = submitted_request(@world, needed_by: Date.current + 10)
-      none = submitted_request(@world)
+      none = submitted_request(@world, needed_by: nil)
       soon = submitted_request(@world, needed_by: Date.current + 1)
 
       assert_equal [ soon, later, none ], waiting(@world.mentor).todos.map(&:order_request)

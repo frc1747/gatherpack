@@ -16,7 +16,7 @@ class Orders::RequesterTest < ActionDispatch::IntegrationTest
   end
 
   def create_request(lines:, submit: true, **fields)
-    post orders_requests_url, params: { order_request: { lines: lines }.merge(fields) }.merge(submit ? { submit_request: "1" } : {})
+    post orders_requests_url, params: { order_request: { lines: lines, needed_by: Date.current + 7 }.merge(fields) }.merge(submit ? { submit_request: "1" } : {})
     OrderRequest.where(requested_by: @world.requester).order(:created_at).last
   end
 
@@ -126,6 +126,32 @@ class Orders::RequesterTest < ActionDispatch::IntegrationTest
 
       assert_response :unprocessable_entity
       assert_match "Item 1: the price isn&#39;t a number", response.body
+    end
+  end
+
+  test "a price too big to store names its item, and the largest that fits saves" do
+    with_orders(@world) do
+      [ "99999999999", "21474836.48" ].each do |price|
+        assert_no_difference -> { OrderRequest.count } do
+          post orders_requests_url, params: { order_request: { lines: line_params(description: "Gear", estimated_unit_price: price) } }
+        end
+        assert_response :unprocessable_entity
+        assert_match "Item 1: the price must be less than or equal to $21,474,836.47", response.body
+      end
+
+      order_request = create_request(submit: false, lines: line_params(description: "Gear", estimated_unit_price: "21474836.47"))
+      assert_equal 2_147_483_647, order_request.order_lines.sole.estimated_unit_price_cents
+    end
+  end
+
+  test "the request form reads a price as the other price boxes do" do
+    with_orders(@world) do
+      post orders_requests_url, params: { order_request: { lines: line_params(description: "Gear", estimated_unit_price: "-5") } }
+      assert_response :unprocessable_entity
+      assert_match "Item 1: the price must be greater than or equal to 0", response.body
+
+      order_request = create_request(submit: false, lines: line_params(description: "Gear", estimated_unit_price: ".99"))
+      assert_equal 99, order_request.order_lines.sole.estimated_unit_price_cents
     end
   end
 
@@ -258,18 +284,16 @@ class Orders::RequesterTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "the needed-by picks include the team's next event" do
+  test "the form has an empty due date from today on, an unticked ASAP and no quick picks" do
     with_orders(@world) do
-      event_type = EventType.first || EventType.create!(name: "Meeting")
-      Event.create!(name: "Regional", team: @world.robotics, event_type: event_type,
-        start_time: 10.days.from_now, end_time: 10.days.from_now + 2.hours)
-
       get new_orders_request_url
-      assert_select "label", "ASAP"
-      assert_select "label", "This week"
-      assert_select "label", "Before Regional"
-      assert_select "input[name=needed_by_pick][value=?]", (10.days.from_now.to_date - 1).iso8601
-      assert_select "label", "No rush"
+
+      assert_select "label[for=order_request_needed_by]", "Due by"
+      assert_select "input[type=date][name='order_request[needed_by]'][min=?]:not([value])", Date.current.iso8601
+      assert_select "label[for=order_request_asap]", "ASAP"
+      assert_select "input[type=checkbox][name='order_request[asap]']:not([checked])"
+      assert_select "details input[name='order_request[needed_by]']", count: 0
+      assert_select "input[name=needed_by_pick]", count: 0
     end
   end
 

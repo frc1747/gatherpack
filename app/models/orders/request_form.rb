@@ -11,9 +11,13 @@
 # estimated_unit_price. A link without a scheme ("shop.example/part") is
 # taken as https. item_type and item_id link the item to what a line entry
 # extension picked; item_type must be one of Orders.line_item_types.
+#
+# A due date that can't be used (#due_error) refuses the form like any other
+# error. With keep_draft: true, as the form's own screen asks, a draft saves
+# everything but that date, and the screen shows #due_error with it.
 module Orders
   class RequestForm
-    REQUEST_FIELDS = %w[purpose needed_by team_id funding_source_id].freeze
+    REQUEST_FIELDS = %w[purpose needed_by asap team_id funding_source_id].freeze
     LINE_FIELDS = %w[
       description url quantity other_vendor_reason vendor_part_number manufacturer manufacturer_part_number
       unit units_per note
@@ -29,7 +33,7 @@ module Orders
     # whether the requester removed it.
     Entry = Struct.new(:key, :line, :attributes, :photo, :remove, keyword_init: true)
 
-    attr_reader :order_request, :errors, :entries, :line_ids, :removed_keys
+    attr_reader :order_request, :errors, :due_error, :entries, :line_ids, :removed_keys
 
     # "shop.example/part" → "https://shop.example/part". Anything with a
     # scheme is left for OrderLine to accept or refuse.
@@ -40,10 +44,12 @@ module Orders
       host.include?(".") ? "https://#{url}" : url
     end
 
-    def initialize(order_request, by:, params:)
+    def initialize(order_request, by:, params:, keep_draft: false)
       @order_request = order_request
       @by = by
       @params = params.to_h.deep_stringify_keys
+      @keep_draft = keep_draft && (order_request.new_record? || order_request.draft?)
+      @due_error = find_due_error
       @errors = []
       @line_ids = {}
       @removed_keys = []
@@ -53,6 +59,7 @@ module Orders
     # field or the request's state doesn't allow it.
     def save
       @entries = build_entries
+      errors << due_error if due_error && !@keep_draft
       check_entries
       return false if errors.any?
 
@@ -71,13 +78,20 @@ module Orders
     # A new request with nothing filled in yet, which autosave doesn't keep.
     def blank?
       @entries ||= build_entries
-      order_request.new_record? && entries.none? && @params["purpose"].blank?
+      order_request.new_record? && entries.none? &&
+        request_attributes.values_at("purpose", "needed_by", "asap").all?(&:blank?)
     end
 
     # The items to show again when saving failed: the requester's values,
     # with removed ones kept (hidden) so the next save removes them.
     def display_lines
       (@entries || build_entries).map { |entry| [ entry.key, entry.line, entry.remove ] }
+    end
+
+    # Puts what was typed for the request on order_request without saving
+    # it, to show the form again.
+    def show_typed(order_request)
+      order_request.assign_attributes(typed_attributes.slice("purpose", "needed_by", "asap"))
     end
 
     private
@@ -125,9 +139,25 @@ module Orders
       entry.photo ? { "photo" => entry.photo } : {}
     end
 
+    # What to save: as typed, less a due date a draft is kept without.
     def request_attributes
+      due_error ? typed_attributes.except("needed_by") : typed_attributes
+    end
+
+    # A date the request already has isn't refused here for having passed:
+    # sending checks that.
+    def find_due_error
+      typed = @params["needed_by"].to_s.strip
+      return if typed.empty?
+
+      date = OrderRequest.type_for_attribute(:needed_by).cast(typed)
+      OrderRequest.due_error(date) unless date && date == order_request.needed_by
+    end
+
+    def typed_attributes
       attributes = @params.slice(*REQUEST_FIELDS).transform_values { |value| value.to_s.strip.presence }
       attributes.delete("team_id") if attributes["team_id"].nil?
+      attributes["asap"] = ActiveModel::Type::Boolean.new.cast(attributes["asap"]) || false if attributes.key?("asap")
       attributes
     end
 
@@ -152,8 +182,9 @@ module Orders
     # Checks each item before anything is saved, so an error names its item.
     def check_entries
       entries.reject(&:remove).each_with_index do |entry, index|
-        if entry.attributes.key?("estimated_unit_price_cents") && entry.attributes["estimated_unit_price_cents"] == :invalid
-          errors << "Item #{index + 1}: the price isn't a number"
+        price = entry.attributes["estimated_unit_price_cents"]
+        if (message = Orders.price_error(price))
+          errors << "Item #{index + 1}: the price #{price == :not_a_number ? "isn't a number" : message}"
           entry.attributes.delete("estimated_unit_price_cents")
         end
         if entry.attributes["item_type"] == :invalid
@@ -176,7 +207,7 @@ module Orders
       attributes["quantity"] ||= 1 if values.key?("quantity")
       attributes["url"] = self.class.normalize_url(attributes["url"]) if attributes["url"]
       attributes.merge!(vendor_attributes(values)) if values.key?("vendor_choice")
-      attributes["estimated_unit_price_cents"] = price_cents(values["estimated_unit_price"]) if values.key?("estimated_unit_price")
+      attributes["estimated_unit_price_cents"] = Orders.price_cents(values["estimated_unit_price"].to_s) if values.key?("estimated_unit_price")
       attributes.merge!(item_attributes(values)) if values.key?("item_type")
       attributes
     end
@@ -201,15 +232,6 @@ module Orders
       else
         { "vendor_id" => Vendor.find_by(id: values["vendor_choice"])&.id, "other_vendor_name" => nil }
       end
-    end
-
-    # "12.50", "$1,200" → cents; blank → nil; anything else → :invalid.
-    def price_cents(text)
-      text = text.to_s.strip.delete("$,")
-      return nil if text.empty?
-      return :invalid unless text.match?(/\A\d+(\.\d{0,2})?\z/)
-
-      (text.to_d * 100).round
     end
   end
 end

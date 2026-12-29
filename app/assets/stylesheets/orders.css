@@ -83,6 +83,20 @@
     flex: 1 1 auto;
   }
 
+  /* The bar takes the page's colour, which can be dark, so the save status
+     brings its own background. The text classes are !important. */
+  .orders-bar-fixed > .orders-bar-status {
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.25rem;
+    background: var(--card-bg);
+    color: var(--card-fg) !important;
+  }
+
+  .orders-bar-fixed > .orders-bar-status.text-danger {
+    background: var(--bs-danger-bg-subtle);
+    color: var(--bs-danger-text-emphasis) !important;
+  }
+
   .orders-has-bar {
     padding-bottom: 7rem;
   }

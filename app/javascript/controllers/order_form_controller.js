@@ -6,11 +6,10 @@ import { Controller } from "@hotwired/stimulus"
 // fills the store part number where the vendor has a pattern; an unknown
 // host becomes "Other store". Nothing is fetched from the link.
 export default class extends Controller {
-  static targets = ["lines", "template", "status", "neededBy", "pickDate", "eventPick"]
+  static targets = ["lines", "template", "status", "neededBy", "dueError"]
   static values = {
     autosave: Boolean,
     vendors: Array,
-    events: Object,
     delay: { type: Number, default: 800 }
   }
 
@@ -28,7 +27,7 @@ export default class extends Controller {
   // -- Autosave ------------------------------------------------------------
 
   changed(event) {
-    if (!this.autosaveValue || this.submitting || event.target.name === "needed_by_pick") return
+    if (!this.autosaveValue || this.submitting) return
     this.dirty = true
     clearTimeout(this.timer)
     const now = event.target.type === "file"
@@ -52,6 +51,7 @@ export default class extends Controller {
     })
       .then(async response => {
         const data = await response.json().catch(() => ({}))
+        this.showDueError(data.due_error)
         if (response.ok) {
           this.saved(data, files)
         } else {
@@ -77,7 +77,7 @@ export default class extends Controller {
 
   saved(data, files) {
     if (data.skipped) {
-      this.setStatus("")
+      this.setStatus(data.due_error || "", Boolean(data.due_error))
       return
     }
     if (data.update_url && !this.element.querySelector("input[name=_method]")) {
@@ -103,7 +103,19 @@ export default class extends Controller {
       input.value = ""
       this.lineData(input.closest("[data-order-line]"), "photo_status").textContent = "Photo saved"
     })
-    this.setStatus("Draft saved")
+    if (data.due_error) {
+      this.setStatus(`Draft saved, except the due date. ${data.due_error}`, true)
+    } else {
+      this.setStatus("Draft saved")
+    }
+  }
+
+  // A due date the draft was saved without: say so by the box, and leave
+  // what was typed there.
+  showDueError(message) {
+    this.dueErrorTarget.textContent = message || ""
+    this.neededByTarget.classList.toggle("is-invalid", Boolean(message))
+    this.neededByTarget.setAttribute("aria-invalid", Boolean(message))
   }
 
   submit(event) {
@@ -259,35 +271,6 @@ export default class extends Controller {
     const line = event.target.closest("[data-order-line]")
     const file = event.target.files[0]
     this.lineData(line, "photo_status").textContent = file ? `Photo: ${file.name}` : ""
-  }
-
-  // -- Needed by -----------------------------------------------------------
-
-  pickNeededBy(event) {
-    const value = event.target.value
-    const pick = value === "pick"
-    this.pickDateTarget.hidden = !pick
-    if (pick) {
-      this.neededByTarget.focus()
-    } else {
-      this.neededByTarget.value = value
-      this.changed({ target: this.neededByTarget, type: "change" })
-    }
-  }
-
-  // The "Before [event]" pick follows the team.
-  teamChanged(event) {
-    if (!this.hasEventPickTarget) return
-    const next = this.eventsValue[event.target.value]
-    const radio = this.eventPickTarget.querySelector("input")
-    const label = this.eventPickTarget.querySelector("label")
-    this.eventPickTarget.hidden = !next
-    radio.value = next ? next.date : ""
-    label.textContent = next ? next.label : ""
-    if (!next && radio.checked) {
-      radio.checked = false
-      this.neededByTarget.value = ""
-    }
   }
 
   // -- Helpers -------------------------------------------------------------

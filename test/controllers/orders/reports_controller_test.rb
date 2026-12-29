@@ -68,11 +68,11 @@ class Orders::ReportsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "overdue items are lines still waiting past the needed-by date" do
+  test "overdue items are lines still waiting past the due date" do
     with_orders(@world) do
       late = approved_request(@world, title: "Late one", needed_by: Date.current - 3, lines: [ { description: "Late part", price: 5 } ])
       approved_request(@world, title: "On time", needed_by: Date.current + 3, lines: [ { description: "Fine part", price: 5 } ])
-      approved_request(@world, title: "No rush", lines: [ { description: "Whenever part", price: 5 } ])
+      approved_request(@world, title: "No date", needed_by: nil, lines: [ { description: "Whenever part", price: 5 } ])
       sign_in @world.admin.user
 
       get orders_report_url("overdue")
