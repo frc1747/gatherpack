@@ -67,7 +67,10 @@ module PrintQueue
           refuse("A request needs at least one part. Cancel the request instead.") if !print_request.draft? && print_request.print_parts.one?
 
           part.destroy!
-          unless print_request.draft?
+          if print_request.draft?
+            # Leaves a date, so a draft someone is working on isn't cleared.
+            print_request.touch
+          else
             log(print_request, :edited, by: by, changes: { "removed" => part.name })
             finish_if_done(print_request, by: by)
           end
@@ -129,7 +132,11 @@ module PrintQueue
           refuse("Replace the file instead, so there's always one to print.") if file.kind_model? && !print_request.draft?
 
           file.destroy!
-          log(print_request, :file_removed, by: by, part: part, changes: { "filename" => file.filename }) unless print_request.draft?
+          if print_request.draft?
+            print_request.touch # as in remove_part
+          else
+            log(print_request, :file_removed, by: by, part: part, changes: { "filename" => file.filename })
+          end
           part
         end
       end
