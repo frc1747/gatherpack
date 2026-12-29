@@ -98,6 +98,18 @@ class PrintQueue::DueDateTest < ActiveSupport::TestCase
     end
   end
 
+  test "a blank ASAP is off" do
+    with_print_queue(@world) do
+      draft = @actions.start_draft(by: @requester, attributes: { asap: nil })
+      assert_equal false, draft.reload.asap
+      [ nil, "" ].each do |blank|
+        @actions.edit(draft, { asap: true }, by: @requester)
+        @actions.edit(draft, { asap: blank }, by: @requester)
+        assert_equal false, draft.reload.asap
+      end
+    end
+  end
+
   test "a copy starts with no date and no ASAP" do
     with_print_queue(@world) do
       copy = @actions.duplicate(open_print_request(@world, asap: true), by: @requester)
