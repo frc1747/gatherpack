@@ -149,6 +149,24 @@ class Mcp::Tools::PrintQueueWritesTest < ActionDispatch::IntegrationTest
     assert_equal [ "given_back", 2, nil ], [ none["print"]["status"], none["print_request"]["still_to_print"], none["printing_again"] ]
   end
 
+  test "update_print doesn't mistake a print taken meanwhile for the one it's printing again" do
+    print = print_at(@world, :printing, quantity: 5)
+    meanwhile = 10.minutes.from_now
+    original = PrintQueue::Actions.method(:printed)
+    other = nil
+    PrintQueue::Actions.define_singleton_method(:printed) do |taken, **options|
+      other = taken.print_part.print_jobs.create!(person: taken.person, quantity: 1, expected_on: taken.expected_on, taken_at: meanwhile)
+      original.call(taken, **options)
+    end
+    result = update_as(@world.printer_a, print, "printed", good: 3, rest: "again").value
+    assert_equal 2, result["printing_again"]["quantity"]
+    assert_not_equal other.neat_id, result["printing_again"]["id"]
+
+    assert_nil update_as(@world.printer_a, PrintJob.find_by_neat_id(result["printing_again"]["id"]), "printed").value["printing_again"]
+  ensure
+    PrintQueue::Actions.define_singleton_method(:printed, original) if original
+  end
+
   test "update_print lets each person do what their page does" do
     everyone = McpPrintQueueWorld::VIEWERS - %i[guardian]
     managers = %i[admin club_manager print_manager]

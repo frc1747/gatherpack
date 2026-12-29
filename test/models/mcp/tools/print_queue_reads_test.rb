@@ -201,7 +201,7 @@ class Mcp::Tools::PrintQueueReadsTest < ActionDispatch::IntegrationTest
     assert_equal [ true, false ], parts.map { |part| part["needs_file"] }
   end
 
-  test "the filament used, and whose, shows only to the print team and its managers" do
+  test "the filament used, and whose, shows to nobody, as on the page" do
     print = print_at(@world, :taken)
     print_request = print.print_part.print_request
     PrintQueue::Actions.printed(print, by: @world.printer_a, grams: 12.5, filament_owner: "own")
@@ -209,9 +209,7 @@ class Mcp::Tools::PrintQueueReadsTest < ActionDispatch::IntegrationTest
     ASKERS.each do |name|
       changes = value_as(viewer(name), "get_print_request", print_request_id: print_request.neat_id)["timeline"].last["changes"]
       shown = changes.to_h { |change| change.values_at("field", "after") }
-      expected = { "good" => 1, "of" => 1 }
-      expected.merge!("grams" => 12.5, "filament_owner" => "own") if name.in?(PRINT_TEAM)
-      assert_equal expected, shown, name
+      assert_equal({ "good" => 1, "of" => 1 }, shown, name)
     end
   end
 

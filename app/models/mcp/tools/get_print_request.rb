@@ -3,8 +3,8 @@
 #
 # Mirrors: set_print_request (policy_scope(PrintRequest), authorize show?), so a draft is its
 # requester's alone. As the page: prints that were given back aren't listed; printers and the
-# numbers behind a strength show only to the print team and its managers, and so do the filament
-# used and whose it was; the timeline leaves out following, names the prints an entry moved but
+# numbers behind a strength show only to the print team and its managers; the timeline leaves out
+# the filament used and whose it was, following, names the prints an entry moved but
 # not those a change only affects, and gives a part only for a change to that part. A file is its
 # name and size, never its contents or a link to it: url is the page to download it from.
 # Needs the print queue feature.
@@ -81,7 +81,7 @@ class Mcp::Tools::GetPrintRequest < Mcp::Tool
   HIDDEN_ACTIONS = %w[followed unfollowed].freeze
   # Entries whose prints are those the change affects, not ones it moved.
   AFFECTING_ACTIONS = %w[edited file_added file_replaced file_removed cancelled declined].freeze
-  # What a printed entry keeps for the filament report.
+  # What a printed entry keeps for the filament report; the page shows them to nobody.
   FILAMENT_FIELDS = %w[grams filament_owner].freeze
 
   tool_name "get_print_request"
@@ -170,7 +170,7 @@ class Mcp::Tools::GetPrintRequest < Mcp::Tool
       at: time_json(event.created_at),
       part: (event.print_part&.name unless whole_request?(event)),
       prints: prints.map { |print| "#{print["quantity"]} × #{print["part"]}" },
-      changes: event.field_changes.except("prints", "status", *(FILAMENT_FIELDS unless print_team?)).map do |field, value|
+      changes: event.field_changes.except("prints", "status", *FILAMENT_FIELDS).map do |field, value|
         before, after = value.is_a?(Array) ? value : [ nil, value ]
         { field: field, before: before, after: after }
       end,

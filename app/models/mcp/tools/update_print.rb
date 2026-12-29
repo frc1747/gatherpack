@@ -61,7 +61,7 @@ class Mcp::Tools::UpdatePrint < Mcp::Tool
     before = print.print_part.print_jobs.ids
     print_action { step(print, action, details) }
     print = PrintJob.find(print.id)
-    again = printed_again(print, before) if action == "printed"
+    again = printed_again(print, before) if action == "printed" && details[:rest] == "again" && print.printed?
     print_request = print.print_part.print_request
     changed!(print, *again, print_request)
     { print: print_json(print), printing_again: again && print_json(again), print_request: print_request_json(print_request) }
@@ -82,8 +82,9 @@ class Mcp::Tools::UpdatePrint < Mcp::Tool
     end
   end
 
-  # The print the action made for those that didn't come out.
+  # The print the action made for those that didn't come out, and not one the same person took in
+  # another window meanwhile: it keeps the first one's time.
   def printed_again(print, before)
-    print.print_part.print_jobs.taken.where(person_id: print.person_id).where.not(id: before).first
+    print.print_part.print_jobs.taken.where(person_id: print.person_id, taken_at: print.taken_at).where.not(id: before).first
   end
 end
