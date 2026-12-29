@@ -376,12 +376,8 @@ class PrintQueue::NoticesTest < ActiveSupport::TestCase
   test "a notice that fails doesn't undo the change" do
     with_print_queue(@world, prints_notices: "each") do
       sent = open_print_request(@world)
-      original = PrintNotices.instance_method(:taken)
-      PrintNotices.define_method(:taken) { |*, **| raise "no mail today" }
-      @actions.take(sent, by: @printer, expected_on: Date.current)
+      with_failing_notice(:taken) { @actions.take(sent, by: @printer, expected_on: Date.current) }
       assert_equal 1, sent.reload.print_jobs.count
-    ensure
-      PrintNotices.define_method(:taken, original)
     end
   end
 end
