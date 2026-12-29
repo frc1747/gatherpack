@@ -97,12 +97,15 @@ module PrintQueue
 
       # Puts a print that isn't finished back in the queue: by whoever has
       # it, a manager, or the site (by: nil) when they leave the print team.
-      # A manager can also put back a printed one that never turned up.
+      # A manager can also put back a printed one that never turned up. The
+      # site takes back only prints not started yet, which it may have been
+      # since the caller looked.
       def give_back(print, by:, comment: nil)
         change_print(print) do |print_request|
           allow(by.nil? || access(by).holds?(print) || access(by).manages?)
           missing = print.printed? && access(by).manages?
-          refuse("Only a print that isn't finished can go back in the queue.") unless print.taken? || print.printing? || missing
+          returnable = print.taken? || (by.present? && (print.printing? || missing))
+          refuse("Only a print that isn't finished can go back in the queue.") unless returnable
 
           print.update!(status: :given_back, given_back_at: Time.current)
           log(print_request, :given_back, by: by, prints: print, comment: comment)
