@@ -3,6 +3,8 @@ module PrintQueue
   # print goes through. A step takes one print (:id) or several (ids[]), and
   # moves all of them or none.
   class PrintsController < BaseController
+    include PrintDetails
+
     # What a step does, for "2 × Bracket can't be started".
     STEP_WORDS = {
       start?: "started", printed?: "marked as printed", drop_off?: "dropped off", expected?: "given a new date",
@@ -82,8 +84,7 @@ module PrintQueue
       each_print(:problem?) do |print|
         PrintQueue::Actions.problem(print, by: current_person, comment: params[:comment], quantity: params[:quantity], fix: params[:fix].presence || :again)
       end
-      notice = params[:fix] == "design" ? "Problem reported. Upload the fixed file when it's ready." : "Problem reported. It's back in the queue."
-      done notice, fallback: request_path
+      done problem_notice, fallback: request_path
     end
 
     private
@@ -150,6 +151,15 @@ module PrintQueue
       @prints.first.taken? ? "It's still yours to print again." : "#{names(@prints)} went back in the queue."
     end
 
+    # A part whose file was cleared waits for a new one, whichever fix was
+    # chosen.
+    def problem_notice
+      return "Problem reported. Upload the fixed file when it's ready." if params[:fix] == "design"
+      return "Problem reported. Upload a file for it, so it can be printed again." if @prints.any? { |print| print.print_part.reload.waiting_for_file? }
+
+      "Problem reported. It's back in the queue."
+    end
+
     # One of the quick picks (a date), or the date typed beside "Pick a date".
     def ready_date
       params[:expected_on] == "pick" ? params[:picked_on] : params[:expected_on]
@@ -163,7 +173,6 @@ module PrintQueue
 
     def prints_of_others
       policy_scope(PrintJob).in_hand.where.not(person_id: current_person.id)
-        .includes(:person, :printer, :print_file, print_part: %i[print_request print_material print_color print_strength print_files])
         .order(Arel.sql("expected_on ASC NULLS LAST"), :taken_at, :id)
     end
 
@@ -173,17 +182,10 @@ module PrintQueue
       parts = requests.to_h { |print_request| [ print_request, print_request.print_parts.select { |part| part.to_take.positive? } ] }
       @materials = parts.values.flatten.filter_map(&:print_material).uniq.sort_by { |material| [ material.position, material.name ] }
       @no_material = parts.values.flatten.any? { |part| part.print_material.nil? }
-      @material_id = params[:material_id].presence_in([ *@materials.map(&:id), "none" ])
+      @material_id = params[:material_id].presence_in([ *@materials.map(&:id), ("none" if @no_material) ])
       return requests if @material_id.nil?
 
       requests.select { |print_request| parts[print_request].any? { |part| (part.print_material_id || "none") == @material_id } }
-    end
-
-    # What a row shows beyond what WaitingOn loads, in one go for them all.
-    def with_details(prints)
-      ActiveRecord::Associations::Preloader.new(records: prints, associations: [ :person,
-        { print_part: [ { print_request: %i[requested_by print_parts] }, { print_files: { file_attachment: :blob } } ] } ]).call
-      prints
     end
   end
 end

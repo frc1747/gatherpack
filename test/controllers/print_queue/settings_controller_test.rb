@@ -74,6 +74,19 @@ class PrintQueue::SettingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "months to keep files are refused unless they're read back as typed" do
+    with_print_queue(@world) do
+      as @world.admin
+      %w[00012 0 0000 12345 1.5].each do |months|
+        save(prints_keep_files_months: months)
+        assert_response :unprocessable_content, months
+      end
+      assert_equal 12, PrintQueue::Config.keep_files_months
+      save(prints_keep_files_months: "0018")
+      assert_equal 18, PrintQueue::Config.keep_files_months
+    end
+  end
+
   test "a saved team that's gone doesn't block the rest" do
     gone = SecureRandom.uuid
     with_print_queue(@world, prints_requesters: gone) do

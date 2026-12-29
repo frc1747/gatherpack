@@ -121,6 +121,22 @@ class PrintQueue::PrintsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a filter with nothing left in it shows everything again" do
+    with_print_queue(@world) do
+      petg = PrintMaterial.find_by!(name: "PETG")
+      open_print_request(@world, title: "Petg one", parts: [ { name: "A", print_material_id: petg.id } ])
+      last = open_print_request(@world, title: "Any one")
+      as @world.printer_a
+      get print_queue_prints_path(material_id: "none")
+      assert_select "#waiting_requests .list-group-item", 1
+
+      take(last)
+      get print_queue_prints_path(material_id: "none")
+      assert_select "select[name=material_id] option[selected]", 0
+      assert_select "#waiting_requests .list-group-item", /Petg one/
+    end
+  end
+
   test "only managers see prints others have, and the queries don't grow with the queue" do
     with_print_queue(@world) do
       print = print_at(@world, :printing, by: @world.printer_b)
@@ -328,6 +344,21 @@ class PrintQueue::PrintsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a problem says what's needed to print it again" do
+    with_print_queue(@world) do
+      print = print_at(@world, :collected)
+      as @world.requester
+      post problem_print_queue_print_path(print), params: { comment: "Cracked", fix: "again" }
+      assert_equal "Problem reported. It's back in the queue.", flash[:notice]
+
+      cleared = print_at(@world, :collected)
+      cleared.print_part.current_file.file.purge
+      post problem_print_queue_print_path(cleared), params: { comment: "Cracked", fix: "again" }
+      assert cleared.print_part.reload.waiting_for_file?
+      assert_equal "Problem reported. Upload a file for it, so it can be printed again.", flash[:notice]
+    end
+  end
+
   test "several move on together, or none do" do
     with_print_queue(@world) do
       first = print_at(@world, :taken)
@@ -428,14 +459,5 @@ class PrintQueue::PrintsControllerTest < ActionDispatch::IntegrationTest
       get print_queue_prints_path
       assert_select "#my_prints", /Made from version 1. Version 2 is newer./
     end
-  end
-
-  private
-
-  def queries_for(&block)
-    count = 0
-    counter = ->(*, payload) { count += 1 unless payload[:cached] || payload[:name].in?(%w[SCHEMA TRANSACTION]) }
-    ActiveSupport::Notifications.subscribed(counter, "sql.active_record", &block)
-    count
   end
 end

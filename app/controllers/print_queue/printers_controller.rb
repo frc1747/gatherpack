@@ -2,6 +2,8 @@ module PrintQueue
   # The print team's printers. Everyone on it adds and looks after their
   # own; managers look after the group's and everyone's.
   class PrintersController < BaseController
+    include PrintDetails
+
     FIELDS = %i[name model bed_x bed_y bed_z nozzle note taking_prints active].freeze
 
     before_action :set_printer, only: %i[show edit update destroy]
@@ -21,9 +23,9 @@ module PrintQueue
 
     # GET /print_queue/printers/1
     def show
-      prints = policy_scope(PrintJob).where(printer: @printer).includes(:person, print_part: :print_request)
-      @current = prints.printing.order(:started_at)
-      @printed = prints.where.not(printed_at: nil).order(printed_at: :desc).page(params[:page])
+      prints = policy_scope(PrintJob).where(printer: @printer)
+      @current = with_details(prints.printing.order(:started_at))
+      @printed = prints.includes(:person, print_part: { print_request: :print_parts }).where.not(printed_at: nil).order(printed_at: :desc).page(params[:page])
     end
 
     # GET /print_queue/printers/new

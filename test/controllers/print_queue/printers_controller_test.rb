@@ -113,6 +113,26 @@ class PrintQueue::PrintersControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the queries on its page don't grow with its prints" do
+    with_print_queue(@world) do
+      add_some = lambda do
+        3.times do
+          prints = Array.new(2) { PrintQueue::Actions.take(open_print_request(@world), by: @world.printer_a, expected_on: Date.current, printer: @group).first }
+          PrintQueue::Actions.start(prints.first, by: @world.printer_a)
+          PrintQueue::Actions.printed(prints.last, by: @world.printer_a)
+        end
+      end
+      as @world.print_manager
+      add_some.call
+      get print_queue_printer_path(@group)
+      few = queries_for { get print_queue_printer_path(@group) }
+      add_some.call
+      assert_equal few, queries_for { get print_queue_printer_path(@group) }
+      assert_select "#on_it_now .list-group-item", 6
+      assert_select "#printed_on_it tbody tr", 6
+    end
+  end
+
   test "its page shows what's on it and what it has printed, and it's retired rather than deleted" do
     with_print_queue(@world) do
       done = PrintQueue::Actions.take(open_print_request(@world, title: "Finished one"), by: @world.printer_a, expected_on: Date.current, printer: @group).first

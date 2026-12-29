@@ -46,7 +46,7 @@ module PrintQueue
         messages << "Who can ask: choose teams from the list." if Team.where(id: added).count < added.size
       end
       messages << "3D print notices: choose one of the options." if changed.key?(:prints_notices) && !changed[:prints_notices].in?(PrintQueue::Config::NOTICES)
-      if changed[:prints_keep_files_months].present? && !changed[:prints_keep_files_months].match?(/\A0*[1-9]\d{0,3}\z/)
+      if changed[:prints_keep_files_months].present? && !changed[:prints_keep_files_months].match?(/\A(?=.*[1-9])\d{1,4}\z/)
         messages << "Keep files for: use a whole number of months, or leave it blank to keep them."
       end
       messages
