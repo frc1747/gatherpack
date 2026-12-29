@@ -32,7 +32,7 @@ class Orders::ApprovalFlagsTest < ActiveSupport::TestCase
     end
   end
 
-  test "a needed-by date in the past or within three days is flagged; a later one isn't" do
+  test "a due date in the past or within three days is flagged; a later one isn't" do
     with_orders(@world) do
       today = Date.new(2026, 3, 10)
       order_request = submitted_request(@world, purpose: "Kit")

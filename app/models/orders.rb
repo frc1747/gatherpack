@@ -143,6 +143,13 @@ module Orders
     I18n.t("errors.messages.less_than_or_equal_to", count: Money.new(MAX_PRICE_CENTS).format)
   end
 
+  # When a request is due, for the middle of a notice's sentence: "ASAP, due
+  # by Tue Jan 6", or "no due date" for one sent before a date was needed.
+  def self.due_text(order_request)
+    due = order_request.needed_by ? "due by #{order_request.needed_by.strftime("%a %b %-d")}" : "no due date"
+    order_request.asap? ? "ASAP, #{due}" : due
+  end
+
   def self.enabled?
     GatherPack::Features.enabled?(:orders)
   end

@@ -20,6 +20,7 @@
                   <strong><%= todo.order_request.display_title %></strong><br>
                   <small class="text-muted">
                     <%= todo.kind == :reapprove ? "Needs re-approval" : "#{todo.order_request.total.format} · #{todo.order_request.team.name}" %>
+                    · <%= order_due_text(todo.order_request) %> <%= order_asap_badge(todo.asap) %>
                   </small>
                 </span>
                 <span class="btn btn-sm btn-outline-primary">Review</span>
@@ -28,7 +29,10 @@
               <%= link_to orders_request_path(todo.order_request), class: "list-group-item list-group-item-action d-flex justify-content-between align-items-center" do %>
                 <span>
                   <strong><%= todo.order_request.display_title %></strong><br>
-                  <small class="text-muted"><%= truncate(todo.comment.to_s, length: 80) %></small>
+                  <small class="text-muted">
+                    <%= truncate(todo.comment.to_s, length: 80) %>
+                    · <%= order_due_text(todo.order_request) %> <%= order_asap_badge(todo.asap) %>
+                  </small>
                 </span>
                 <span class="btn btn-sm btn-outline-primary">Update</span>
               <% end %>
@@ -36,7 +40,8 @@
               <%= link_to to_buy_orders_purchases_path, class: "list-group-item list-group-item-action d-flex justify-content-between align-items-center" do %>
                 <span>
                   <strong><%= pluralize(todo.count, "item") %> to buy</strong>
-                  <% if todo.needed_by %><br><small class="text-muted">Earliest needed <%= l todo.needed_by, format: :short %></small><% end %>
+                  <%= order_asap_badge(todo.asap) %>
+                  <% if todo.needed_by %><br><small class="text-muted">Earliest due by <%= l todo.needed_by, format: :short %></small><% end %>
                 </span>
                 <span class="btn btn-sm btn-outline-primary">Open To buy</span>
               <% end %>
@@ -44,13 +49,17 @@
               <%= link_to orders_request_path(todo.order_request), class: "list-group-item list-group-item-action d-flex justify-content-between align-items-center" do %>
                 <span>
                   <strong><%= todo.order_request.display_title %></strong><br>
-                  <small class="text-muted">Problem with a delivery</small>
+                  <small class="text-muted">Problem with a delivery · <%= order_due_text(todo.order_request) %> <%= order_asap_badge(todo.asap) %></small>
                 </span>
                 <span class="btn btn-sm btn-outline-primary">Resolve</span>
               <% end %>
             <% when :receive %>
               <%= link_to orders_deliveries_path(mine: 1), class: "list-group-item list-group-item-action d-flex justify-content-between align-items-center" do %>
-                <strong><%= pluralize(todo.count, "item") %> to receive</strong>
+                <span>
+                  <strong><%= pluralize(todo.count, "item") %> to receive</strong>
+                  <%= order_asap_badge(todo.asap) %>
+                  <% if todo.needed_by %><br><small class="text-muted">Earliest due by <%= l todo.needed_by, format: :short %></small><% end %>
+                </span>
                 <span class="btn btn-sm btn-outline-primary">Receive</span>
               <% end %>
             <% end %>
@@ -63,7 +72,10 @@
           <div class="list-group">
             <% waiting.active_requests.first(5).each do |order_request| %>
               <%= link_to orders_request_path(order_request), class: "list-group-item list-group-item-action d-flex justify-content-between align-items-center" do %>
-                <span><%= order_request.display_title %></span>
+                <span>
+                  <%= order_request.display_title %> <%= order_asap_badge(order_request.asap?) %>
+                  <% if (due = order_due_text(order_request)) %><br><small class="text-muted"><%= due %></small><% end %>
+                </span>
                 <small class="text-muted"><%= order_request_status_text(order_request) %></small>
               <% end %>
             <% end %>

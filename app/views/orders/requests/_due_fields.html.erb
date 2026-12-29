@@ -1,0 +1,23 @@
+<%# locals: (f:, order_request:, due_error: nil) %>
+<%# Due by and ASAP on the request form. A date already saved that has passed
+    stays allowed in the box, so it doesn't stop other changes saving;
+    sending checks it. %>
+<% today = Date.current %>
+<div class="d-flex flex-wrap align-items-start column-gap-3 mb-3">
+  <div>
+    <%= f.label :needed_by, "Due by", class: "form-label" %>
+    <%= f.date_field :needed_by, min: [ today, order_request.needed_by_in_database ].compact.min,
+          class: [ "form-control", { "is-invalid" => due_error } ],
+          aria: { describedby: "order_request_due_error", invalid: (true if due_error) },
+          data: { order_form_target: "neededBy" } %>
+  </div>
+  <div>
+    <%# As tall as the date's label, so the tick lines up with its box. %>
+    <div class="form-label" aria-hidden="true">&nbsp;</div>
+    <div class="form-check">
+      <%= f.check_box :asap, class: "form-check-input" %>
+      <%= f.label :asap, "ASAP", class: "form-check-label" %>
+    </div>
+  </div>
+  <div id="order_request_due_error" class="w-100 small text-danger" data-order-form-target="dueError" role="alert"><%= due_error %></div>
+</div>

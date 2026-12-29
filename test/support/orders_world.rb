@@ -151,15 +151,21 @@ module OrdersWorld
   end
 
   # A submitted request from the world's requester with the given lines
-  # (OrderLine attributes; a price in dollars as :price).
-  def submitted_request(world, lines: [ { description: "Gear", price: 10 } ], by: world.requester, team: world.robotics, **attributes)
-    order_request = draft_request(world, lines: lines, by: by, team: team, **attributes)
+  # (OrderLine attributes; a price in dollars as :price). needed_by: nil is
+  # one sent before a due date was needed, and a past date one whose date
+  # has gone by since: neither can be sent now, so they're set afterwards.
+  def submitted_request(world, lines: [ { description: "Gear", price: 10 } ], by: world.requester, team: world.robotics,
+    needed_by: Date.current + 30, **attributes)
+    sendable = OrderRequest.due_error(needed_by).nil?
+    order_request = draft_request(world, lines: lines, by: by, team: team, needed_by: sendable ? needed_by : Date.current, **attributes)
     order_request.submit!(by: by)
+    order_request.update_columns(needed_by: needed_by) unless sendable
     order_request.reload
   end
 
-  def draft_request(world, lines: [ { description: "Gear", price: 10 } ], by: world.requester, team: world.robotics, **attributes)
-    OrderRequest.draft_for(person: by, team: team, lines: lines.map { |line| line_attributes(line) }, **attributes)
+  def draft_request(world, lines: [ { description: "Gear", price: 10 } ], by: world.requester, team: world.robotics,
+    needed_by: Date.current + 30, **attributes)
+    OrderRequest.draft_for(person: by, team: team, lines: lines.map { |line| line_attributes(line) }, needed_by: needed_by, **attributes)
   end
 
   def approved_request(world, lines: [ { description: "Gear", price: 10 } ], approver: nil, **attributes)

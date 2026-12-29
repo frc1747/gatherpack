@@ -23,7 +23,7 @@ class OrderNotices
   def submitted(order_request, by: nil)
     deliver(hearing_now(approvers_now(order_request)), "To approve: #{order_request.display_title}", by: by) do
       "<p>#{h(order_request.requested_by.display_name)} asked for #{h(summary(order_request))} " \
-        "for #{h(order_request.team.name)}#{h(needed_by_text(order_request))}. It's waiting for your decision.</p>#{details(order_request)}"
+        "for #{h(order_request.team.name)}, #{h(Orders.due_text(order_request))}. It's waiting for your decision.</p>#{details(order_request)}"
     end
   end
 
@@ -31,7 +31,7 @@ class OrderNotices
   def step_approved(order_request, by: nil)
     deliver(hearing_now(approvers_now(order_request)), "To approve: #{order_request.display_title}", by: by) do
       "<p>#{h(by&.display_name || "An approver")} approved #{h(order_request.display_title)} for " \
-        "#{h(order_request.team.name)}. It's now waiting for your decision.</p>#{details(order_request)}"
+        "#{h(order_request.team.name)}, #{h(Orders.due_text(order_request))}. It's now waiting for your decision.</p>#{details(order_request)}"
     end
   end
 
@@ -50,7 +50,7 @@ class OrderNotices
     end
     told + deliver(hearing_now(Orders::Recipients.buyers(order_request.team_id)), "To buy: #{order_request.display_title}", by: by) do
       "<p>#{h(order_request.display_title)} for #{h(order_request.team.name)} was approved and is ready to buy" \
-        "#{h(needed_by_text(order_request))}.</p>#{details(order_request)}#{choice_link}"
+        ", #{h(Orders.due_text(order_request))}.</p>#{details(order_request)}#{choice_link}"
     end
   end
 
@@ -116,21 +116,20 @@ class OrderNotices
     end
   end
 
-  # Needed within 3 days with nothing ordered: whoever holds it, the
+  # Due within 3 days with nothing ordered: whoever holds it, the
   # approvers while it's undecided, the buyers once approved. Urgent, so it
   # goes to everyone who didn't choose off.
   def needed_soon(order_request)
     holders = order_request.submitted? ? approvers_now(order_request) : Orders::Recipients.buyers(order_request.team_id)
     deliver(hearing_now(holders, urgent: true), "Needed soon: #{order_request.display_title}") do
-      "<p>#{h(order_request.display_title)} is needed by #{h(order_request.needed_by.strftime("%a %b %-d"))} and nothing is " \
-        "ordered yet.</p>#{details(order_request)}"
+      "<p>#{h(order_request.display_title)} is #{h(Orders.due_text(order_request))}, and nothing is ordered yet.</p>#{details(order_request)}"
     end
   end
 
   # Submitted and undecided for 5 days: the approvers on its current step.
   def undecided(order_request)
     deliver(hearing_now(approvers_now(order_request)), "Still waiting: #{order_request.display_title}") do
-      "<p>#{h(order_request.display_title)} has been waiting for a decision since " \
+      "<p>#{h(order_request.display_title)} (#{h(Orders.due_text(order_request))}) has been waiting for a decision since " \
         "#{h(local(order_request.submitted_at).strftime("%a %b %-d"))}.</p>#{details(order_request)}"
     end
   end
@@ -198,10 +197,6 @@ class OrderNotices
   # Times shown in the app's time zone, as sign-up notices do.
   def local(time)
     time.in_time_zone(Settings[:time_zone].presence || "UTC")
-  end
-
-  def needed_by_text(order_request)
-    order_request.needed_by ? ", needed by #{order_request.needed_by.strftime("%a %b %-d")}" : ""
   end
 
   def expected_text(date)

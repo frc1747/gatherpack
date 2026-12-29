@@ -50,6 +50,7 @@ class OrderRequestsSystemTest < ApplicationSystemTestCase
       assert_no_text "Not saved yet"
       assert_equal 2, saved_lines.call
 
+      fill_in "Due by", with: Date.current + 7
       click_button "Submit for approval"
       assert_text "Sent for approval"
       assert OrderRequest.find_by!(requested_by: @world.requester).submitted?
@@ -107,6 +108,7 @@ class OrderRequestsSystemTest < ApplicationSystemTestCase
 
       assert_no_sideways_scroll
       assert_equal "fixed", evaluate_script("getComputedStyle(document.querySelector('.orders-bar-fixed')).position")
+      fill_in "Due by", with: Date.current + 7
       click_button "Submit for approval"
 
       assert_text "Sent for approval"
@@ -136,6 +138,7 @@ class OrderRequestsSystemTest < ApplicationSystemTestCase
       assert_text "Photo saved"
 
       assert_no_sideways_scroll
+      fill_in "Due by", with: Date.current + 7
       click_button "Submit for approval"
 
       assert_text "Waiting for approval"
@@ -145,6 +148,55 @@ class OrderRequestsSystemTest < ApplicationSystemTestCase
       assert line.not_sure?
       assert line.photo.attached?
       assert_selector "img.orders-line-photo"
+    end
+  end
+
+  test "a new request saves its date and ASAP; a past date is refused beside its box and the rest still saves" do
+    with_orders(@world) do
+      sign_in @world.requester.user
+      visit new_orders_request_path
+
+      fill_in "What is it?", with: "Spare gear"
+      fill_in "Due by", with: Date.current - 1
+      assert_selector "#order_request_due_error", text: "Choose today or later."
+      assert_text "Draft saved, except the due date."
+      assert_field "Due by", with: (Date.current - 1).iso8601
+      draft = OrderRequest.find_by!(requested_by: @world.requester)
+      assert_equal "Spare gear", draft.order_lines.sole.description
+      assert_nil draft.needed_by
+
+      # The browser's own check on the date doesn't stop a draft.
+      click_button "Save draft"
+      assert_text "Saved, except the due date. Choose today or later."
+      assert_field "Due by", with: (Date.current - 1).iso8601
+
+      check "ASAP"
+      fill_in "Due by", with: Date.current + 3
+      assert_selector "[data-order-form-target=status]", exact_text: "Draft saved"
+      assert_no_selector "#order_request_due_error", text: "Choose today or later."
+      assert_equal [ Date.current + 3, true ], draft.reload.values_at(:needed_by, :asap)
+      assert_no_sideways_scroll
+
+      click_button "Submit for approval"
+      assert_selector ".badge", text: "ASAP"
+      assert_predicate draft.reload, :submitted?
+    end
+  end
+
+  test "submitting without a date asks for one and keeps what was typed" do
+    with_orders(@world) do
+      sign_in @world.requester.user
+      visit new_orders_request_path
+
+      fill_in "What is it?", with: "Spare gear"
+      click_button "Submit for approval"
+
+      assert_selector "#order_request_due_error", text: "Choose a due date."
+      assert_field "What is it?", with: "Spare gear"
+      assert_field "Due by", with: ""
+      fill_in "Due by", with: Date.current
+      click_button "Submit for approval"
+      assert_text "Sent for approval"
     end
   end
 

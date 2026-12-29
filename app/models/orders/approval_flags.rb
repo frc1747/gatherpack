@@ -1,8 +1,8 @@
 # What the approve screen marks for an approver to check (spec §3.3):
 # items from a store that isn't preferred, from another store, or with no
 # store chosen; items without a link or part number, or without a price; a
-# request with no purpose, one needed soon or already past, and one with
-# no funding source. The funding picture (restriction, what would remain,
+# request with no purpose, one that is ASAP, one due soon or already past,
+# and one with no funding source. The funding picture (restriction, what would remain,
 # dates) is shown beside these on the request page.
 #
 # Works on loaded lines and vendors, so the To approve list can flag many
@@ -11,8 +11,8 @@ module Orders
   class ApprovalFlags
     Flag = Struct.new(:key, :text, :line, keyword_init: true)
 
-    # A needed_by this close counts as soon: the same 3 days as the
-    # needed-by notice (spec §3.11). Vendors carry no lead time.
+    # A due date this close counts as soon: the same 3 days as the
+    # needed-soon notice (spec §3.11). Vendors carry no lead time.
     SOON_DAYS = 3
 
     include Enumerable
@@ -35,11 +35,12 @@ module Orders
     def request_flags
       flags = []
       flags << Flag.new(key: :no_purpose, text: "No reason given") if order_request.purpose.blank?
+      flags << Flag.new(key: :asap, text: "ASAP") if order_request.asap?
       needed_by = order_request.needed_by
       if needed_by && needed_by < @today
-        flags << Flag.new(key: :past, text: "Needed by #{I18n.l(needed_by, format: :short)}, which has passed")
+        flags << Flag.new(key: :past, text: "Due #{I18n.l(needed_by, format: :short)}, which has passed")
       elsif needed_by && needed_by <= @today + SOON_DAYS
-        flags << Flag.new(key: :soon, text: "Needed by #{I18n.l(needed_by, format: :short)}")
+        flags << Flag.new(key: :soon, text: "Due #{I18n.l(needed_by, format: :short)}")
       end
       if order_request.live_lines.any? { |line| line.effective_funding_source_id.nil? }
         flags << Flag.new(key: :no_funding, text: "No funding source")

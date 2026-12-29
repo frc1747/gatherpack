@@ -34,12 +34,13 @@ module Orders
 
     # POST /orders/requests
     # Saves a new draft (autosave sends JSON), and submits it when the
-    # form's Submit button sent it.
+    # form's Submit button sent it. A due date that can't be used doesn't
+    # stop the draft saving: the form comes back saying so.
     def create
       @order_request = authorize OrderRequest.new(requested_by: current_person, team: default_team)
-      @form = Orders::RequestForm.new(@order_request, by: current_person, params: request_params)
+      @form = Orders::RequestForm.new(@order_request, by: current_person, params: request_params, keep_draft: true)
       if request.format.json? && @form.blank?
-        render json: { skipped: true }
+        render json: { skipped: true, due_error: @form.due_error }
       elsif @form.save
         @order_request = @form.order_request
         saved
@@ -59,7 +60,7 @@ module Orders
     # PATCH /orders/requests/1
     def update
       authorize @order_request, submit_policy if submitting?
-      @form = Orders::RequestForm.new(@order_request, by: current_person, params: request_params)
+      @form = Orders::RequestForm.new(@order_request, by: current_person, params: request_params, keep_draft: true)
       if @form.save
         saved
       else
@@ -172,7 +173,9 @@ module Orders
       respond_to do |format|
         format.json { render json: autosave_json }
         format.html do
-          if submitting?
+          if @form.due_error
+            show_saved_form(submitting? ? @form.due_error : "Saved, except the due date. #{@form.due_error}")
+          elsif submitting?
             send_for_approval
           else
             redirect_to (@order_request.draft? ? edit_orders_request_path(@order_request) : orders_request_path(@order_request)),
@@ -193,17 +196,27 @@ module Orders
         redirect_to orders_request_path(@order_request), notice: "Saved"
       end
     rescue Orders::Refused, ActiveRecord::RecordInvalid => e
-      flash.now[:alert] = e.is_a?(Orders::Refused) ? e.message : e.record.errors.full_messages.to_sentence
+      show_saved_form(e.is_a?(Orders::Refused) ? e.message : e.record.errors.full_messages.to_sentence)
+    end
+
+    # The saved request's form again, with why it wasn't sent or which part
+    # wasn't saved, and the due date as it was typed.
+    def show_saved_form(message)
+      flash.now[:alert] = message
       @order_request = OrderRequest.find(@order_request.id)
+      @form.show_typed(@order_request)
+      @due_error = @form.due_error || ([ message ] & OrderRequest::DUE_ERRORS).first
       render :edit, status: :unprocessable_entity
     end
 
     def not_saved(template)
       respond_to do |format|
-        format.json { render json: { errors: @form.errors }, status: :unprocessable_entity }
+        format.json { render json: { errors: @form.errors, due_error: @form.due_error }, status: :unprocessable_entity }
         format.html do
           flash.now[:alert] = @form.errors.to_sentence
           @lines = @form.display_lines
+          @form.show_typed(@order_request)
+          @due_error = @form.due_error || (@form.errors & OrderRequest::DUE_ERRORS).first
           render template, status: :unprocessable_entity
         end
       end
@@ -215,7 +228,8 @@ module Orders
         update_url: orders_request_path(@order_request),
         edit_url: edit_orders_request_path(@order_request),
         lines: @form.line_ids,
-        removed: @form.removed_keys
+        removed: @form.removed_keys,
+        due_error: @form.due_error
       }
     end
   end
