@@ -1,23 +1,33 @@
 import {
-  AmbientLight, Box3, DirectionalLight, Mesh, MeshStandardMaterial, OrbitControls, PerspectiveCamera, Scene, STLLoader, Vector3, WebGLRenderer
+  AmbientLight, Box3, BufferAttribute, BufferGeometry, DirectionalLight, Mesh, MeshStandardMaterial, OrbitControls, PerspectiveCamera, Scene, STLLoader, Vector3, WebGLRenderer
 } from "three"
 import { parse3mf } from "print_queue/three_mf"
 
 // Shows an STL or 3MF file in 3D, to turn and zoom. Loaded by
 // print_queue_preview_controller.js when someone asks for it.
 //
-//   const viewer = new ModelViewer(element, buffer, "stl")   // throws when it can't be shown
+//   const model = await readModel(buffer, "stl")   // fails when it can't be shown
+//   const viewer = new ModelViewer(element, model)   // so does this
 //   viewer.dispose()
 //
 const COLOR = "#5b9bd5"
 const FIELD_OF_VIEW = 40
+// As PrintQueue::PartSize::Stl reads them.
+const STL_HEADER = 84
+const STL_TRIANGLE = 50
+const MAX_LINE = 1024
+const VERTEX = /^\s*vertex\s+(\S+)\s+(\S+)\s+(\S+)\s*$/i
+
+export async function readModel(buffer, type) {
+  return type === "3mf" ? parse3mf(buffer, COLOR) : parseStl(buffer)
+}
 
 export class ModelViewer {
-  constructor(element, buffer, type) {
+  constructor(element, model) {
     this.element = element
     this.scene = new Scene()
+    this.model = model
     try {
-      this.model = type === "3mf" ? parse3mf(buffer, COLOR) : parseStl(buffer)
       this.scene.add(this.model)
       this.renderer = new WebGLRenderer({ antialias: true, alpha: true })
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
@@ -97,8 +107,32 @@ export class ModelViewer {
 }
 
 function parseStl(buffer) {
-  const geometry = new STLLoader().parse(buffer)
+  const geometry = binaryStl(buffer) ? new STLLoader().parse(buffer) : parseTextStl(buffer)
   // Worked out from the corners: many files leave them blank or wrong.
   geometry.computeVertexNormals()
   return new Mesh(geometry, new MeshStandardMaterial({ color: COLOR, roughness: 0.7 }))
+}
+
+// By its length: many binary files start with "solid" too, and a text one may
+// start with "SOLID" or a space.
+function binaryStl(buffer) {
+  return buffer.byteLength >= STL_HEADER && buffer.byteLength === STL_HEADER + STL_TRIANGLE * new DataView(buffer).getUint32(80, true)
+}
+
+// three.js reads text only in lower case, and looks through the whole file for
+// the end of each triangle, so one with many that don't end would hang the page.
+function parseTextStl(buffer) {
+  const text = new TextDecoder().decode(buffer)
+  const positions = []
+  for (let start = 0, end; start < text.length; start = end + 1) {
+    end = text.indexOf("\n", start)
+    if (end === -1) end = text.length
+    if (end - start >= MAX_LINE) throw new Error("A line is too long")
+
+    const corner = VERTEX.exec(text.slice(start, end))
+    if (corner) positions.push(Number(corner[1]), Number(corner[2]), Number(corner[3]))
+  }
+  if (positions.length % 9 !== 0 || !positions.every(Number.isFinite)) throw new Error("Not whole triangles")
+
+  return new BufferGeometry().setAttribute("position", new BufferAttribute(new Float32Array(positions), 3))
 }

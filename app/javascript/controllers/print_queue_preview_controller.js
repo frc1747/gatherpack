@@ -26,11 +26,14 @@ export default class extends Controller {
     const loading = this.loading = new AbortController()
     this.say("Loading…")
     try {
-      const [ { ModelViewer }, buffer ] = await Promise.all([ import("print_queue/model_viewer"), this.fetchFile(loading.signal) ])
+      const [ { ModelViewer, readModel }, buffer ] = await Promise.all([ import("print_queue/model_viewer"), this.fetchFile(loading.signal) ])
+      if (loading.signal.aborted) return
+
+      const model = await readModel(buffer, this.typeValue)
       if (loading.signal.aborted) return
 
       this.show("stage")
-      this.viewer = new ModelViewer(this.stageTarget, buffer, this.typeValue)
+      this.viewer = new ModelViewer(this.stageTarget, model)
       this.hintTarget.hidden = false
     } catch {
       if (!loading.signal.aborted) this.say("This file can't be shown here. Download it to look at it.")

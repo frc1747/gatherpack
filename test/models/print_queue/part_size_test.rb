@@ -80,6 +80,16 @@ class PrintQueue::PartSizeTest < ActiveSupport::TestCase
     assert_equal [ 10.0, 20.0, 30.0 ], read(three_mf(model_xml(objects, [ [ 1 ] ])), "a.3mf")
   end
 
+  test "an extension's own vertices aren't corners" do
+    slices = %(<s:slicestack xmlns:s="http://schemas.microsoft.com/3dmanufacturing/slice/2015/07" id="9">) +
+      %(<s:slice ztop="1"><s:vertices><s:vertex x="900" y="900"/></s:vertices></s:slice></s:slicestack>)
+    box = mesh_object(1, 10, 20, 30)
+    { "after" => [ box, slices ], "before" => [ slices, box ], "inside" => [ box.sub("</mesh>", "#{slices}</mesh>") ],
+      "a core one after" => [ box, %(<vertices><vertex x="900" y="900" z="900"/></vertices>) ] }.each do |where, resources|
+      assert_equal [ 10.0, 20.0, 30.0 ], read(three_mf(model_xml(resources, [ [ 1 ] ])), "a.3mf"), where
+    end
+  end
+
   test "objects in other models of the file" do
     root = model_xml(%(<object id="5"><components><component p:path="/3D/Objects/one.model" objectid="1"/></components></object>), [ [ 5 ] ])
     others = { "3D/Objects/one.model" => model_xml(mesh_object(1, 7, 8, 9), []) }

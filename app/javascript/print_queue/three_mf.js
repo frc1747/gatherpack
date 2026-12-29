@@ -1,10 +1,11 @@
-import { BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, MeshStandardMaterial, unzipSync } from "three"
+import { BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, MeshStandardMaterial } from "three"
+import { Zip } from "print_queue/zip"
 
 // Builds what a 3MF puts on the plate. three.js has a loader of its own, but
 // it looks objects up by id alone, and ids are only unique within one of the
 // file's models: with two models using the same id it draws the wrong part.
 //
-//   parse3mf(buffer, "#5b9bd5")   // => a Group; throws when it can't be shown
+//   parse3mf(buffer, "#5b9bd5")   // => a promise of a Group; fails when it can't be shown
 //
 // Parts show in their own colors, or the one given. Pictures wrapped around a
 // part aren't shown, and a file with a lattice, which this doesn't draw, is
@@ -20,7 +21,7 @@ const MAX_MODELS = 500
 // (330,000 corners and 660,000 triangles) takes a few seconds to open.
 const MAX_TAGS = 1_000_000
 const MAX_ATTRIBUTES = 5_000_000
-// Namespaces declared times tags. The browser looks a prefix up among all of
+// Namespaces declared times the tags and prefixes that are looked up among
 // them, so a small file with many of both would take minutes to read.
 const MAX_LOOKUPS = 20_000_000
 // Longer than any twelve numbers.
@@ -49,30 +50,31 @@ class ThreeMf {
     this.triangles = 0
   }
 
-  build() {
+  async build() {
     const group = new Group()
-    const root = this.rootPath()
-    for (const item of this.model(root).items) this.place(item, new Matrix4(), 1, group)
+    const root = await this.rootPath()
+    const { items } = await this.model(root)
+    for (const item of items) await this.place(item, new Matrix4(), 1, group)
     return group
   }
 
-  rootPath() {
-    const start = this.archive.has(START) ? this.archive.xml(START) : null
+  async rootPath() {
+    const start = this.archive.has(START) ? await this.archive.xml(START) : null
     const relationship = children(start, "Relationship").find((element) => element.getAttribute("Type") === MODEL_RELATIONSHIP)
     return entryKey(relationship?.getAttribute("Target") || USUAL_MODEL)
   }
 
   // One of the file's models: what its build places, and its own objects and
   // colors by id.
-  model(path) {
-    if (!this.models.has(path)) this.models.set(path, this.readModel(path))
+  async model(path) {
+    if (!this.models.has(path)) this.models.set(path, await this.readModel(path))
     return this.models.get(path)
   }
 
-  readModel(path) {
+  async readModel(path) {
     if (this.models.size >= MAX_MODELS) throw new Error("Too many models")
 
-    const element = this.archive.xml(path)
+    const element = await this.archive.xml(path)
     if (element.localName !== "model") throw new Error("Not a model")
     if (element.getElementsByTagNameNS("*", "beamlattice").length > 0) throw new Error("A lattice isn't drawn")
 
@@ -95,8 +97,8 @@ class ThreeMf {
   // An object as it's placed: { components } or { geometry, material,
   // triangles }. Read the first time it's used, and only then, as it can be
   // placed thousands of times. One this can't draw is refused, not left out.
-  object({ path, id }) {
-    const model = this.model(path)
+  async object({ path, id }) {
+    const model = await this.model(path)
     const object = model.objects.get(id)
     if (!object) throw new Error("No such object")
 
@@ -117,13 +119,13 @@ class ThreeMf {
   }
 
   // Adds the object an item or a component names, and everything in it.
-  place(placement, outer, depth, group) {
+  async place(placement, outer, depth, group) {
     if (depth > MAX_DEPTH || ++this.placed > MAX_PLACED) throw new Error("Too many objects")
 
-    const object = this.object(placement)
+    const object = await this.object(placement)
     const matrix = new Matrix4().multiplyMatrices(outer, placement.transform)
     if (object.components) {
-      for (const component of object.components) this.place(component, matrix, depth + 1, group)
+      for (const component of object.components) await this.place(component, matrix, depth + 1, group)
     } else {
       this.triangles += object.triangles
       if (this.triangles > MAX_TRIANGLES) throw new Error("Too many triangles")
@@ -199,24 +201,20 @@ class ThreeMf {
   }
 }
 
-// The zip, unpacked one file at a time as it's asked for.
+// The zip's models and the list that names the first, each read when it's
+// asked for.
 class Archive {
   constructor(buffer) {
-    this.bytes = new Uint8Array(buffer)
+    this.zip = new Zip(buffer)
     this.left = { bytes: MAX_UNPACKED, tags: MAX_TAGS, attributes: MAX_ATTRIBUTES, lookups: MAX_LOOKUPS }
     this.entries = new Map()
-    // Reads the listing only.
-    this.list(({ name, size, originalSize }) => {
-      const key = entryKey(name)
-      if (key !== START && !key.endsWith(".model")) return false
+    for (const entry of this.zip.entries()) {
+      const key = entryKey(entry.name)
+      if (key !== START && !key.endsWith(".model")) continue
       if (this.entries.has(key)) throw new Error("Two files with one name")
 
-      // A file that isn't compressed is copied whole, whatever size it
-      // claims. A compressed one gets only the room it claims, so one that
-      // lies comes out cut off.
-      this.entries.set(key, { name, bytes: Math.max(size, originalSize) })
-      return false
-    })
+      this.entries.set(key, entry)
+    }
   }
 
   has(path) {
@@ -224,27 +222,24 @@ class Archive {
   }
 
   // A file's top element.
-  xml(path) {
+  async xml(path) {
     const entry = this.entries.get(path)
     if (!entry) throw new Error(`No ${path}`)
 
-    this.spend("bytes", entry.bytes)
-    const bytes = this.list(({ name }) => name === entry.name)[entry.name]
+    const bytes = await this.zip.unpack(entry, (count) => this.spend("bytes", count))
     let tags = 0
     let attributes = 0
+    let prefixes = 0
     for (let at = 0; at < bytes.length; at++) {
       if (bytes[at] === 0x3c) tags++
       else if (bytes[at] === 0x3d) attributes++
+      else if (bytes[at] === 0x3a) prefixes++
     }
     this.spend("tags", tags)
     this.spend("attributes", attributes)
     const text = decode(bytes)
-    this.spend("lookups", tags * occurrences(text, "xmlns"))
+    this.spend("lookups", (tags + prefixes) * occurrences(text, "xmlns"))
     return parseXml(text)
-  }
-
-  list(filter) {
-    return unzipSync(this.bytes, { filter })
   }
 
   spend(what, count) {

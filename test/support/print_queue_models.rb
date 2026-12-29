@@ -61,13 +61,32 @@ module PrintQueueModels
     end.string
   end
 
-  # A zip whose files aren't compressed, say they're empty, and all are the
-  # same bytes, stored once.
-  def lying_zip(names, content)
-    header = ->(name) { [ 20, 0, 0, 0, 33, Zlib.crc32(content), content.bytesize, 0, name.bytesize, 0 ].pack("v5V3v2") }
+  # A zip whose files say they're empty, and all are the same bytes, there
+  # once. compression: 0 for as they are, 8 when content is deflated already.
+  def lying_zip(names, content, compression: 0)
+    header = ->(name) { [ 20, 0, compression, 0, 33, Zlib.crc32(content), content.bytesize, 0, name.bytesize, 0 ].pack("v5V3v2") }
     local = [ 0x04034b50 ].pack("V") + header.call(names.first) + names.first + content
     listing = names.map { |name| [ 0x02014b50, 20 ].pack("Vv") + header.call(name) + [ 0, 0, 0, 0, 0 ].pack("v3V2") + name }.join
     (local.b + listing.b + [ 0x06054b50, 0, 0, names.size, names.size, listing.bytesize, local.bytesize, 0 ].pack("Vv4V2v"))
+  end
+
+  # A zip of one file with its sizes and places in the large (zip64) form, as
+  # some programs write small ones too.
+  def large_form_zip(name, content)
+    packed = Zlib::Deflate.new(nil, -Zlib::MAX_WBITS).deflate(content, Zlib::FINISH)
+    header = [ 45, 0, 8, 0, 33, Zlib.crc32(content), 0xffffffff, 0xffffffff, name.bytesize ].pack("v5V3v")
+    sizes = [ content.bytesize, packed.bytesize ]
+    local = [ 0x04034b50 ].pack("V") + header + [ 20 ].pack("v") + name.b + [ 1, 16, *sizes ].pack("v2Q<2") + packed
+    listing = [ 0x02014b50, 45 ].pack("Vv") + header + [ 28, 0, 0, 0, 0, 0xffffffff ].pack("v4V2") + name.b + [ 1, 24, *sizes, 0 ].pack("v2Q<3")
+    large_end = [ 0x06064b50, 44, 45, 45, 0, 0, 1, 1, listing.bytesize, local.bytesize ].pack("VQ<v2V2Q<4")
+    locator = [ 0x07064b50, 0, local.bytesize + listing.bytesize, 1 ].pack("VVQ<V")
+    local + listing + large_end + locator + [ 0x06054b50, 0, 0, 0xffff, 0xffff, 0xffffffff, 0xffffffff, 0 ].pack("Vv4V2v")
+  end
+
+  # Deflated bytes that come out as this many times 258 of the letter a, all
+  # in one block, so there's no pause to stop at.
+  def endless_deflate(repeats)
+    [ "110" + "10010001" + "1100010100000" * repeats + "0000000" ].pack("b*")
   end
 
   # A form upload of these bytes.

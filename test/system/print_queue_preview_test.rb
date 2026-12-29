@@ -113,6 +113,52 @@ class PrintQueuePreviewTest < ApplicationSystemTestCase
     end
   end
 
+  test "a 3MF that unpacks to more than it says is stopped as it goes" do
+    assert_equal 258 * 1000 + 1, Zlib::Inflate.new(-Zlib::MAX_WBITS).inflate(endless_deflate(1000)).bytesize
+    with_print_queue(@world) do
+      visit_as @world.requester, print_queue_requests_path, DESKTOP
+      refused = meshes_of(lying_zip([ "3D/3dmodel.model" ], endless_deflate(2_000_000), compression: 8))
+      assert_match "Too many bytes", refused["problem"]
+      assert_operator refused["unpacked"], :<, 120.megabytes
+      # One that's small enough opens, whatever it says.
+      small = Zlib::Deflate.new(nil, -Zlib::MAX_WBITS).deflate(model_xml(solid_box(1, 1, 1, 1), [ [ 1 ] ]), Zlib::FINISH)
+      assert_equal 1, meshes_of(lying_zip([ "3D/3dmodel.model" ], small, compression: 8))["boxes"].size
+      assert meshes_of(lying_zip([ "3D/3dmodel.model" ], small.byteslice(0, 100), compression: 8))["problem"], "cut off"
+    end
+  end
+
+  test "a 3MF whose zip is in the large form" do
+    bytes = large_form_zip("3D/3dmodel.model", model_xml(solid_box(1, 1, 2, 3), [ [ 1 ] ]))
+    assert_equal [ 1.0, 2.0, 3.0 ], PrintQueue::PartSize.read(model_upload(bytes, "a.3mf").path, "a.3mf")
+    with_print_queue(@world) do
+      visit_as @world.requester, print_queue_requests_path, DESKTOP
+      assert_equal [ { "from" => [ 0, 0, 0 ], "to" => [ 1, 2, 3 ] } ], meshes_of(bytes)["boxes"]
+    end
+  end
+
+  test "a text STL shows in any case, however it starts" do
+    text = text_stl(box_corners(10, 20, 30).values_at(0, 1, 2, 3, 6, 7))
+    with_print_queue(@world) do
+      visit_as @world.requester, print_queue_requests_path, DESKTOP
+      [ text, text.upcase, "\n      \t#{text}", text.gsub("\n", "\r\n").gsub(/^(?=vertex)/, "    ") ].each do |bytes|
+        assert_equal [ 10.0, 20.0, 30.0 ], PrintQueue::PartSize.read(model_upload(bytes, "a.stl").path, "a.stl")
+        assert_equal [ { "from" => [ 0, 0, 0 ], "to" => [ 10, 20, 30 ] } ], meshes_of(bytes, "stl")["boxes"]
+      end
+      assert_equal [ { "from" => [ 0, 0, 0 ], "to" => [ 3, 4, 5 ] } ], meshes_of(binary_stl(3, 4, 5, header: "solid part"), "stl")["boxes"]
+      show_file text.upcase, "model.stl"
+    end
+  end
+
+  test "a text STL whose triangles don't end is read once" do
+    unended = text_stl([ [ 0, 0, 0 ], [ 1, 0, 0 ], [ 0, 1, 1 ] ]).sub("endsolid") { "#{"facet normal 0 0 0\n" * 200_000}endsolid" }
+    with_print_queue(@world) do
+      visit_as @world.requester, print_queue_requests_path, DESKTOP
+      drawn = meshes_of(unended, "stl")
+      assert_equal 1, drawn["boxes"].size
+      assert_operator drawn["milliseconds"], :<, 3000
+    end
+  end
+
   test "a 3MF with too many tags is refused before it's read, over all its models" do
     tags = ->(count) { solid_box(1, 1, 1, 1) + "<x/>" * count }
     split = %(<object id="1"><components><component p:path="/3D/a.model" objectid="1"/><component p:path="/3D/b.model" objectid="1"/></components></object>)
@@ -128,9 +174,16 @@ class PrintQueuePreviewTest < ApplicationSystemTestCase
 
   test "a 3MF with many namespaces and many tags is refused before it's read" do
     crowded = ->(names, tags) { solid_box(1, 1, 1, 1) + "<x #{(1..names).map { |n| %(xmlns:a#{n}="u#{n}") }.join(" ")}>#{"<a1:x/>" * tags}</x>" }
+    prefixed = %(<x #{(1..200).map { |n| %(a1:p#{n}="") }.join(" ")}/>)
     with_print_queue(@world) do
       visit_as @world.requester, print_queue_requests_path, DESKTOP
       assert_match "Too many lookups", meshes_of(three_mf(model_xml(crowded.call(2_000, 50_000), [ [ 1 ] ])))["problem"]
+      # Few tags, with many attributes to look up.
+      many = crowded.call(1_000, 0).sub("></x>") { ">#{prefixed * 500}</x>" }
+      assert_match "Too many lookups", meshes_of(three_mf(model_xml(many, [ [ 1 ] ])))["problem"]
+      # An ordinary large file's attributes have no prefix.
+      plain = crowded.call(8, 0).sub("></x>") { ">#{'<x a="" b="" c="" d=""/>' * 600_000}</x>" }
+      assert_equal 1, meshes_of(three_mf(model_xml(plain, [ [ 1 ] ])))["boxes"].size
       assert_equal 1, meshes_of(three_mf(model_xml(crowded.call(8, 50_000), [ [ 1 ] ])))["boxes"].size
     end
   end
@@ -299,34 +352,42 @@ class PrintQueuePreviewTest < ApplicationSystemTestCase
   end
 
   # Opens the preview of a file, on a request of its own.
-  def show_file(bytes)
+  def show_file(bytes, name = "model.3mf")
     draft = draft_print_request(@world, parts: [])
-    PrintQueue::Actions.add_part(draft, { name: "Model" }, by: @world.requester, upload: model_upload(bytes, "model.3mf"))
+    PrintQueue::Actions.add_part(draft, { name: "Model" }, by: @world.requester, upload: model_upload(bytes, name))
     visit_as @world.requester, print_queue_request_path(draft), DESKTOP
     press "View Model in 3D"
     assert_selector "canvas"
   end
 
-  # { "boxes" => where each mesh of a 3MF is, "milliseconds" => how long it
-  # took } as the preview builds it, or { "problem" => why it doesn't }.
-  def meshes_of(bytes)
+  # { "boxes" => where each mesh of a file is, "milliseconds" => how long it
+  # took } as the preview builds it, or { "problem" => why it
+  # doesn't }, and "unpacked" => how many bytes came out of the zip.
+  def meshes_of(bytes, type = "3mf")
     # A large file takes longer than a page does.
     script = <<~JS
-      const [ encoded, done ] = arguments
+      const [ encoded, type, done ] = arguments
+      let unpacked = 0
+      const read = window.usualRead ||= ReadableStreamDefaultReader.prototype.read
+      ReadableStreamDefaultReader.prototype.read = async function () {
+        const next = await read.call(this)
+        unpacked += next.value?.length || 0
+        return next
+      }
       const bytes = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0))
-      Promise.all([ import("print_queue/three_mf"), import("three") ]).then(([ { parse3mf }, { Box3 } ]) => {
+      Promise.all([ import("print_queue/model_viewer"), import("three") ]).then(async ([ { readModel }, { Box3 } ]) => {
         const round = (point) => point.toArray().map((side) => Math.round(side * 1000) / 1000)
         const started = performance.now()
-        const { children } = parse3mf(bytes.buffer, "#5b9bd5")
+        const model = await readModel(bytes.buffer, type)
         const milliseconds = performance.now() - started
-        const boxes = children.map((mesh) => {
+        const boxes = (model.isMesh ? [ model ] : model.children).map((mesh) => {
           const box = new Box3().setFromObject(mesh, true)
           return { from: round(box.min), to: round(box.max) }
         })
-        done({ boxes, milliseconds })
-      }).catch((error) => done({ problem: String(error) }))
+        done({ boxes, milliseconds, unpacked })
+      }).catch((error) => done({ problem: String(error), unpacked }))
     JS
-    Capybara.using_wait_time(30) { evaluate_async_script(script, Base64.strict_encode64(bytes)) }
+    Capybara.using_wait_time(30) { evaluate_async_script(script, Base64.strict_encode64(bytes), type) }
   end
 
   def library_requests

@@ -196,12 +196,18 @@ module PrintQueue
         moves[1] = moves[1].zip(transform.move).map(&:max)
       end
 
+      # The corners inside each object. Extensions have a "vertex" of their
+      # own, inside an object or after it, that isn't a corner.
       def measure(path, objects)
-        turns = nil
+        core = turns = depth = nil
         each_element(path) do |node|
+          core ||= node.namespace_uri
+          turns = nil if turns && node.depth <= depth
           case node.local_name
-          when "object" then turns = objects.key?(node.attribute("id")) ? objects[node.attribute("id")] : nil
-          when "vertex" then include_corner(node, turns) if turns
+          when "object"
+            turns = objects[node.attribute("id")] if objects.key?(node.attribute("id"))
+            depth = node.depth
+          when "vertex" then include_corner(node, turns) if turns && node.namespace_uri == core
           end
         end
       end
