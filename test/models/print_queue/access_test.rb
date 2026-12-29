@@ -72,6 +72,21 @@ class PrintQueue::AccessTest < ActiveSupport::TestCase
     end
   end
 
+  test "a manager can keep the files of a request, but not of someone's draft" do
+    with_print_queue(@world) do
+      draft = draft_print_request(@world)
+      [ @world.admin, @world.print_manager ].each do |manager|
+        assert_not PrintRequestPolicy.new(manager.user, draft).keep_files?
+        assert_refused { PrintQueue::Actions.keep_files(draft, by: manager) }
+      end
+      assert_not draft.reload.keep_files?
+
+      assert PrintRequestPolicy.new(@world.requester.user, draft).keep_files?
+      PrintQueue::Actions.keep_files(draft, by: @world.requester)
+      assert draft.reload.keep_files?
+    end
+  end
+
   test "only the requester edits, until the request is over" do
     with_print_queue(@world) do
       print_request = open_print_request(@world)
@@ -165,6 +180,33 @@ class PrintQueue::AccessTest < ActiveSupport::TestCase
     end
   end
 
+  test "no way of comparing a name in a search fails" do
+    with_print_queue(@world) do
+      open_print_request(@world)
+      count = 0
+      failed = []
+      Ransack.predicates.keys.each do |predicate|
+        %w[part_name requested_by_name].each do |name|
+          [ "Bracket", "5", "true", "", "%", [ "Bracket", "5" ] ].each do |value|
+            [ {}, { distinct: true } ].each do |options|
+              count += 1
+              PrintRequest.transaction(requires_new: true) { PrintRequest.ransack("#{name}_#{predicate}" => value).result(**options).to_a }
+            rescue StandardError => e
+              failed << "#{name}_#{predicate} #{value.inspect}: #{e.class} #{e.message.lines.first}"
+            end
+          end
+        end
+      end
+
+      assert_empty failed
+      assert_operator count, :>, 500
+      assert_empty PrintRequest.ransack(part_name_length_eq: 7).result
+      assert_equal 1, PrintRequest.ransack(part_name_start: "Brack").result.size
+      assert_equal 1, PrintRequest.ransack(part_name_in: %w[Bracket Clip]).result.size
+      assert_empty PrintRequest.ransack(part_name_blank: true).result
+    end
+  end
+
   test "a request is listed once however many of its parts match, distinct or not" do
     with_print_queue(@world) do
       two = open_print_request(@world, parts: [ { name: "Left bracket" }, { name: "Right bracket" } ])
@@ -239,6 +281,18 @@ class PrintQueue::AccessTest < ActiveSupport::TestCase
       PrintQueue::Actions.printed(print, by: @world.printer_a)
       PrintQueue::Actions.drop_off(print, by: @world.printer_a, place: print_shelf)
       assert_not access(@world.printer_a).sees?(print.print_part.print_request)
+    end
+  end
+
+  test "a print started just as its holder leaves stays theirs" do
+    with_print_queue(@world) do
+      print = print_at(@world, :taken)
+      seen_as_taken = PrintJob.find(print.id)
+      PrintQueue::Actions.start(print, by: @world.printer_a)
+
+      assert_refused(/isn't finished/) { PrintQueue::Actions.give_back(seen_as_taken, by: nil) }
+      assert print.reload.printing?
+      PrintQueue::Actions.give_back(print_at(@world, :taken), by: nil)
     end
   end
 

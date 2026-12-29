@@ -89,6 +89,33 @@ class PrintQueue::FilesTest < ActiveSupport::TestCase
     end
   end
 
+  test "a part with a link and five drawings has no room for a model" do
+    with_print_queue(@world) do
+      draft = draft_print_request(@world, parts: [ { name: "Bracket", file: nil, url: "https://cad.example/bracket" } ])
+      part = draft.print_parts.first
+      5.times { actions.add_file(part, print_upload("drawing.png"), by: @world.requester) }
+      assert_refused(/5 files/) { actions.replace_file(part, print_upload, by: @world.requester) }
+
+      actions.remove_file(part.reload.extra_files.first, by: @world.requester)
+      actions.replace_file(part, print_upload, by: @world.requester)
+      actions.replace_file(part, print_upload("cube.3mf"), by: @world.requester)
+      assert_equal "cube.3mf", part.reload.current_file.filename
+    end
+  end
+
+  test "print again is off however a form says no" do
+    with_print_queue(@world) do
+      print = print_at(@world, :printing)
+      [ "0", "false", "", nil, false ].each do |no|
+        actions.replace_file(print.print_part, print_upload("cube.3mf"), by: @world.requester, reprint: no)
+        assert print.reload.printing?, no.inspect
+        assert_equal false, print.print_part.print_request.events.last.field_changes["reprint"]
+      end
+      actions.replace_file(print.print_part, print_upload("cube.3mf"), by: @world.requester, reprint: "1")
+      assert print.reload.rejected?
+    end
+  end
+
   test "replacing adds a version and marks the old one; a draft keeps only the latest" do
     with_print_queue(@world) do
       draft = draft_print_request(@world)

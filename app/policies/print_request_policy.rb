@@ -73,7 +73,7 @@ class PrintRequestPolicy < ApplicationPolicy
   end
 
   def keep_files?
-    requester? || access.manages?
+    requester? || (access.manages? && !record.draft?)
   end
 
   def comment?
