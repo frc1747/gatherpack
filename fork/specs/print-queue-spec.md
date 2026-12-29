@@ -61,7 +61,7 @@ Decisions:
 Test: someone with a finished file can send a request in under a minute, from a laptop or a phone.
 
 1. **Files.** "Drop your files here, or choose them." Each file becomes a part, named after the file. Files upload one at a time with a progress bar, into the draft. **Add a part with a link instead** covers a design kept online; the hint reads "Upload the file if you can. A link only works if it opens for people without your account."
-2. For each part: **Name**, **How many?** (1), **Material** (Not sure), **Color** (Any), **How strong?** and **Nozzle** (Printer's default) (§3.2).
+2. For each part: **Name**, **How many?** (1), **Material** (Not sure), **Color** (Any), **How strong?** (§3.2).
 3. **What's it for?** One line, required. It's the most useful thing for the person printing: "Holds the camera on the robot; takes hits" settles most slicer choices.
 4. **Due by**, a date, and **ASAP**, a tick box. The date starts empty and can't be in the past. ASAP is only a flag, so the date is needed either way. A copy (Duplicate) starts with neither.
 5. **More details**, closed, per part: which way up, supports, layer height, walls, infill, "Holes or edges that must fit exactly", finishing ("Press in the brass inserts"), file units, extra files (a drawing or photo) and a note.
@@ -80,7 +80,6 @@ Required to send: at least one part, a file or link on each part, what it's for,
 | How strong? | **Strengths**, a list the group manages. The requester sees a plain name; the person printing sees the numbers behind it. |
 | Which way up? Supports? | More details; blank means "Whatever prints best" |
 | What must be exact? | More details |
-| Which nozzle? | Printer's default, or a size the requester needs (below) |
 | By when? | Due by, and whether it's ASAP |
 | Does it fit my printer? | The part's size and the printer's bed (§8, step 2) |
 
@@ -92,7 +91,7 @@ Starting rows for **Strengths**, all editable:
 | Normal | Most parts | 0.2 mm layers, 3 walls, 20% infill |
 | Strong | Takes load or hits | 0.2 mm layers, 5 walls, 40% infill |
 
-**Nozzle.** The requester doesn't know who will print it, so **Printer's default** means the default nozzle of whichever printer takes it. Someone who needs a certain size picks it. The sizes offered are those on printers that are taking prints now (the group's, and the print team's own); with none, the field isn't shown. A picked size is a requirement: it shows as a badge ("Needs 0.2 mm nozzle") on the request, in the queue and on To print, and only a printer with that size can be chosen for it (§4.2). It can't be changed while someone has a print of that part. If the last printer with that size goes away, a sent request keeps its badge, and a draft can't be sent until another is picked.
+The form doesn't ask about nozzles: requiring a size would mean picking a printer. Someone who needs one says so in the part's note.
 
 Anything typed in More details wins over the suggestion. Starting **Materials**: PLA, PETG, ABS, ASA, TPU (flexible), Nylon. Starting **Colors**: Black, White, Gray, Red, Blue.
 
@@ -165,7 +164,6 @@ Each request gets a short number ("#142") to write on the bag or a piece of tape
 
 - **Take** on a request takes everything still to print. **Take some** lists the parts with a quantity each.
 - It asks two things: **When will it be ready?** (Tonight, Tomorrow, This weekend, Pick a date), which the requester sees, and **Which printer?**, filled in with the person's own if they have one, and optional.
-- When a part needs a certain nozzle, a printer must be chosen, and only printers with that size can be. Someone with no such printer to choose can't take that part, and is told why; they can still take the others. The rule is checked when it's saved, not only on the page.
 - Taking locks the request, so two people can't take the same parts. The second is told "Someone just took this" and shown what's left.
 - If the chosen printer already has a print going, the page says whose and when it's due. It doesn't block.
 
@@ -287,7 +285,7 @@ The reminder days, 14-day close and file limits are constants. They become setti
 |---|---|
 | `print_requests` | `number` (unique, from a sequence), `requested_by_id`, `title` (blank takes the first part's name), `purpose`, `needed_by`, `asap`, `status`, `do_first`, `keep_files`, `submitted_at`, `finished_at`, `files_cleared_at` |
 | `print_request_followers` | `print_request_id`, `person_id` |
-| `print_parts` | `print_request_id`, `position`, `name`, `quantity`, `url`, `print_material_id`, `print_color_id`, `print_strength_id`, `nozzle_size` (mm; blank: the printer's default), `units`, `orientation`, `supports`, `layer_height`, `walls`, `infill_percent`, `must_fit`, `finishing`, `note` |
+| `print_parts` | `print_request_id`, `position`, `name`, `quantity`, `url`, `print_material_id`, `print_color_id`, `print_strength_id`, `units`, `orientation`, `supports`, `layer_height`, `walls`, `infill_percent`, `must_fit`, `finishing`, `note` |
 | `print_files` | `print_part_id`, `kind` (`model`, `extra`), `version`, `filename`, `byte_size`, `uploaded_by_id`, `size_x`, `size_y`, `size_z` (mm; blank until read); one attached file |
 | `print_jobs` (a "print" on screen) | `print_part_id`, `person_id`, `printer_id`, `print_file_id` (set at Start), `quantity`, `status`, `expected_on`, `pickup_place_id`, `grams`, `filament_owner`, `note`, and a time for each step |
 | `printers` | `name`, `owner_id` (blank: the group's), `model`, `bed_x`, `bed_y`, `bed_z`, `taking_prints`, `active`, `note` |
