@@ -702,7 +702,7 @@ Below the cards: for admins, linked customers and **Manage links**. Guardians se
 
 ### 11.5 Statement (`/people/:id/accounting/statement`)
 
-Header card (title and a one-line summary), then the **current balance as the large number**, then one table, newest first: the charges matched by rules whose amounts the viewer may see, the payments, credits and refunds whose `applied_to` names those charges (with the applied amount), and the linked customers' unapplied payments and credits. Columns: date, what it is (`public_label`), charge, payment, running balance. Admins see every record of the linked customers, a `description` column and "Open in <source>" links. Read-only; **Print** in the card footer, hidden when printing. It never shows invoice due dates.
+Header card (title), then the **current balance as the large number**, then one table, newest first: the charges matched by rules whose amounts the viewer may see, the payments, credits and refunds whose `applied_to` names those charges (with the applied amount), and the linked customers' unapplied payments and credits. Columns: date, what it is (`public_label`), charge, payment, running balance. Admins see every record of the linked customers, a `description` column and "Open in <source>" links. Read-only; **Print** in the card footer, hidden when printing. It never shows invoice due dates.
 
 ### 11.6 My GatherPack (connector branch)
 

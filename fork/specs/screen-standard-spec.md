@@ -138,7 +138,7 @@ Built once on `feature/screen-kit` from `upstream/main`, before any fix-up item 
 
 | Partial | Renders | Locals |
 |---|---|---|
-| `shared/_page_header` | Header card top: `h1` title, one-line summary, state line, optional tabs | `title:`, `summary:`, `state:` (a `state_line` result), `tabs:` (array of `[label, path]`) |
+| `shared/_page_header` | Header card top: `h1` title, state line, optional tabs | `title:`, `summary:` (facts such as number, who and date; never a description of the page), `state:` (a `state_line` result), `tabs:` (array of `[label, path]`) |
 | `shared/_state_line` | The current state in words ("Taking answers until Nov 30"), muted, with an optional link to the setting ("Start taking answers") | `text:`, `link_text:`, `link_path:` |
 | `shared/_action_row` | Card footer: up to three visible buttons, then **More** (`btn btn-secondary dropdown-toggle`) holding the rest. Lifecycle actions (Archive, Restore) and actions built with `more: true` always go in More, even with three actions or fewer; when that makes a More, destructive items go in it too. More lists ordinary items, then lifecycle, then destructive last (`text-danger`). With no More, Delete is the last button, `btn-danger`. On phone only the first action and More stay out | `actions:` (array of `ScreenKit::Action`) |
 | `shared/_inline_confirm` | The question just above Save, radio choices inline, safe default selected, applied by the save | `question:`, `name:`, `choices:`, `selected:` |
