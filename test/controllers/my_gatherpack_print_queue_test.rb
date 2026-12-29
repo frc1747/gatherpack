@@ -129,17 +129,17 @@ class MyGatherpackPrintQueueTest < ActionDispatch::IntegrationTest
 
   test "late prints are one row for whoever has them" do
     home do
-      2.times { print_at(@world, :taken, expected_on: Date.current) }
+      prints = Array.new(2) { print_at(@world, :taken, expected_on: Date.current) }
       assert_no_rows @world.printer_a
 
-      travel 2.days do
-        visit_home @world.printer_a
-        assert_equal [ "2 3D prints past the date you gave" ], row_titles
-        assert_select "a.btn[href=?]", print_queue_prints_path, text: /Open To print/
-        assert_select "h1", text: /You have 1 thing to do/
+      # Not time travel: a jump of days would also sign people out.
+      prints.each { |print| print.update_columns(expected_on: 2.days.ago) }
+      visit_home @world.printer_a
+      assert_equal [ "2 3D prints past the date you gave" ], row_titles
+      assert_select "a.btn[href=?]", print_queue_prints_path, text: /Open To print/
+      assert_select "h1", text: /You have 1 thing to do/
 
-        assert_no_rows @world.printer_b, @world.print_manager, @world.requester
-      end
+      assert_no_rows @world.printer_b, @world.print_manager, @world.requester
     end
   end
 
