@@ -2,7 +2,7 @@
 
 <% if @sources %>
   <div class="card">
-    <%= render "shared/page_header", title: "Bill people", summary: "Choose the books to bill in." %>
+    <%= render "shared/page_header", title: "Bill people" %>
     <% if @sources.any? %>
       <ul class="list-group list-group-flush">
         <% @sources.each do |source| %>
@@ -27,7 +27,6 @@
 
   <div class="card">
     <%= render "shared/page_header", title: "Bill people",
-          summary: (@rule ? "Bill #{@rule.name}'s people who aren't invoiced, or a team, or people you pick." : "Create charges for a team, or people you pick."),
           state: state_line(caps.include?(:create_charges) ? "In #{source.name} (#{source.source_name})" : "#{source.name} can't take new charges from GatherPack: you'll get a CSV to import into your accounting program.") %>
     <% word = accounting_charge_word(source) %>
     <%= form_with url: url, method: :post, id: "billing-form",

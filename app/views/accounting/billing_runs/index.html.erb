@@ -1,7 +1,7 @@
 <% breadcrumb :accounting_billing_runs %>
 
 <div class="card mb-3">
-  <%= render "shared/page_header", title: "Billing runs", summary: "Charges GatherPack created, or put in a CSV, for the people you billed." %>
+  <%= render "shared/page_header", title: "Billing runs" %>
   <%= render "shared/action_row", actions: [
         screen_action("New billing run", new_accounting_billing_run_path, style: :success, visible: policy(AccountingBillingRun.new).new?)
       ] %>

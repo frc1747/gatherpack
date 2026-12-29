@@ -2,8 +2,7 @@
 
 <%= form_with model: @rule, url: accounting_rules_path, method: :post do |f| %>
   <div class="card">
-    <%= render "shared/page_header", title: "New rule",
-          summary: "A rule answers one question from your money records for each person, like \"Are their dues paid?\". Pick which records count, who it's for, and who can see the answer." %>
+    <%= render "shared/page_header", title: "New rule" %>
     <div class="card-body">
       <%= render "accounting/rules/errors", rule: @rule %>
       <%= render "accounting/rules/question_fields", f: f, rule: @rule %>

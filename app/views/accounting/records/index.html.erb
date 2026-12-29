@@ -6,7 +6,7 @@
 
 <div class="card mb-3">
   <%= render "shared/page_header", title: "Records",
-        summary: "What GatherPack copied from #{@source.source_name} (#{@source.name}). Read only: change records in #{@source.source_name}." %>
+        summary: "Read only: change records in #{@source.source_name}." %>
   <div class="card-body">
     <%= render "accounting/records/sync_state", source: @source %>
   </div>

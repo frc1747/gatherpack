@@ -3,7 +3,7 @@
 <% rows = @statement.rows %>
 
 <div class="card">
-  <%= render "shared/page_header", title: "#{@person.identifier_name}: Statement", summary: "Every charge and payment, newest first." %>
+  <%= render "shared/page_header", title: "#{@person.identifier_name}: Statement" %>
   <div class="card-body border-bottom">
     <div class="small text-body-secondary">Current balance</div>
     <div class="display-5 fw-semibold lh-sm"><%= accounting_cents(@statement.balance_cents) %></div>
