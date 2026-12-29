@@ -43,6 +43,7 @@
         <div class="text-danger">Made from version <%= print.print_file.version %>. Version <%= part.current_file.version %> is newer.</div>
       <% end %>
       <% if full %>
+        <%= render "print_queue/parts/size", part: part %>
         <div><%= print_part_downloads(part) %></div>
         <%= render "print_queue/prints/instructions", part: part %>
       <% end %>

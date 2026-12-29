@@ -5,7 +5,7 @@ module PrintQueue
     include PartAnswers
 
     before_action :set_print_request
-    before_action :set_part, only: %i[update destroy]
+    before_action :set_part, only: %i[size update destroy]
 
     # POST /print_queue/requests/1/parts
     # A part whose design is kept online: its link and name.
@@ -28,6 +28,14 @@ module PrintQueue
         format.json { render json: { id: @part.id } }
         format.html { redirect_to_request(@print_request, notice: "#{@part.name} removed") }
       end
+    end
+
+    # GET /print_queue/requests/1/parts/1/size
+    # The part's size, for a page that was shown before it was read. form=1
+    # is the request form's, with the units chosen there, saved or not.
+    def size
+      @part.units = params[:units].presence_in(PrintPart::UNITS.keys) if params[:form]
+      render partial: "print_queue/parts/size", locals: { part: @part, form: params[:form].present? }
     end
 
     private

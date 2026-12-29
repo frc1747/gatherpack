@@ -40,6 +40,21 @@ class Printer < ApplicationRecord
     active? && (owner_id == person.id || (group_owned? && taking_prints?))
   end
 
+  # [ width, depth, height ] in millimeters, or nil unless all are given.
+  def bed_size
+    [ bed_x, bed_y, bed_z ].then { |sides| sides unless sides.any?(&:nil?) }
+  end
+
+  # Whether a part of this size (PrintFile#outer_size) fits, turned any
+  # upright way or laid on another side. Nil, never true, when the bed's or
+  # the part's size isn't known.
+  def fits?(size)
+    return if bed_size.nil? || size.nil?
+
+    # Some way of turning it fits exactly when shortest to longest does.
+    size.sort.zip(bed_size.sort).all? { |side, bed| side <= bed }
+  end
+
   # What's on it now.
   def current_prints
     print_jobs.printing.order(:started_at)

@@ -1,0 +1,31 @@
+<%# locals: (part:, form: false) -%>
+<%# A part's size and the printers it fits, which
+    print_queue_size_controller.js refreshes while the size is being read.
+    form: on the request form, where the units can be picked. %>
+<% file = part.current_file %>
+<% if file %>
+  <% size = file.outer_size %>
+  <%= tag.div class: "small", data: { controller: "print-queue-size",
+        print_queue_size_url_value: size_print_queue_request_part_path(part.print_request, part, form: ("1" if form)) } do %>
+    <% if size %>
+      <span><%= print_size_text(size) %></span>
+      <% fits = print_fits_text(size) %>
+      <% if fits %><div class="text-break"><%= fits %></div><% end %>
+      <% if file.maybe_inches? && policy(part).update? %>
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+          <strong>Is this file in inches?</strong>
+          <% if form %>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-print-queue-size-target="inches" data-action="print-queue-size#useInches" hidden>Yes, inches</button>
+            <noscript>Pick Inches under More details.</noscript>
+          <% else %>
+            <%= link_to "Change the units", edit_print_queue_request_path(part.print_request), class: "no-print" %>
+          <% end %>
+        </div>
+      <% end %>
+    <% elsif file.reading_size? %>
+      <span class="text-muted" data-reading>Reading the size…</span>
+    <% else %>
+      <span class="text-muted">Size not read</span>
+    <% end %>
+  <% end %>
+<% end %>

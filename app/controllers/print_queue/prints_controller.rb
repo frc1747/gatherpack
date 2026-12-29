@@ -15,7 +15,8 @@ module PrintQueue
 
     # GET /print_queue/prints
     # material_id= limits what's waiting to requests with something to take
-    # in that material, or "none" for parts that don't say.
+    # in that material, or "none" for parts that don't say. fits=1 limits it
+    # to those with something to take that fits one of the person's printers.
     def index
       authorize PrintJob
       access = PrintQueue::Access.for(current_person)
@@ -183,9 +184,19 @@ module PrintQueue
       @materials = parts.values.flatten.filter_map(&:print_material).uniq.sort_by { |material| [ material.position, material.name ] }
       @no_material = parts.values.flatten.any? { |part| part.print_material.nil? }
       @material_id = params[:material_id].presence_in([ *@materials.map(&:id), ("none" if @no_material) ])
-      return requests if @material_id.nil?
+      @my_printers = Printer.active.where(owner_id: current_person.id).select(&:bed_size)
+      @fits = @my_printers.any? && params[:fits] == "1"
+      requests.select { |print_request| parts[print_request].any? { |part| wanted_material?(part) && (!@fits || fits_mine?(part)) } }
+    end
 
-      requests.select { |print_request| parts[print_request].any? { |part| (part.print_material_id || "none") == @material_id } }
+    def wanted_material?(part)
+      @material_id.nil? || (part.print_material_id || "none") == @material_id
+    end
+
+    # Not when its size isn't known.
+    def fits_mine?(part)
+      size = part.current_file&.outer_size
+      @my_printers.any? { |printer| printer.fits?(size) }
     end
   end
 end

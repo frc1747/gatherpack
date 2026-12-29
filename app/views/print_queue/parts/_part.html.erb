@@ -24,6 +24,8 @@
       <% end %>
       <%= print_request_part_choices(part) %>
     </div>
+    <%= render "print_queue/parts/size", part: part %>
+    <%= render "print_queue/parts/preview", part: part, file: current if print_previewable?(current) %>
     <% if part.url.present? %>
       <div class="text-truncate">
         <%= PrintQueue.web_link?(part.url) ? link_to(part.url, part.url, target: "_blank", rel: "noopener noreferrer") : part.url %>

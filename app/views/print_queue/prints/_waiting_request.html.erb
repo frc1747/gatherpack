@@ -15,6 +15,7 @@
         <strong><%= part.to_take %> × <%= part.name %></strong>
         <% if part.to_take < part.quantity %><small class="text-muted">of <%= part.quantity %></small><% end %>
         <div><%= print_part_choices(part) %></div>
+        <%= render "print_queue/parts/size", part: part %>
         <div class="small"><%= print_part_downloads(part) %></div>
         <%= render "print_queue/prints/instructions", part: part %>
       </li>
