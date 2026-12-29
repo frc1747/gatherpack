@@ -533,8 +533,7 @@ class PrintQueue::RequestsControllerTest < ActionDispatch::IntegrationTest
 
       # One whose date has passed can still have the rest changed.
       late = open_print_request(@world, needed_by: Date.current)
-      travel 2.days
-      PrintQueue::Current.reset
+      late.update_columns(needed_by: 2.days.ago.to_date)
       get edit_print_queue_request_path(late)
       assert_select "input[type=date][min=?]", late.needed_by.iso8601
       patch print_queue_request_path(late), params: { print_request: { purpose: "Another", needed_by: late.needed_by.iso8601, asap: "0" } }
