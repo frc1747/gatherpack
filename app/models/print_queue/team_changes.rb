@@ -38,15 +38,15 @@ module PrintQueue
     end
 
     def self.release(person)
-      prints = PrintJob.taken.where(person_id: person.id)
+      prints = PrintJob.taken.where(person_id: person.id).includes(print_part: :print_request)
       printers = Printer.active.where(owner_id: person.id)
       return if prints.none? && printers.none?
       return if PrintQueue::Access.new(person).prints?
 
-      prints.each do |print|
-        PrintQueue::Actions.give_back(print, by: nil, comment: "No longer on the print team")
+      prints.group_by { |print| print.print_part.print_request }.each_value do |own|
+        PrintQueue::Actions.give_back(own, by: nil, comment: "No longer on the print team")
       rescue PrintQueue::Refused
-        next # started or given back in the meantime
+        next # all started or given back in the meantime
       end
       printers.each { |printer| printer.update!(active: false) }
     end

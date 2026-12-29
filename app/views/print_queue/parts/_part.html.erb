@@ -1,0 +1,67 @@
+<%# locals: (part:) -%>
+<%# One part on the request's page: its files, how to print it, who has it,
+    and what the requester can do about it. %>
+<% current = part.current_file %>
+<% old = part.print_files.select { |file| file.kind_model? && file != current }.reverse %>
+<% prints = part.print_jobs.reject(&:given_back?) %>
+<% problems = print_request_problem_prints(part) %>
+<div class="card mb-3" id="<%= dom_id part %>">
+  <div class="card-body">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+      <div>
+        <h3 class="h6 mb-1 text-break"><%= part.quantity %> × <%= part.name %></h3>
+        <% progress = print_request_part_progress(part) %>
+        <% if progress.present? %><div><%= progress %></div><% end %>
+      </div>
+      <% if current&.stored? %>
+        <%= link_to "Download", print_queue_file_path(current), class: "btn btn-secondary no-print", data: { turbo: false }, aria: { label: "Download #{part.name}" } %>
+      <% end %>
+    </div>
+
+    <div class="small text-muted mt-1">
+      <% if current %>
+        <span class="text-break"><%= current.filename %></span> · version <%= current.version %> · <%= number_to_human_size(current.byte_size) %><%= " · not kept here any more" unless current.stored? %><br>
+      <% end %>
+      <%= print_request_part_choices(part) %>
+    </div>
+    <% if part.url.present? %>
+      <div class="text-truncate">
+        <%= PrintQueue.web_link?(part.url) ? link_to(part.url, part.url, target: "_blank", rel: "noopener noreferrer") : part.url %>
+      </div>
+    <% end %>
+    <% details = print_request_part_details(part) %>
+    <% if details.any? %>
+      <dl class="mt-2 mb-0">
+        <% details.each do |label, text| %>
+          <dt><%= label %></dt>
+          <dd class="mb-1"><%= simple_format(h(text), class: "mb-0") %></dd>
+        <% end %>
+      </dl>
+    <% end %>
+    <% if part.extra_files.any? || old.any? %>
+      <ul class="list-unstyled mt-2 mb-0">
+        <% (part.extra_files + old).each do |file| %>
+          <li class="text-break">
+            <%= file.stored? ? link_to(file.filename, print_queue_file_path(file), data: { turbo: false }) : file.filename %>
+            <% if file.kind_model? %>
+              <span class="text-muted">version <%= file.version %></span> <span class="badge text-bg-secondary">Old</span>
+            <% end %>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
+
+    <% if prints.any? %>
+      <div class="list-group mt-3">
+        <% prints.each do |print| %>
+          <%= render "print_queue/prints/print_row", print: print, part: part %>
+        <% end %>
+      </div>
+    <% end %>
+
+    <% problems.each do |print| %>
+      <%= render "print_queue/parts/problem", print: print, several: problems.many? %>
+    <% end %>
+    <%= render "print_queue/parts/replace", part: part if policy(part).update? && !part.print_request.draft? %>
+  </div>
+</div>

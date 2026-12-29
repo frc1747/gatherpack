@@ -43,6 +43,11 @@ class PrintRequestEvent < ApplicationRecord
     raise ActiveRecord::ReadOnlyRecord, "Timeline entries can't be deleted"
   end
 
+  # A request sent again after changes were asked for.
+  def sent_again?
+    action == "submitted" && field_changes.dig("status", 0) == "changes_requested"
+  end
+
   # The prints the entry covers or affects.
   def prints
     ids = Array(field_changes["prints"]).map { |print| print["id"] }

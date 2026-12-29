@@ -138,6 +138,17 @@ module PrintQueueWorld
     PrintPickupPlace.find_by!(handed_over: true)
   end
 
+  # How many queries the block makes, cached ones too, as which of them are
+  # cached varies between requests in a test. Each count starts without what
+  # the last request remembered, as a real one does.
+  def queries_for(&block)
+    PrintQueue::Current.reset
+    count = 0
+    counter = ->(*, payload) { count += 1 unless payload[:name].in?(%w[SCHEMA TRANSACTION]) }
+    ActiveSupport::Notifications.subscribed(counter, "sql.active_record", &block)
+    count
+  end
+
   def assert_refused(message = nil, &block)
     error = assert_raises(PrintQueue::Refused, &block)
     assert_match message, error.message if message
