@@ -663,6 +663,7 @@ DEPENDENCIES
   rubocop
   rubocop-rails-omakase
   ruby-vips
+  rubyzip (~> 3.0)
   selenium-webdriver
   simple_form (~> 5)
   solid_cable

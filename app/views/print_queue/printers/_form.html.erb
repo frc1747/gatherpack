@@ -1,0 +1,41 @@
+<%# locals: (title:, url:, cancel:) -%>
+<%= simple_form_for(@printer, as: :printer, url: url) do |f| %>
+  <div class="card">
+    <%= render "shared/page_header", title: title %>
+    <div class="card-body">
+      <%= f.error_notification %>
+      <%= f.input :name, input_html: { maxlength: 200 } %>
+      <% if policy(@printer).set_owner? %>
+        <%= f.input :owner_id, label: "Whose it is", collection: printer_owner_choices(@printer).map { |person| [ person.identifier_name, person.id ] },
+              include_blank: "The group's", required: false %>
+      <% end %>
+      <%= f.input :model %>
+      <fieldset class="mb-3">
+        <legend class="form-label fs-6">Bed size (mm)</legend>
+        <div class="row g-2">
+          <% { bed_x: "Width", bed_y: "Depth", bed_z: "Height" }.each do |field, label| %>
+            <div class="col-4"><%= f.input field, label: label, as: :numeric, input_html: { min: 0, step: "any", inputmode: "decimal" }, wrapper_html: { class: "mb-0" } %></div>
+          <% end %>
+        </div>
+      </fieldset>
+      <%= f.input :nozzle, label: "Nozzle size (mm)", as: :numeric, input_html: { min: 0, step: "any", inputmode: "decimal", style: "max-width: 8rem" } %>
+      <fieldset class="mb-3">
+        <legend class="form-label fs-6">Materials it can print</legend>
+        <%= hidden_field_tag "printer[print_material_ids][]", "", id: nil %>
+        <% PrintMaterial.active.or(PrintMaterial.where(id: @material_ids)).ordered.each do |material| %>
+          <div class="form-check form-check-inline py-1">
+            <%= check_box_tag "printer[print_material_ids][]", material.id, @material_ids.include?(material.id), id: "material_#{material.id}", class: "form-check-input" %>
+            <%= label_tag "material_#{material.id}", material.name, class: "form-check-label" %>
+          </div>
+        <% end %>
+      </fieldset>
+      <%= f.input :taking_prints, label: "Taking prints", collection: [ [ "Yes", true ], [ "Not now", false ] ], include_blank: false,
+            hint: "\"Not now\" keeps others from choosing it. Prints already on it carry on." %>
+      <%= f.input :note, as: :text, required: false %>
+    </div>
+    <div class="card-footer">
+      <%= link_to "Cancel", cancel, class: "btn btn-secondary" %>
+      <%= f.submit "Save", class: "btn btn-primary" %>
+    </div>
+  </div>
+<% end %>

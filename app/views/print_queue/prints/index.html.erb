@@ -1,0 +1,77 @@
+<% breadcrumb :print_queue_prints %>
+
+<%= render "print_queue/prints/choose_team" %>
+
+<div class="card mb-4">
+  <%= render "shared/page_header", title: "To print", summary: "3D prints you've taken, and the ones waiting for someone." %>
+</div>
+
+<% if @takes || @mine.any? %>
+  <%= tag.div class: "card mb-4", id: "my_prints", data: ({ controller: "print-queue-batch" } if @mine.many?) do %>
+    <div class="card-header"><h2 class="h5 mb-0">Yours</h2></div>
+    <% if @mine.empty? %>
+      <div class="card-body"><%= render "shared/empty_state", text: "You haven't taken any." %></div>
+    <% else %>
+      <div class="list-group list-group-flush">
+        <% @mine.each do |print| %>
+          <%= render "print_queue/prints/print_row", print: print, full: true, tick: @mine.many? %>
+        <% end %>
+      </div>
+    <% end %>
+    <% if @mine.many? %>
+      <%# One token for every step, since each button sends the form to its own. %>
+      <%= form_with url: start_print_queue_prints_path, id: "print_batch", class: "card-footer", authenticity_token: form_authenticity_token do %>
+        <p class="mb-2" role="status" data-print-queue-batch-target="message">Tick several at the same step to move them on together.</p>
+        <div data-print-queue-batch-target="panel" data-step="Start">
+          <%= button_tag "Start", type: "submit", formaction: start_print_queue_prints_path, class: print_button_class("btn-primary"), style: print_button_style %>
+        </div>
+        <div data-print-queue-batch-target="panel" data-step="Printed">
+          <p class="mb-2">All of them came out. If some didn't, use the print's own button.</p>
+          <%= button_tag "Printed", type: "submit", formaction: printed_print_queue_prints_path, class: print_button_class("btn-primary"), style: print_button_style %>
+        </div>
+        <div data-print-queue-batch-target="panel" data-step="Dropped off">
+          <%= render "print_queue/prints/place_field", id: "batch_place" %>
+          <%= button_tag "Dropped off", type: "submit", formaction: drop_off_print_queue_prints_path, class: print_button_class("btn-primary"), style: print_button_style %>
+        </div>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>
+
+<% if @takes || @manages %>
+  <div class="card mb-4" id="waiting_requests">
+    <div class="card-header"><h2 class="h5 mb-0">Waiting for someone</h2></div>
+    <% if @materials.any? %>
+      <div class="card-body pb-0">
+        <% material_field = capture do %>
+          <div>
+            <%= label_tag :material_id, "Material", class: "form-label" %>
+            <%= select_tag :material_id, options_for_select([ *@materials.map { |material| [ material.name, material.id ] }, ([ "Any material", "none" ] if @no_material) ].compact, @material_id),
+                  include_blank: "All", class: "form-select" %>
+          </div>
+        <% end %>
+        <%= render "shared/filter_bar", url: print_queue_prints_path, fields: material_field, auto_submit: true %>
+      </div>
+    <% end %>
+    <% if @waiting.empty? %>
+      <div class="card-body"><%= render "shared/empty_state", text: "Nothing is waiting to be printed." %></div>
+    <% else %>
+      <div class="list-group list-group-flush">
+        <% @waiting.each do |print_request| %>
+          <%= render "print_queue/prints/waiting_request", print_request: print_request %>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+<% end %>
+
+<% if @others.any? %>
+  <div class="card mb-4" id="others_prints">
+    <div class="card-header"><h2 class="h5 mb-0">With others</h2></div>
+    <div class="list-group list-group-flush">
+      <% @others.each do |print| %>
+        <%= render "print_queue/prints/print_row", print: print, full: true %>
+      <% end %>
+    </div>
+  </div>
+<% end %>

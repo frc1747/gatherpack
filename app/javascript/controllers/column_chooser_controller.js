@@ -8,7 +8,8 @@ import { Controller } from "@hotwired/stimulus"
 // Headings marked data-column-chooser-fixed, or with no text, always show
 // and aren't listed. At least one listed column stays ticked. The dropdown
 // goes in the slot target (a filter bar's table actions) when there is one,
-// else just above the table.
+// else just above the table. Once there it dispatches column-chooser:placed,
+// so the table filter can put its controls beside it.
 // A heading's name in the list: the text of an element inside it marked
 // data-column-chooser-label (for headings that also hold controls, such as a
 // filter menu), else all its text but a table-filter funnel menu's and
@@ -46,6 +47,7 @@ export default class extends Controller {
     this.menu = this.buildMenu()
     this.place()
     this.apply()
+    this.dispatch("placed")
   }
 
   disconnect() {

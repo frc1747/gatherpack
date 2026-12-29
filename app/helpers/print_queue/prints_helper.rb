@@ -1,0 +1,95 @@
+# The print team's screens: a print's words, the pickers on Take, and how to
+# print a part.
+module PrintQueue::PrintsHelper
+  PRINT_STATUS_WORDS = {
+    "taken" => "Not started", "printing" => "Printing", "printed" => "Printed", "ready" => "Ready to pick up",
+    "collected" => "Picked up", "given_back" => "Given back", "rejected" => "Problem"
+  }.freeze
+  PRINT_STATUS_COLORS = { "printing" => "primary", "printed" => "info", "ready" => "success", "rejected" => "danger" }.freeze
+  # The one button each print shows, by its status.
+  PRINT_NEXT_STEPS = { "taken" => "Start", "printing" => "Printed", "printed" => "Dropped off" }.freeze
+
+  def print_button_class(style)
+    "btn d-inline-flex align-items-center #{style}"
+  end
+
+  # Big enough to press one-handed on a phone.
+  def print_button_style
+    "min-height: 44px"
+  end
+
+  def print_status_badge(print)
+    tag.span PRINT_STATUS_WORDS.fetch(print.status), class: "badge text-bg-#{PRINT_STATUS_COLORS.fetch(print.status, "secondary")}"
+  end
+
+  def print_next_step(print)
+    PRINT_NEXT_STEPS[print.status]
+  end
+
+  # "today", "tomorrow" or "Jan 05".
+  def print_day(date)
+    case date
+    when Date.current then "today"
+    when Date.tomorrow then "tomorrow"
+    else l(date, format: :short)
+    end
+  end
+
+  # [label, day] for "When will it be ready?". Near the end of a week some of
+  # them are the same day, which is offered once.
+  def print_ready_picks
+    [ [ "Tonight", Date.current ], [ "Tomorrow", Date.tomorrow ], [ "This weekend", Date.current.end_of_week ] ].uniq(&:last)
+  end
+
+  # The printers to choose from on Take: the person's own first, then the
+  # group's.
+  def print_printer_choices
+    @print_printer_choices ||= Printer.usable_by(current_user.person)
+      .sort_by { |printer| [ printer.group_owned? ? 1 : 0, printer.name.downcase ] }
+  end
+
+  # "Big printer: Pat Example's print is on it, due tomorrow." for each of
+  # them with a print going.
+  def print_busy_printers
+    @print_busy_printers ||= PrintJob.printing.where(printer_id: print_printer_choices.map(&:id))
+      .includes(:person, :printer).order(:expected_on).map do |print|
+        whose = print.person_id == current_user.person.id ? "your" : "#{print.person.identifier_name}'s"
+        due = ", due #{print_day(print.expected_on)}" if print.expected_on
+        "#{print.printer.name}: #{whose} print is on it#{due}."
+      end
+  end
+
+  # "PETG · Black · Strong", leaving nothing for the reader to guess.
+  def print_part_choices(part)
+    [ part.print_material&.name || "Any material", part.print_color&.name || "Any color", part.print_strength&.name ].compact.join(" · ")
+  end
+
+  # [label, value] for everything else the person printing needs to know.
+  def print_part_instructions(part)
+    settings = part.settings
+    numbers = [
+      ("#{number_with_precision(settings[:layer_height], precision: 2, strip_insignificant_zeros: true)} mm layers" if settings[:layer_height]),
+      (pluralize(settings[:walls], "wall") if settings[:walls]),
+      ("#{settings[:infill_percent]}% infill" if settings[:infill_percent])
+    ].compact.join(", ")
+    [
+      [ "Settings", numbers.presence || "Whatever prints best" ],
+      [ "Which way up", part.orientation.presence || "Whatever prints best" ],
+      [ "Supports", PrintPart::SUPPORTS.fetch(part.supports, "Whatever prints best") ],
+      [ "Must fit exactly", part.must_fit ],
+      [ "Finishing", part.finishing ],
+      [ "File units", PrintPart::UNITS.fetch(part.units, "Millimeters") ],
+      [ "Note", part.note ]
+    ].reject { |_, value| value.blank? }
+  end
+
+  # The part's file or link, and its extra files.
+  def print_part_downloads(part)
+    file = part.current_file
+    links = []
+    links << link_to("Download version #{file.version}", print_queue_file_path(file), data: { turbo: false }) if file&.stored?
+    links << link_to("Open link", part.url, target: "_blank", rel: "noopener noreferrer") if PrintQueue.web_link?(part.url)
+    links.concat(part.extra_files.select(&:stored?).map { |extra| link_to(extra.filename, print_queue_file_path(extra), data: { turbo: false }) })
+    links.empty? ? "Its file isn't kept here any more." : safe_join(links, " · ")
+  end
+end
