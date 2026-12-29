@@ -50,7 +50,8 @@
       </td>
       <td><%= render "orders/requester", person: line.order_request.requested_by %></td>
       <% due = order_request.needed_by ? l(order_request.needed_by, format: :short) : "No due date" %>
-      <td data-sort-value="<%= order_request.needed_by&.iso8601 %>"><%= due %> <%= order_asap_badge(order_request.asap?) %></td>
+      <%# The badge stays out of the filter: a day is one choice, ASAP or not. %>
+      <td data-sort-value="<%= order_request.needed_by&.iso8601 %>" data-filter-value="<%= due %>"><%= due %> <%= order_asap_badge(order_request.asap?) %></td>
       <td class="text-end"><%= render "orders/purchases/line_actions", line: line %></td>
     </tr>
   <% end %>

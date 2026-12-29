@@ -89,9 +89,17 @@ module Orders
     end
 
     # Puts what was typed for the request on order_request without saving
-    # it, to show the form again.
+    # it, to show the form again. A team or funding source comes back only
+    # if the form could have offered it, so posting an id shows nothing new.
     def show_typed(order_request)
-      order_request.assign_attributes(typed_attributes.slice("purpose", "needed_by", "asap"))
+      typed = typed_attributes
+      order_request.assign_attributes(typed.slice("purpose", "needed_by", "asap"))
+      team = Team.find_by(id: typed["team_id"]) if Orders::Access.new(order_request.requested_by).may_request_for?(typed["team_id"])
+      order_request.team = team if team
+      return unless typed.key?("funding_source_id") && Orders::Access.for(@by).sets_funding?(order_request)
+
+      source = FundingSource.active.find_by(id: typed["funding_source_id"])
+      order_request.funding_source = source if typed["funding_source_id"].nil? || source&.usable_by?(order_request.team)
     end
 
     private
