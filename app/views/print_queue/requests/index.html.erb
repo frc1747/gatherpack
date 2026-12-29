@@ -1,0 +1,63 @@
+<% breadcrumb :print_queue_requests %>
+<%= render "print_queue/requests/choose_who_prints" %>
+
+<%= form_with url: print_queue_requests_path, method: :get, data: { controller: "turbo_search", turbo_frame: "results" } do |f| %>
+  <div class="card">
+    <%= render "shared/page_header", title: "3D print requests", summary: "Ask for a part to be 3D printed, and follow it until you have it." %>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md">
+          <%= f.label :search, "Search", class: "form-label" %>
+          <%= f.search_field :search, value: params[:search], class: "form-control", placeholder: "Name, number, what it's for or who asked" %>
+        </div>
+        <div class="col-md">
+          <%= f.label :show, "Show", class: "form-label" %>
+          <%= f.select :show, options_for_select(PrintQueue::RequestsController::SHOWS.invert.to_a, @show), {}, class: "form-select" %>
+        </div>
+      </div>
+    </div>
+    <div class="card-footer">
+      <%= link_to "New request", new_print_queue_request_path, class: "btn btn-success" if policy(PrintRequest).new? %>
+      <%= f.submit "Search", name: nil, class: "btn btn-primary", data: { action: "turbo_search#search" } %>
+      <%= link_to "Clear Search", request.path, class: "btn btn-dark", data: { turbo_frame: "_top" } %>
+    </div>
+  </div>
+<% end %>
+
+<%= turbo_frame_tag "results", target: "_top" do %>
+  <% if @print_requests.empty? %>
+    <%= render "shared/empty_state" %>
+  <% else %>
+    <%= tag.div class: "table-responsive", data: column_chooser_data("print-queue-requests") do %>
+      <table class="table table-striped align-middle">
+        <thead>
+          <tr>
+            <th data-column-key="Number"><%= print_request_sort_link @q, :number, "Number" %></th>
+            <th data-column-chooser-fixed>Name</th>
+            <th data-column-key="Requester"><%= print_request_sort_link @q, :requested_by_name, "Requester" %></th>
+            <th>Parts</th>
+            <th data-column-key="Needed by"><%= print_request_sort_link @q, :needed_by, "Needed by" %></th>
+            <th>State</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @print_requests.each do |print_request| %>
+            <tr id="<%= dom_id print_request %>">
+              <td><%= print_request.number_text %></td>
+              <td>
+                <%= link_to print_request.display_title,
+                      (print_request.draft? ? edit_print_queue_request_path(print_request) : print_queue_request_path(print_request)) %>
+                <% if print_request.do_first? && !print_request.finished? %><span class="badge text-bg-secondary">Do first</span><% end %>
+              </td>
+              <td><%= print_request.requested_by.identifier_name %></td>
+              <td><%= print_request.print_parts.size %></td>
+              <td><%= l print_request.needed_by, format: :short if print_request.needed_by %></td>
+              <td><%= print_request.state_words %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    <% end %>
+    <%= paginate @print_requests %>
+  <% end %>
+<% end %>
