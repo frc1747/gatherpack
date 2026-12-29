@@ -1,0 +1,30 @@
+<%# Your 3D prints on the My GatherPack home page: a New request button for people who can ask and their open requests, or a line saying there are none. Renders nothing for anyone else with none. %>
+<% active = PrintQueue::WaitingOn.for(current_user.person).active_requests %>
+<% can_ask = policy(PrintRequest).create? %>
+<% if active.any? || can_ask %>
+  <% my_requests = link_to("My requests", print_queue_requests_path(show: "mine"), class: ("mg-heading-link" if active.size > 5)) if policy(PrintRequest).index? %>
+  <section class="mg-section" data-home-section="your_3d_prints">
+    <div class="mg-heading-row">
+      <h2 class="mg-heading">Your 3D prints</h2>
+      <%= my_requests if active.size > 5 %>
+    </div>
+    <% if active.any? %>
+      <div class="card mg-list">
+        <% active.first(5).each do |print_request| %>
+          <div class="mg-row" id="<%= dom_id print_request %>">
+            <div class="mg-row-body">
+              <div class="mg-row-title"><%= link_to print_request.display_title, print_queue_request_path(print_request) %></div>
+              <div class="mg-row-detail"><%= print_request.state_words %></div>
+            </div>
+          </div>
+        <% end %>
+      </div>
+      <% if active.size <= 5 && my_requests %><p class="mt-2 mb-0"><%= my_requests %></p><% end %>
+    <% else %>
+      <p class="text-body-secondary mb-0" data-prints-none>No open requests. <%= my_requests %></p>
+    <% end %>
+    <% if can_ask %>
+      <%= link_to "New request", new_print_queue_request_path, class: "btn btn-primary w-100 mt-2", style: "min-height: 44px; line-height: 32px" %>
+    <% end %>
+  </section>
+<% end %>
