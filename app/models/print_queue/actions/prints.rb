@@ -183,9 +183,10 @@ module PrintQueue
       end
 
       def date_from(value)
+        value = PrintQueue.local(value) if value.acts_like?(:time)
         date = value.respond_to?(:to_date) && !value.is_a?(String) ? value.to_date : Date.iso8601(value.to_s.strip)
-        refuse("Choose today or a later day.") if date < Date.current
-        refuse("Choose a day within the next year.") if date > 1.year.from_now.to_date
+        refuse("Choose today or a later day.") if date < PrintQueue.today
+        refuse("Choose a day within the next year.") if date > PrintQueue.today + 1.year
         date
       rescue ArgumentError # Date::Error, or text too long to be a date
         refuse("Say when it will be ready.")

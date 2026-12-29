@@ -43,12 +43,10 @@ module PrintQueue
 
     # Requests sent, or sent again, since then by someone else, with
     # something still to take, in queue order. One that was needed soon when
-    # it was sent was emailed at once.
+    # it was sent, or was changed to be since, was emailed at once.
     def new_requests
       @new_requests ||= if access.prints?
-        PrintRequest.to_take.where(id: sent.keys).includes(:requested_by).reject do |print_request|
-          PrintQueue::Reminders.soon?(needed_by_when_sent(print_request), today: sent[print_request.id].created_at.to_date)
-        end
+        PrintRequest.to_take.where(id: sent.keys).includes(:requested_by).reject { |print_request| emailed_at_once?(print_request) }
       else
         []
       end
@@ -88,6 +86,20 @@ module PrintQueue
     def sent
       @sent ||= PrintRequestEvent.where(action: "submitted", created_at: since..).where("actor_id IS DISTINCT FROM ?", person.id)
         .order(:created_at).index_by(&:print_request_id)
+    end
+
+    def emailed_at_once?(print_request)
+      sent_at = sent[print_request.id].created_at
+      told_at = edit_notices[print_request.id]
+      return true if told_at && told_at >= sent_at
+
+      PrintQueue::Reminders.soon?(needed_by_when_sent(print_request), today: PrintQueue.local(sent_at).to_date)
+    end
+
+    # { request id => when the print team was told an edit made it needed
+    # soon } (PrintQueue::EventNotices)
+    def edit_notices
+      @edit_notices ||= PrintNoticeMark.where(kind: "now_needed_soon", print_request_id: sent.keys).pluck(:print_request_id, :sent_at).to_h
     end
 
     # The date it had then: what the first change to it since replaced.

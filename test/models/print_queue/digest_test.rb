@@ -34,7 +34,7 @@ class PrintQueue::DigestTest < ActiveSupport::TestCase
     end
   end
 
-  test "a request edited to be needed soon after it was sent is still in the summary" do
+  test "a request edited to be needed soon was emailed at once, so it isn't in the summary; one that was put off isn't either" do
     with_print_queue(@world) do
       sent = open_print_request(@world)
       @actions.edit(sent, { needed_by: Date.current }, by: @requester)
@@ -42,6 +42,17 @@ class PrintQueue::DigestTest < ActiveSupport::TestCase
       urgent = open_print_request(@world, needed_by: Date.tomorrow)
       @actions.edit(urgent, { needed_by: 10.days.from_now.to_date }, by: @requester)
 
+      later = open_print_request(@world)
+      @actions.edit(later, { needed_by: 10.days.from_now.to_date }, by: @requester)
+
+      assert_equal [ later ], digest(@printer).new_requests
+    end
+  end
+
+  test "an edit nobody could be told about at once leaves the request in the summary" do
+    with_print_queue(@world) do
+      sent = open_print_request(@world)
+      with_choices(@world.people.index_with(:off)) { @actions.edit(sent, { needed_by: Date.current }, by: @requester) }
       assert_equal [ sent ], digest(@printer).new_requests
     end
   end

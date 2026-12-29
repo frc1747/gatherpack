@@ -15,7 +15,7 @@ module PrintQueue
     module_function
 
     # Whether a needed-by date is within 3 days, or already past.
-    def soon?(date, today: Date.current)
+    def soon?(date, today: PrintQueue.today)
       date.present? && date <= today + NEEDED_SOON_DAYS
     end
 
@@ -33,7 +33,7 @@ module PrintQueue
         next false unless %i[daily weekly].include?(PrintQueue::Config.delivery_for(person))
 
         guarded("digest") do
-          PrintSummarySend.once(person, on: now.to_date) { PrintNotices.new.digest(person, PrintQueue::Digest.new(person, since: since)) }
+          PrintSummarySend.once(person, on: PrintQueue.local(now).to_date) { PrintNotices.new.digest(person, PrintQueue::Digest.new(person, since: since)) }
         end.positive?
       end
     end
@@ -41,7 +41,7 @@ module PrintQueue
     # Needed within 3 days and not fully taken: the print team. One whose
     # date has already passed is included if it never had this reminder (it
     # may have been sent, or changed, on the day it was needed).
-    def needed_soon(today: Date.current)
+    def needed_soon(today: PrintQueue.today)
       return 0 unless PrintQueue.enabled?
 
       soon = PrintRequest.to_take.where(needed_by: ..(today + NEEDED_SOON_DAYS))
@@ -55,7 +55,7 @@ module PrintQueue
     end
 
     # A day past the date its taker gave: that person, in one email.
-    def overdue(today: Date.current)
+    def overdue(today: PrintQueue.today)
       return 0 unless PrintQueue.enabled?
 
       late_prints(today - OVERDUE_DAYS).group_by(&:person).count do |person, prints|
@@ -66,7 +66,7 @@ module PrintQueue
     end
 
     # 4 days past it: the print team's managers, in one email.
-    def overdue_managers(today: Date.current)
+    def overdue_managers(today: PrintQueue.today)
       return 0 unless PrintQueue.enabled?
 
       guarded("overdue_managers") do
@@ -81,7 +81,7 @@ module PrintQueue
     def not_picked_up(now: Time.current)
       return 0 unless PrintQueue.enabled?
 
-      ready_since(now - NOT_PICKED_UP_DAYS.days).count do |print_request, prints|
+      ready_since(PrintQueue.local(now) - NOT_PICKED_UP_DAYS.days).count do |print_request, prints|
         guarded("not_picked_up") do
           once_together(prints, "not_picked_up", ->(print) { print.ready_at.to_i.to_s }) { |fresh| PrintNotices.new.not_picked_up(print_request, fresh) }
         end.positive?
@@ -93,7 +93,7 @@ module PrintQueue
     def collect_old(now: Time.current)
       return 0 unless PrintQueue.enabled?
 
-      ready_since(now - COLLECT_AFTER_DAYS.days).count do |_, prints|
+      ready_since(PrintQueue.local(now) - COLLECT_AFTER_DAYS.days).count do |_, prints|
         guarded("collect_old") do
           PrintQueue::Actions.collect(prints, by: nil).size
         rescue PrintQueue::Refused
@@ -110,7 +110,7 @@ module PrintQueue
       months = PrintQueue::Config.keep_files_months
       return 0 if months.nil?
 
-      cutoff = now - months.months
+      cutoff = PrintQueue.local(now) - months.months
       clearable(cutoff).to_a.count { |print_request| guarded("clear_files") { clear(print_request, cutoff) ? 1 : 0 }.positive? }
     end
 
@@ -118,7 +118,7 @@ module PrintQueue
     def discard_drafts(now: Time.current)
       return 0 unless PrintQueue.enabled?
 
-      cutoff = now - DRAFT_DAYS.days
+      cutoff = PrintQueue.local(now) - DRAFT_DAYS.days
       PrintRequest.draft.where(updated_at: ...cutoff).to_a.count do |print_request|
         guarded("discard_drafts") do
           print_request.with_lock do

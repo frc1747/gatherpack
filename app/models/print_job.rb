@@ -35,7 +35,7 @@ class PrintJob < ApplicationRecord
   scope :live, -> { where.not(status: VOID_STATUSES) }
   # Still with the person printing it.
   scope :in_hand, -> { where(status: IN_HAND_STATUSES) }
-  scope :overdue, -> { in_hand.where(expected_on: ...Date.current) }
+  scope :overdue, -> { in_hand.where(expected_on: ...PrintQueue.today) }
 
   def self.ransackable_attributes(auth_object = nil)
     %w[status person_id printer_id expected_on filament_owner taken_at collected_at]
@@ -59,7 +59,7 @@ class PrintJob < ApplicationRecord
 
   # Past the date its taker gave, and not handed over.
   def overdue?
-    in_hand? && expected_on.present? && expected_on < Date.current
+    in_hand? && expected_on.present? && expected_on < PrintQueue.today
   end
 
   # Made from a version of the file that has been replaced since.
