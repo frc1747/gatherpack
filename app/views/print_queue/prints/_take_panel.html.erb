@@ -1,0 +1,18 @@
+<%# locals: (request:) -%>
+<% parts = request.print_parts.select { |part| part.to_take.positive? } %>
+<% if parts.any? && policy(request).take? %>
+  <%= form_with url: print_queue_prints_path, class: "mb-4" do |f| %>
+    <%= f.hidden_field :request_id, value: request.id %>
+    <% parts.each do |part| %>
+      <div class="mb-3">
+        <%= label_tag "parts_#{part.id}", "#{part.name} (#{part.to_take} to print)", class: "form-label" %>
+        <%= number_field_tag "parts[#{part.id}]", part.to_take, id: "parts_#{part.id}", min: 0, max: part.to_take, class: "form-control" %>
+      </div>
+    <% end %>
+    <div class="mb-3">
+      <%= f.label :expected_on, "When will it be ready?", class: "form-label" %>
+      <%= f.date_field :expected_on, value: Date.tomorrow, required: true, class: "form-control" %>
+    </div>
+    <%= f.submit "Take", class: "btn btn-primary" %>
+  <% end %>
+<% end %>

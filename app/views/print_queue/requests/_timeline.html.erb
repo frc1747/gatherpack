@@ -1,0 +1,28 @@
+<%# locals: (print_request:) -%>
+<section id="timeline">
+  <h2 class="h5">Timeline</h2>
+  <% followers = print_request.print_request_followers.map { |follower| follower.person.identifier_name }.sort %>
+  <% if followers.any? %><p class="text-muted">Also following: <%= followers.to_sentence %></p><% end %>
+  <ol class="list-unstyled print-queue-timeline">
+    <% print_request_timeline_events(print_request).each do |event| %>
+      <li id="<%= dom_id event %>">
+        <div><%= [ print_request_timeline_action(event), print_request_timeline_subject(event) ].compact.join(" · ") %></div>
+        <div class="small text-muted"><%= event.actor&.identifier_name || "GatherPack" %> · <%= l event.created_at, format: :short %></div>
+        <% changes = print_request_timeline_changes(event) %>
+        <% if changes.any? %>
+          <ul class="small mb-1"><% changes.each do |change| %><li><%= change %></li><% end %></ul>
+        <% end %>
+        <% if event.comment.present? %>
+          <blockquote class="mb-0 border-start ps-2"><%= simple_format(h(event.comment)) %></blockquote>
+        <% end %>
+      </li>
+    <% end %>
+  </ol>
+  <% if policy(print_request).comment? %>
+    <%= form_with url: comment_print_queue_request_path(print_request), class: "no-print" do |f| %>
+      <%= f.label :comment, "Add a comment", class: "form-label" %>
+      <%= f.text_area :comment, rows: 2, maxlength: 5000, class: "form-control mb-2", required: true %>
+      <%= f.submit "Comment", class: "btn btn-secondary" %>
+    <% end %>
+  <% end %>
+</section>

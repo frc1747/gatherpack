@@ -1,0 +1,127 @@
+<%# locals: (part:) -%>
+<%# One part on the request form. The script swaps it for a fresh copy after
+    adding or replacing its files. %>
+<% name = "print_request[parts][#{part.id}]" %>
+<% print_request = part.print_request %>
+<% current = part.current_file %>
+<fieldset class="card mb-3" data-part="<%= part.id %>" data-part-url="<%= print_queue_request_part_path(print_request, part) %>">
+  <div class="card-body">
+    <%= fields_for name, part do |pf| %>
+      <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+        <legend class="h6 mb-0 text-break">
+          <% if current&.stored? %>
+            <%= link_to current.filename, print_queue_file_path(current), data: { turbo: false } %>
+          <% else %>
+            <%= current&.filename || part.name_was %>
+          <% end %>
+          <% if current && !print_request.draft? %><small class="text-muted">version <%= current.version %></small><% end %>
+        </legend>
+        <%= button_tag "Remove", type: "submit", name: "remove_part", value: part.id, class: "btn btn-sm btn-outline-danger",
+              data: { action: "print-queue-form#removePart" }, aria: { label: "Remove #{part.name_was}" } %>
+      </div>
+      <% if current && !current.stored? %>
+        <p class="text-danger">This file isn't kept here any more. Upload it again.</p>
+      <% elsif !part.design? %>
+        <p class="text-danger">This part needs a file or a link.</p>
+      <% end %>
+
+      <div class="row g-2">
+        <div class="col-8 col-md-9">
+          <%= pf.label :name, "Name", class: "form-label" %>
+          <%= pf.text_field :name, class: "form-control", maxlength: 200 %>
+        </div>
+        <div class="col-4 col-md-3">
+          <%= pf.label :quantity, "How many?", class: "form-label" %>
+          <%= pf.number_field :quantity, min: 1, max: PrintPart::MAX_QUANTITY, step: 1, inputmode: "numeric", class: "form-control" %>
+        </div>
+        <div class="col-6 col-md-3">
+          <%= pf.label :print_material_id, "Material", class: "form-label" %>
+          <%= pf.select :print_material_id, print_request_list_options(PrintMaterial, part.print_material_id), { include_blank: "Not sure" }, class: "form-select" %>
+        </div>
+        <div class="col-6 col-md-3">
+          <%= pf.label :print_color_id, "Color", class: "form-label" %>
+          <%= pf.select :print_color_id, print_request_list_options(PrintColor, part.print_color_id), { include_blank: "Any" }, class: "form-select" %>
+        </div>
+        <div class="col-12 col-md-6">
+          <%= pf.label :print_strength_id, "How strong?", class: "form-label" %>
+          <%= pf.select :print_strength_id, print_request_list_options(PrintStrength, part.print_strength_id), { include_blank: "Not sure" }, class: "form-select" %>
+        </div>
+      </div>
+      <% if part.url_was.present? || !current&.stored? %>
+        <div class="mt-2">
+          <%= pf.label :url, "Link", class: "form-label" %>
+          <%= pf.text_field :url, class: "form-control", inputmode: "url", autocapitalize: "off" %>
+        </div>
+      <% end %>
+      <% file_box = capture do %>
+        <%= pf.label :file, (current ? "Replace the file" : "Upload the file"), class: "form-label" %>
+        <%= pf.file_field :file, class: "form-control", accept: PrintQueue::FileCheck::MODEL_EXTENSIONS.join(","),
+              data: { upload: "replace", url: replace_print_queue_request_part_files_path(print_request, part), action: "change->print-queue-form#filesChosen" } %>
+      <% end %>
+      <% unless current&.stored? %><div class="mt-2"><%= file_box %></div><% end %>
+
+      <details class="print-queue-more" data-more>
+        <summary>More details</summary>
+        <div class="row g-2 pt-2">
+          <div class="col-md-6">
+            <%= pf.label :orientation, "Which way up?", class: "form-label" %>
+            <%= pf.text_field :orientation, class: "form-control", maxlength: 200, placeholder: "Whatever prints best" %>
+          </div>
+          <div class="col-6 col-md-3">
+            <%= pf.label :supports, "Supports", class: "form-label" %>
+            <%= pf.select :supports, PrintPart::SUPPORTS.invert.to_a, { include_blank: "Whatever prints best" }, class: "form-select" %>
+          </div>
+          <div class="col-6 col-md-3">
+            <%= pf.label :units, "File units", class: "form-label" %>
+            <%= pf.select :units, [ [ "Inches", "inches" ] ], { include_blank: "Millimeters", selected: part.units }, class: "form-select" %>
+          </div>
+          <div class="col-4">
+            <%= pf.label :layer_height, "Layer height (mm)", class: "form-label" %>
+            <%= pf.number_field :layer_height, step: "any", min: 0, inputmode: "decimal", class: "form-control" %>
+          </div>
+          <div class="col-4">
+            <%= pf.label :walls, "Walls", class: "form-label" %>
+            <%= pf.number_field :walls, min: 1, step: 1, inputmode: "numeric", class: "form-control" %>
+          </div>
+          <div class="col-4">
+            <%= pf.label :infill_percent, "Infill (%)", class: "form-label" %>
+            <%= pf.number_field :infill_percent, min: 0, max: 100, step: 1, inputmode: "numeric", class: "form-control" %>
+          </div>
+          <div class="col-md-6">
+            <%= pf.label :must_fit, "Holes or edges that must fit exactly", class: "form-label" %>
+            <%= pf.text_area :must_fit, rows: 2, class: "form-control" %>
+          </div>
+          <div class="col-md-6">
+            <%= pf.label :finishing, "Finishing", class: "form-label" %>
+            <%= pf.text_area :finishing, rows: 2, class: "form-control", placeholder: "Press in the brass inserts" %>
+          </div>
+          <div class="col-12">
+            <%= pf.label :note, "Note", class: "form-label" %>
+            <%= pf.text_area :note, rows: 2, class: "form-control" %>
+          </div>
+          <% if current&.stored? %>
+            <div class="col-12">
+              <% if print_request.draft? %>
+                <%= file_box %>
+              <% else %>
+                <%= link_to "Replace the file", print_queue_request_path(print_request, anchor: dom_id(part)) %> on the request's page.
+              <% end %>
+            </div>
+          <% end %>
+          <div class="col-12">
+            <% part.extra_files.each do |file| %>
+              <div class="d-flex align-items-center gap-2 mb-2">
+                <span class="text-break"><%= file.filename %></span>
+                <%= button_tag "Remove", type: "submit", name: "remove_file", value: file.id, class: "btn btn-sm btn-outline-danger",
+                      data: { action: "print-queue-form#removeFile", url: print_queue_file_path(file) }, aria: { label: "Remove #{file.filename}" } %>
+              </div>
+            <% end %>
+            <%= pf.label :extras, "Extra files (a drawing or photo)", class: "form-label" %>
+            <%= pf.file_field :extras, multiple: true, include_hidden: false, class: "form-control", accept: PrintQueue::FileCheck::EXTRA_TYPES.keys.join(","),
+                  data: { upload: "extra", url: print_queue_request_part_files_path(print_request, part), action: "change->print-queue-form#filesChosen" } %>
+          </div>
+        </div>
+      </details>
+    <% end %>
+  </div>
+</fieldset>

@@ -1,0 +1,6 @@
+<%# locals: (print:, part:) -%>
+<div class="list-group-item" id="<%= dom_id print %>">
+  <%= print.quantity %> · <%= print.person.identifier_name %> · <%= print.status.humanize %>
+  <% if print.from_old_version? %><span class="text-muted">from version <%= print.print_file.version %></span><% end %>
+  <% if print.note.present? %><div class="small text-muted"><%= print.note %></div><% end %>
+</div>
