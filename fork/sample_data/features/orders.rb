@@ -83,11 +83,11 @@ Hbr::SampleData.feature "feature/orders" do |s|
 
   # Builds a request once, by title; later runs leave it as it is.
   made = 0
-  scenario = lambda do |title, person, team, lines, **attrs, &block|
+  scenario = lambda do |title, person, team, lines, needed_by: s.clock.date(21), **attrs, &block|
     next OrderRequest.find_by(title: title) if OrderRequest.exists?(title: title)
 
     made += 1
-    order_request = OrderRequest.draft_for(person: person, team: team, lines: lines, title: title, **attrs)
+    order_request = OrderRequest.draft_for(person: person, team: team, lines: lines, title: title, needed_by: needed_by, **attrs)
     block&.call(order_request)
     order_request.reload
   end
@@ -104,7 +104,7 @@ Hbr::SampleData.feature "feature/orders" do |s|
       prices: prices, attributes: { ordered_on: s.clock.date(-5), payment_method: team_card, expected_on: s.clock.date(4) }.merge(attrs)).call
   end
 
-  scenario.call("Paint rollers", ella, facilities, [ line.call("9 in paint rollers", 4, 6, vendor_id: hardware.id) ])
+  scenario.call("Paint rollers", ella, facilities, [ line.call("9 in paint rollers", 4, 6, vendor_id: hardware.id) ], needed_by: nil)
 
   scenario.call("Ladder", isla, facilities,
     [ line.call("6 ft step ladder", 89, 1, vendor_id: hardware.id, url: "https://hardwarebarn.example/ladders/6ft"),
@@ -167,7 +167,8 @@ Hbr::SampleData.feature "feature/orders" do |s|
   end
 
   scenario.call("Garden hose", uma, facilities,
-    [ line.call("50 ft garden hose", 35, 1, other_vendor_name: "Corner Hardware", other_vendor_reason: "Open on Sundays") ], &submit)
+    [ line.call("50 ft garden hose", 35, 1, other_vendor_name: "Corner Hardware", other_vendor_reason: "Open on Sundays") ],
+    needed_by: s.clock.date(2), asap: true, &submit)
 
   scenario.call("Floor fan", jack, logistics, [ line.call("Shop floor fan", 80, 1, vendor_id: parts.id) ]) do |order_request|
     approve.call(order_request)

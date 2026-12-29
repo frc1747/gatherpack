@@ -223,15 +223,19 @@ Hbr::SampleData.feature "feature/print-queue" do |s|
   shelf = PrintPickupPlace.find_or_create_by!(name: "Print shelf")
   handed_over = PrintPickupPlace.find_by(handed_over: true) || PrintPickupPlace.create!(name: "Handed to them", handed_over: true)
 
-  printer = lambda do |name, owner, model, bed, materials, **attrs|
+  printer = lambda do |name, owner, model, bed, materials, nozzles: [ [ 0.4, "Brass" ] ], **attrs|
     record = s.upsert!(Printer, { name: name }, { owner: owner, model: model, bed_x: bed[0], bed_y: bed[1], bed_z: bed[2],
-      nozzle: 0.4, taking_prints: true, active: true }.merge(attrs))
+      taking_prints: true, active: true }.merge(attrs))
+    if record.printer_nozzles.none?
+      nozzles.each { |size, type| record.printer_nozzles.create!(size: size, print_nozzle_type: PrintNozzleType.find_or_create_by!(name: type)) }
+    end
     materials.each { |row| PrinterMaterial.find_or_create_by!(printer: record, print_material: material.call(row)) }
     record
   end
   hall_printer = printer.call("Community Hall printer", nil, "Workshop 300", [ 300, 300, 330 ], %w[PLA PETG] + [ "TPU (flexible)" ],
+    nozzles: [ [ 0.4, "Hardened" ], [ 0.2, "Stainless" ], [ 0.6, "Hardened" ] ],
     note: "Beside the workbench. Wipe the bed before you start.")
-  liams_printer = printer.call("Liam's printer", liam, "Desktop 220", [ 220, 220, 250 ], %w[PLA PETG])
+  liams_printer = printer.call("Liam's printer", liam, "Desktop 220", [ 220, 220, 250 ], %w[PLA PETG], nozzles: [ [ 0.4, "Stainless" ], [ 0.2, "Stainless" ] ])
   wes_printer = printer.call("Wes's mini", wes, "Mini 180", [ 180, 180, 180 ], %w[PLA])
   printer.call("Tara's printer", tara, "Enclosed 250", [ 250, 210, 210 ], %w[PETG ABS ASA], taking_prints: false,
     note: "Waiting for a new nozzle.")
@@ -268,14 +272,14 @@ Hbr::SampleData.feature "feature/print-queue" do |s|
   # it is. Each part is [file name or nil, contents, attributes].
   titles = []
   made = 0
-  scenario = lambda do |title, person, parts, purpose:, asked: 3, send: true, needed_by: nil, &steps|
+  scenario = lambda do |title, person, parts, purpose:, asked: 3, send: true, needed_by: (s.clock.date(12) if send), asap: false, &steps|
     titles << title
     next if PrintRequest.exists?(title: title)
 
     made += 1
     PrintRequest.transaction do
       print_request = at.call(asked, 18) do
-        draft = actions.start_draft(by: person, attributes: { title: title, purpose: purpose, needed_by: needed_by })
+        draft = actions.start_draft(by: person, attributes: { title: title, purpose: purpose, needed_by: needed_by, asap: asap })
         parts.each { |filename, body, attributes| actions.add_part(draft, attributes, by: person, upload: filename && upload.call(filename, body)) }
         actions.submit(draft, by: person) if send
         draft
@@ -349,7 +353,7 @@ Hbr::SampleData.feature "feature/print-queue" do |s|
     scenario.call("Key tags", ella,
       [ [ "key-tag.stl", models.stl(tag, 3), { name: "Key tag", quantity: 5, print_material_id: material.call("PLA").id,
         print_color_id: color.call("Blue").id, finishing: "Smooth the edges; they go in pockets." } ] ],
-      purpose: "Labels for the building keys.", asked: 6, needed_by: s.clock.date(4)) do |print_request|
+      purpose: "Labels for the building keys.", asked: 6, needed_by: s.clock.date(4), asap: true) do |print_request|
       at.call(6, 19) { actions.add_file(print_request.print_parts.first, upload.call("key-tag-drawing.png", models.png(tag)), by: ella) }
       prints = at.call(5, 18) { take.call(print_request, vic, 1, printer: hall_printer) }
       at.call(4, 18) { actions.start(prints.first, by: vic) }

@@ -43,7 +43,7 @@ Hbr::SampleData.feature "feature/order-inventory" do |s|
     next OrderRequest.find_by(title: title) if OrderRequest.exists?(title: title)
 
     made += 1
-    order_request = OrderRequest.draft_for(person: person, team: facilities, lines: lines, title: title)
+    order_request = OrderRequest.draft_for(person: person, team: facilities, lines: lines, title: title, needed_by: s.clock.date(14))
     block&.call(order_request)
     order_request.reload
   end
