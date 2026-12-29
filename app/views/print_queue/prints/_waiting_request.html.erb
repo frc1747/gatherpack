@@ -6,7 +6,7 @@
     <% if print_request.do_first? %><span class="badge text-bg-danger">Do first</span><% end %>
   </div>
   <div class="small text-muted">
-    <%= print_request.requested_by.identifier_name %> · <%= print_request.needed_by ? "Needed by #{print_day(print_request.needed_by)}" : "No rush" %>
+    <%= print_request.requested_by.identifier_name %> · <%= print_due_text(print_request) %>
   </div>
   <div><%= print_request.purpose %></div>
   <ul class="list-unstyled my-2">

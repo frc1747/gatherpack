@@ -103,7 +103,7 @@ class PrintQueue::NoticesTest < ActiveSupport::TestCase
       sent = open_print_request(@world, parts: [ { name: "Clip", quantity: 2 } ])
       @actions.take(sent, by: @printer, expected_on: Date.current, parts: { sent.print_parts.first.id => 1 })
       told = emailed_by do
-        [ Date.tomorrow, nil, Date.tomorrow ].each { |date| @actions.edit(sent, { needed_by: date }, by: @requester) }
+        [ Date.tomorrow, Date.current + 30, Date.tomorrow ].each { |date| @actions.edit(sent, { needed_by: date }, by: @requester) }
       end
       assert_equal addresses(*(print_team - [ @printer ]), @printer, @printer, @printer), told
       assert_match "Nobody has taken 1 × Clip", email_to(@world.printer_b)

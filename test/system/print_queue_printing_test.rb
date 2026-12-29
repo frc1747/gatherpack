@@ -48,6 +48,19 @@ class PrintQueuePrintingTest < ApplicationSystemTestCase
     JS
   end
 
+  # SCREENSHOTS=dir keeps a picture of the page at each width.
+  def keep_picture(name)
+    return if ENV["SCREENSHOTS"].blank?
+
+    { "phone" => [ 390, 1500 ], "desktop" => [ 1400, 1500 ] }.each do |width, size|
+      page.driver.browser.manage.window.resize_to(*size)
+      settle
+      page.save_screenshot(File.join(ENV["SCREENSHOTS"], "600-#{name}-#{width}.png"))
+    end
+    page.driver.browser.manage.window.resize_to(390, 800)
+    settle
+  end
+
   # A tick can scroll the page and change the bar under the list, moving the
   # next box.
   def tick(print)
@@ -94,6 +107,36 @@ class PrintQueuePrintingTest < ApplicationSystemTestCase
     within("#my_prints") { assert_no_text "2 × Gear" }
     assert_equal [ [ "ready", 2 ], [ "taken", 1 ] ], print_request.print_jobs.reload.map { |print| [ print.status, print.quantity ] }.sort
     assert_no_sideways_scrolling
+  end
+
+  test "nozzles are added and removed on the printer form" do
+    turn_on
+    sign_in @world.printer_a.user
+    visit new_print_queue_printer_path
+    fill_in "Name", with: "Desk printer"
+    fill_in "Size (mm)", with: "0.4"
+    select "Hardened", from: "Type"
+    click_on "Add nozzle"
+    within all("[data-print-queue-nozzles-target=row]", count: 2).last do
+      fill_in "Size (mm)", with: "0.2"
+      select "Stainless", from: "Type"
+    end
+    keep_picture "printer-form"
+    assert_no_sideways_scrolling
+    click_on "Save"
+    assert_text "0.4 mm hardened (default), 0.2 mm stainless"
+
+    settle
+    click_on "Edit"
+    assert_text "Edit Desk printer"
+    settle
+    first("label", text: "Remove").click
+    assert_selector "[data-print-queue-nozzles-target=row]", count: 2 # the other, and the blank one
+    assert first("input[type=radio]").checked?
+    settle
+    click_on "Save"
+    assert_text "0.2 mm stainless (default)"
+    assert_equal 1, PrinterNozzle.count
   end
 
   test "typing a day picks a date" do

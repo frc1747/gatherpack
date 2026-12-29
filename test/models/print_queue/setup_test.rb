@@ -18,14 +18,19 @@ class PrintQueue::SetupTest < ActiveSupport::TestCase
     assert_equal [ [ "Print shelf", false ], [ "Handed to them", true ] ], PrintPickupPlace.ordered.pluck(:name, :handed_over)
     assert_equal 6, PrintMaterial.count
     assert_equal 5, PrintColor.count
+    assert_equal %w[Stainless Hardened Brass], PrintNozzleType.ordered.pluck(:name)
   end
 
-  test "the migration fills the lists without touching the audit log's database" do
+  test "the migrations fill the lists without touching the audit log's database" do
     require Rails.root.join("db/migrate/20261229100000_create_print_queue_lists").to_s
+    require Rails.root.join("db/migrate/20261229200100_create_printer_nozzles").to_s
     PrintQueue::Lists.models.each(&:delete_all)
     audited = 0
     count = ->(*, payload) { audited += 1 if payload[:connection].pool.db_config.name == AuditLog.connection_db_config.name }
-    ActiveSupport::Notifications.subscribed(count, "sql.active_record") { CreatePrintQueueLists.new.seed_lists }
+    ActiveSupport::Notifications.subscribed(count, "sql.active_record") do
+      CreatePrintQueueLists.new.seed_lists
+      CreatePrinterNozzles.new.seed_list
+    end
     migrated = PrintQueue::Lists.models.map { |model| model.ordered.map { |row| row.attributes.except("id", "created_at", "updated_at") } }
 
     assert_equal 0, audited

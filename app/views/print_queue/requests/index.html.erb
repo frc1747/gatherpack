@@ -3,7 +3,7 @@
 
 <%= form_with url: print_queue_requests_path, method: :get, data: { controller: "turbo_search", turbo_frame: "results" } do |f| %>
   <div class="card">
-    <%= render "shared/page_header", title: "3D print requests", summary: "Ask for a part to be 3D printed, and follow it until you have it." %>
+    <%= render "shared/page_header", title: "3D print requests" %>
     <div class="card-body">
       <div class="row g-3">
         <div class="col-md">
@@ -36,7 +36,7 @@
             <th data-column-chooser-fixed>Name</th>
             <th data-column-key="Requester"><%= print_request_sort_link @q, :requested_by_name, "Requester" %></th>
             <th>Parts</th>
-            <th data-column-key="Needed by"><%= print_request_sort_link @q, :needed_by, "Needed by" %></th>
+            <th data-column-key="Due by"><%= print_request_sort_link @q, :needed_by, "Due by" %></th>
             <th>State</th>
           </tr>
         </thead>
@@ -51,7 +51,10 @@
               </td>
               <td><%= print_request.requested_by.identifier_name %></td>
               <td><%= print_request.print_parts.size %></td>
-              <td><%= l print_request.needed_by, format: :short if print_request.needed_by %></td>
+              <td>
+                <%= print_request.needed_by ? l(print_request.needed_by, format: :short) : ("No due date" unless print_request.draft?) %>
+                <%= print_asap_badge(print_request) %>
+              </td>
               <td><%= print_request.state_words %></td>
             </tr>
           <% end %>

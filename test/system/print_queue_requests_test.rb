@@ -38,10 +38,8 @@ class PrintQueueRequestsTest < ApplicationSystemTestCase
             select "PETG", from: "Material"
           end
           fill_in "What's it for?", with: "Holds the camera on the robot; takes hits"
-          choose "Pick a date"
-          assert_field "Needed by"
-          choose "This week"
-          assert_no_field "Needed by"
+          fill_in_date "Due by", Date.current + 4
+          check "ASAP"
           wait_until { PrintRequest.find_by(requested_by: @world.requester)&.purpose.present? }
           assert_text "Draft saved"
           assert_no_overflow
@@ -53,7 +51,7 @@ class PrintQueueRequestsTest < ApplicationSystemTestCase
           print_request = PrintRequest.find_by!(requested_by: @world.requester)
           assert print_request.open?
           assert_equal [ [ "Camera bracket", 4 ], [ "cube", 1 ] ], print_request.print_parts.map { |part| [ part.name, part.quantity ] }
-          assert_equal Date.current.end_of_week, print_request.needed_by
+          assert_equal [ Date.current + 4, true ], [ print_request.needed_by, print_request.asap ]
         end
       end
     end
@@ -127,6 +125,8 @@ class PrintQueueRequestsTest < ApplicationSystemTestCase
       click_button "Send request"
       assert_text "A file wasn't added."
       assert_equal "draft", request_of_requester.status
+      fill_in_date "Due by", Date.current
+      wait_until { request_of_requester.needed_by }
       click_button "Send request"
       assert_text "Request sent"
     end
@@ -158,6 +158,7 @@ class PrintQueueRequestsTest < ApplicationSystemTestCase
       attach_file "Drop your files here, or choose them.", fixture("cube-binary.stl")
       assert_selector "[data-part]", count: 1
       fill_in "What's it for?", with: "Test"
+      fill_in_date "Due by", Date.current
       hold_uploads_of "cube.3mf"
       attach_file "Drop your files here, or choose them.", fixture("cube.3mf")
       click_button "Send request"
@@ -179,7 +180,7 @@ class PrintQueueRequestsTest < ApplicationSystemTestCase
       visit_as @world.requester, new_print_queue_request_path, WIDTHS["phone"]
       assert_selector "[data-controller=print-queue-form]"
       execute_script("window.realFetch = window.fetch; window.fetch = () => Promise.reject(new TypeError('offline'))")
-      choose "ASAP"
+      check "ASAP"
       assert_text "Not saved yet: check your connection."
       click_on "Close"
       assert_text "Not saved yet: check your connection."
@@ -187,7 +188,7 @@ class PrintQueueRequestsTest < ApplicationSystemTestCase
       execute_script("window.fetch = window.realFetch")
       click_on "Close"
       assert_current_path print_queue_requests_path
-      assert_equal Date.current, request_of_requester.needed_by
+      assert request_of_requester.asap
     end
   end
 
@@ -227,7 +228,7 @@ class PrintQueueRequestsTest < ApplicationSystemTestCase
       visit print_queue_requests_path(q: { s: "requested_by_name asc" })
       assert_selector "th", text: "State"
       assert_no_selector "th", text: "Requester"
-      click_link "Needed by"
+      click_link "Due by"
       assert_current_path(/needed_by/)
     end
   end
@@ -278,6 +279,11 @@ class PrintQueueRequestsTest < ApplicationSystemTestCase
     page.driver.browser.manage.window.resize_to(*size)
     sign_in person.user
     visit path
+  end
+
+  # Typing in a date box depends on the browser's language, so set it whole.
+  def fill_in_date(label, date)
+    execute_script("arguments[0].value = arguments[1]; arguments[0].dispatchEvent(new Event('input', { bubbles: true }))", find_field(label), date.iso8601)
   end
 
   def request_of_requester
@@ -338,11 +344,15 @@ class PrintQueueRequestsTest < ApplicationSystemTestCase
     ActionController::Base.allow_forgery_protection = was
   end
 
-  # SCREENSHOTS=dir keeps a picture of the page, from its top.
+  # SCREENSHOTS=dir keeps a picture of the page, tall enough for the form.
   def screenshot(name)
     return if ENV["SCREENSHOTS"].blank?
 
+    window = page.driver.browser.manage.window
+    size = window.size
+    window.resize_to(size.width, 1900)
     execute_script("window.scrollTo({ top: 0, behavior: 'instant' })")
-    page.save_screenshot(File.join(ENV["SCREENSHOTS"], "591-#{name}.png"))
+    page.save_screenshot(File.join(ENV["SCREENSHOTS"], "600-#{name}.png"))
+    window.resize_to(size.width, size.height)
   end
 end

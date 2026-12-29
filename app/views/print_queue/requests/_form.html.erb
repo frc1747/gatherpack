@@ -18,12 +18,11 @@
   <%# Enter in a field presses the first submit button, which would remove a part. %>
   <%= f.button "Save", type: "submit", class: "d-none", tabindex: -1, aria: { hidden: true } %>
   <div class="card">
-    <%= render "shared/page_header", title: title, summary: "Everyone who can ask for prints can see this." %>
+    <%= render "shared/page_header", title: title %>
     <div class="card-body">
       <%= render "print_queue/requests/changes_asked", print_request: print_request %>
 
       <h2 class="h5">Files</h2>
-      <p class="text-muted">Need a left and a right? Upload both, or say so in the note.</p>
       <div data-print-queue-form-target="parts">
         <% parts.each do |part| %>
           <%= render "print_queue/parts/fields", part: part %>
@@ -79,19 +78,16 @@
         </div>
       <% end %>
 
-      <fieldset class="print-queue-needed-by">
-        <legend class="form-label fs-6">When do you need it?</legend>
-        <% print_request_needed_by_picks(print_request.needed_by, print_request.requested_by).each_with_index do |pick, index| %>
-          <div class="form-check">
-            <%= radio_button_tag "print_request[needed_by_pick]", pick[:value], pick[:checked], id: "needed_by_pick_#{index}", class: "form-check-input" %>
-            <%= label_tag "needed_by_pick_#{index}", pick[:label], class: "form-check-label" %>
-          </div>
-        <% end %>
-        <div class="print-queue-date mt-2">
-          <%= f.label :needed_by, "Needed by", class: "visually-hidden" %>
-          <%= f.date_field :needed_by, class: "form-control" %>
+      <div class="d-flex flex-wrap align-items-end gap-3">
+        <div>
+          <%= f.label :needed_by, "Due by", class: "form-label" %>
+          <%= f.date_field :needed_by, min: print_request_first_due_date(print_request), class: "form-control" %>
         </div>
-      </fieldset>
+        <div class="form-check">
+          <%= f.check_box :asap, class: "form-check-input" %>
+          <%= f.label :asap, "ASAP", class: "form-check-label" %>
+        </div>
+      </div>
     </div>
 
     <div class="card-footer print-queue-bar">

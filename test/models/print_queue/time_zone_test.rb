@@ -98,7 +98,7 @@ class PrintQueue::TimeZoneTest < ActiveSupport::TestCase
       assert_empty emailed_by { @reminders.needed_soon }
       open_print_request(@world, needed_by: MONDAY)
       assert_not_empty(emailed_by { @reminders.needed_soon })
-      assert_match "is needed by Mon Jan 12", email_to(@printer)
+      assert_match "is due by Mon Jan 12", email_to(@printer)
     end
   end
 

@@ -157,7 +157,7 @@ module PrintQueue
     end
 
     def needed_by_text(print_request)
-      print_request.needed_by ? ", needed by #{day(print_request.needed_by)}" : ""
+      PrintQueue.due_text(print_request)
     end
 
     def day(date)

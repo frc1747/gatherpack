@@ -13,7 +13,7 @@ module PrintQueue
     TIMELINE_HIDDEN = %w[followed unfollowed].freeze
 
     FIELD_WORDS = {
-      "title" => "Request name", "purpose" => "What it's for", "needed_by" => "Needed by", "name" => "Name", "quantity" => "How many",
+      "title" => "Request name", "purpose" => "What it's for", "needed_by" => "Due by", "name" => "Name", "quantity" => "How many",
       "url" => "Link", "print_material" => "Material", "print_color" => "Color", "print_strength" => "How strong", "units" => "File units",
       "orientation" => "Which way up", "supports" => "Supports", "layer_height" => "Layer height", "walls" => "Walls",
       "infill_percent" => "Infill", "must_fit" => "Must fit exactly", "finishing" => "Finishing", "note" => "Note",
@@ -43,20 +43,10 @@ module PrintQueue
       "Remove #{file.filename} from #{file.print_part.name_was}? This happens right away and can't be undone."
     end
 
-    # The needed-by quick picks, each { label:, value:, checked: }. "pick"
-    # shows the date box and "" is No rush.
-    def print_request_needed_by_picks(needed_by, person)
-      today = Date.current
-      picks = [ { label: "ASAP", value: today.iso8601 }, { label: "This week", value: today.end_of_week.iso8601 } ]
-      event = Event.where(team_id: person.all_team_ids, start_time: Time.current..).order(:start_time).first
-      if event
-        before = [ event.start_time.to_date - 1, today ].max
-        picks << { label: "Before #{event.name.presence || "the next event"}", value: before.iso8601 }
-      end
-      picks.push({ label: "Pick a date", value: "pick" }, { label: "No rush", value: "" })
-      checked = needed_by ? picks.find { |pick| pick[:value] == needed_by.iso8601 } || picks[-2] : picks[-1]
-      checked[:checked] = true
-      picks
+    # Today, or the date it already has when that has passed, so the browser
+    # still lets the rest be saved.
+    def print_request_first_due_date(print_request)
+      [ PrintQueue.today, print_request.needed_by_was ].compact.min
     end
 
     # -- The list --------------------------------------------------------------
@@ -69,12 +59,14 @@ module PrintQueue
 
     # -- The request page ------------------------------------------------------
 
-    # "#142 · Requester Example · Needed by December 30, 2026"
+    # "#142 · Requester Example · Due by December 30, 2026 ASAP"
     def print_request_summary(print_request)
       parts = [ print_request.number_text, print_request.requested_by.identifier_name ]
-      parts << "Needed by #{l print_request.needed_by, format: :long}" if print_request.needed_by
+      due = print_request.needed_by ? "Due by #{l print_request.needed_by, format: :long}" : ("No due date" unless print_request.draft?)
+      due = safe_join([ due, print_asap_badge(print_request) ].compact, " ")
+      parts << due if due.present?
       parts << "Do first" if print_request.do_first? && !print_request.finished?
-      parts.join(" · ")
+      safe_join(parts, " · ")
     end
 
     # The state, then who has it and when it's expected, and where to pick
@@ -210,12 +202,13 @@ module PrintQueue
     # report, not the timeline.
     def print_request_timeline_changes(event)
       changes = event.field_changes.except("prints", "status", "version", "do_first", "keep_files", "grams", "filament_owner")
-      good, of, rest, fix, reprint = changes.values_at("good", "of", "rest", "fix", "reprint")
+      good, of, rest, fix, reprint, asap = changes.values_at("good", "of", "rest", "fix", "reprint", "asap")
       lines = []
       lines << "#{good} of #{of} came out. #{rest == "queue" ? "The rest went back in the queue." : "The rest will be printed again."}" if of && good != of
       lines << (fix == "design" ? "The design will be fixed" : "To be printed again") if fix
       lines << "Those already printed will be printed again" if reprint
-      lines + changes.except("good", "of", "rest", "fix", "reprint").map do |field, value|
+      lines << (asap.last ? "Marked ASAP" : "No longer ASAP") if asap
+      lines + changes.except("good", "of", "rest", "fix", "reprint", "asap").map do |field, value|
         label = FIELD_WORDS.fetch(field, field.humanize)
         next "#{label}: #{value}" unless value.is_a?(Array)
 

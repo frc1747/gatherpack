@@ -52,7 +52,7 @@ class PrintQueue::RemindersTest < ActiveSupport::TestCase
       @actions.edit(sent, { needed_by: Date.current }, by: @requester)
       travel 1.day do
         assert_equal addresses(*print_team), emailed_by { @reminders.needed_soon }
-        assert_match "was needed by", email_to(@printer)
+        assert_match "was due by", email_to(@printer)
       end
       travel(2.days) { assert_empty emailed_by { @reminders.needed_soon } }
     end

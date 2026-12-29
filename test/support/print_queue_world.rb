@@ -96,9 +96,10 @@ module PrintQueueWorld
   end
 
   # A draft with the given parts: PrintPart attributes, with file: a fixture
-  # name (a cube when left out; nil for none).
+  # name (a cube when left out; nil for none). It's due in a month unless
+  # needed_by: says otherwise.
   def draft_print_request(world, parts: [ { name: "Bracket", quantity: 1 } ], by: world.requester, **attributes)
-    print_request = PrintQueue::Actions.start_draft(by: by, attributes: { purpose: "Holds the camera" }.merge(attributes))
+    print_request = PrintQueue::Actions.start_draft(by: by, attributes: { purpose: "Holds the camera", needed_by: PrintQueue.today + 30 }.merge(attributes))
     parts.each do |part|
       file = part.fetch(:file, "cube-binary.stl")
       PrintQueue::Actions.add_part(print_request, part.except(:file), by: by, upload: file && print_upload(file))

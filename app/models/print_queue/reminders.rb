@@ -14,7 +14,7 @@ module PrintQueue
 
     module_function
 
-    # Whether a needed-by date is within 3 days, or already past.
+    # Whether a due date is within 3 days, or already past.
     def soon?(date, today: PrintQueue.today)
       date.present? && date <= today + NEEDED_SOON_DAYS
     end

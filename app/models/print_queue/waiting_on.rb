@@ -2,7 +2,7 @@
 # card all read it, so they can't disagree.
 #
 #   waiting = PrintQueue::WaitingOn.for(person)   # memoized for the web request
-#   waiting.todos            # Row structs, by needed_by (none last)
+#   waiting.todos            # Row structs, ASAP first, then by needed_by (none last)
 #   waiting.todo_count
 #   waiting.mine_to_print    # their prints not handed over yet, soonest first
 #   waiting.waiting_count    # requests with something to take (print team)
@@ -20,7 +20,7 @@
 # queries doesn't grow with the number of requests.
 module PrintQueue
   class WaitingOn
-    Row = Struct.new(:kind, :print_request, :count, :needed_by, :comment, :places, :prints, keyword_init: true)
+    Row = Struct.new(:kind, :print_request, :count, :needed_by, :asap, :comment, :places, :prints, keyword_init: true)
 
     attr_reader :person
 
@@ -37,7 +37,7 @@ module PrintQueue
 
     def todos
       @todos ||= (update_rows + fix_rows + collect_rows + overdue_rows)
-        .sort_by { |row| [ row.needed_by ? 0 : 1, row.needed_by || Date.new(0) ] }
+        .sort_by { |row| [ row.asap ? 0 : 1, row.needed_by ? 0 : 1, row.needed_by || Date.new(0) ] }
     end
 
     def todo_count
@@ -103,7 +103,7 @@ module PrintQueue
     end
 
     def row(kind, print_request, **details)
-      Row.new(kind: kind, print_request: print_request, needed_by: print_request.needed_by, **details)
+      Row.new(kind: kind, print_request: print_request, needed_by: print_request.needed_by, asap: print_request.asap?, **details)
     end
 
     def own
