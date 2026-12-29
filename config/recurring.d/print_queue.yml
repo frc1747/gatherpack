@@ -1,0 +1,12 @@
+print_queue_digest:
+  class: PrintQueue::DigestJob
+  queue: default
+  schedule: at 7am every day
+print_queue_reminders:
+  class: PrintQueue::ReminderJob
+  queue: default
+  schedule: at 8am every day
+print_queue_cleanup:
+  class: PrintQueue::CleanupJob
+  queue: default
+  schedule: at 3am every day
