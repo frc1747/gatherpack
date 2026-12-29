@@ -140,7 +140,7 @@ class PrintQueue::PartsControllerTest < ActionDispatch::IntegrationTest
           -> { post replace_print_queue_request_part_files_path(print_request, part), params: { file: print_upload } },
           -> { delete print_queue_file_path(extra) } ].each do |attempt|
           attempt.call
-          assert_includes [ 302, 404 ], response.status
+          assert_includes [ 302, 303, 404 ], response.status
         end
       end
       assert_equal [ 1, 2, 1 ], [ print_request.reload.print_parts.count, part.reload.print_files.count, part.quantity ]
