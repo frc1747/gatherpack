@@ -319,6 +319,20 @@ class PrintQueuePushConnectorTest < ActiveSupport::TestCase
     end
   end
 
+  test "the summary's email goes even when the page to open can't be worked out" do
+    opt_in @printer
+    with_push(prints_notices: "daily") do
+      open_print_request(@world)
+      clear_enqueued_jobs
+      summary = PrintQueue::Digest.new(@printer, since: 1.day.ago)
+      replacing(PrintRequestPolicy, :new, ->(*) { raise "no policy today" }) do
+        assert_equal 1, PrintNotices.new.digest(@printer, summary)
+      end
+      assert_equal addresses(@printer), emailed
+      assert_empty pushed_user_ids
+    end
+  end
+
   test "a reminder only a push reached is marked, and isn't pushed again" do
     with_push do
       late_print

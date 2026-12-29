@@ -14,10 +14,10 @@ module PrintQueuePushConnector
 
   ENTRY_POINTS.each do |name|
     define_method(name) do |*args, **options|
-      @push_path = push_path_for(name, args.first)
+      @push_about = [ name, args.first ]
       super(*args, **options)
     ensure
-      @push_path = nil
+      @push_about = nil
     end
   end
 
@@ -34,10 +34,11 @@ module PrintQueuePushConnector
 
     # The people a push was queued for.
     def push(recipients, subject)
-      return [] unless PrintQueue.enabled? && GatherPack::PushChannel.available? && @push_path
+      return [] unless PrintQueue.enabled? && GatherPack::PushChannel.available? && @push_about && recipients.any?
 
+      path = push_path_for(*@push_about)
       recipients.select do |person|
-        GatherPack::PushChannel.deliver(person, topic: :print_queue, title: subject, path: @push_path).to_i.positive?
+        GatherPack::PushChannel.deliver(person, topic: :print_queue, title: subject, path: path).to_i.positive?
       end
     rescue StandardError => e
       Rails.logger.error("3D print phone notifications failed: #{e.class}: #{e.message}")
