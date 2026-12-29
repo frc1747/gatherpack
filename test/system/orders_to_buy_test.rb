@@ -105,6 +105,24 @@ class OrdersToBuyTest < ApplicationSystemTestCase
     within(depot_card) { assert_box "Tick all from Parts Depot", :ticked }
   end
 
+  test "Due by filters by the day alone, with or without the ASAP badge" do
+    @gears.edit!({ asap: true }, by: @world.requester)
+    day = I18n.l(@gears.needed_by, format: :short)
+    visit_to_buy(tf: { "Due by" => day })
+
+    within depot_card do
+      assert_text "ASAP"
+      assert_equal [ "Drive gears", "Belts" ], request_blocks.map(&:first)
+    end
+
+    @belts.edit!({ needed_by: @gears.needed_by + 1 }, by: @world.teammate)
+    visit_to_buy(tf: { "Due by" => day })
+    within depot_card do
+      assert_no_selector "tr.orders-to-buy-request", text: "Belts"
+      assert_selector "tr.orders-to-buy-request", text: "Drive gears"
+    end
+  end
+
   private
 
   def visit_to_buy(**params)

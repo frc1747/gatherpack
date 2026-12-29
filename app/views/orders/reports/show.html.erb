@@ -23,7 +23,8 @@
           <% table.rows.each do |row| %>
             <tr>
               <% row.each do |value| %>
-                <td><%= value.is_a?(Money) ? value.format : (value.is_a?(Date) ? l(value, format: :short) : value) %></td>
+                <% sort_value = value.is_a?(Date) ? value.iso8601 : ("" if value == Orders::Reports::NO_DUE_DATE) %>
+                <%= tag.td data: { sort_value: sort_value } do %><%= value.is_a?(Money) ? value.format : (value.is_a?(Date) ? l(value, format: :short) : value) %><% end %>
               <% end %>
             </tr>
           <% end %>

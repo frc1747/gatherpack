@@ -9,6 +9,9 @@ module Orders
     Table = Struct.new(:title, :headers, :rows, keyword_init: true)
     Report = Struct.new(:key, :title, :description, :tables, keyword_init: true)
 
+    # Shown for a request without a due date; the page sorts it as blank.
+    NO_DUE_DATE = "No due date".freeze
+
     KEYS = %w[open spending overdue non_preferred].freeze
     TITLES = {
       "open" => "Open requests",
@@ -101,7 +104,7 @@ module Orders
 
     # The Due by and ASAP columns.
     def due_columns(request)
-      [ request.needed_by || "No due date", request.asap? ? "Yes" : "No" ]
+      [ request.needed_by || NO_DUE_DATE, request.asap? ? "Yes" : "No" ]
     end
 
     def age_days(request)
