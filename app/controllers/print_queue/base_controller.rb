@@ -1,5 +1,6 @@
 # Base of every 3D print queue controller: turns requests away while the
-# feature is off, and shows a refused action as a flash.
+# feature is off, and shows a refused action as a flash (or as JSON errors,
+# to page script).
 module PrintQueue
   class BaseController < InternalController
     before_action :require_feature
@@ -7,6 +8,8 @@ module PrintQueue
     rescue_from PrintQueue::Refused do |error|
       if prefetch?
         head :forbidden
+      elsif request.format.json?
+        render json: { errors: [ error.message ] }, status: :unprocessable_entity
       else
         redirect_back fallback_location: print_queue_requests_path, alert: error.message
       end

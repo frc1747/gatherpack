@@ -59,7 +59,7 @@ module PrintQueue
           rest = rest.to_s.presence&.to_sym
           refuse("Say what happens to the rest.") if good < total && !rest.in?(%i[again queue])
 
-          weigh(print, grams, filament_owner)
+          used = weigh(print, grams, filament_owner)
           print.print_file ||= print.print_part.current_file
           if good.zero?
             nothing_came_out(print, rest)
@@ -69,6 +69,8 @@ module PrintQueue
           end
           changes = { "good" => good, "of" => total }
           changes["rest"] = rest.to_s if good < total
+          # This attempt's own filament, for PrintQueue::FilamentReport.
+          changes.merge!({ "grams" => used, "filament_owner" => print.filament_owner }.compact)
           log(print_request, :printed, by: by, prints: print, changes: changes)
           print
         end
@@ -220,14 +222,16 @@ module PrintQueue
         "Someone just took this. #{left.any? ? "Still to print: #{left.to_sentence}." : "Nothing is left to take."}"
       end
 
-      # Grams add up when some of it had to be printed again.
+      # Grams add up when some of it had to be printed again. Returns what
+      # was used this time, or nil when it wasn't weighed.
       def weigh(print, grams, filament_owner)
-        if grams.present?
-          used = Float(grams.to_s.strip, exception: false)
-          refuse("Grams must be a number, zero or more.") if used.nil? || !used.finite? || used.negative?
-          print.grams = print.grams.to_f + used
-        end
         print.filament_owner = filament_owner.to_s if filament_owner.present?
+        return if grams.blank?
+
+        used = Float(grams.to_s.strip, exception: false)
+        refuse("Grams must be a number, zero or more.") if used.nil? || !used.finite? || used.negative?
+        print.grams = print.grams.to_f + used
+        used.round(1)
       end
 
       def nothing_came_out(print, rest)

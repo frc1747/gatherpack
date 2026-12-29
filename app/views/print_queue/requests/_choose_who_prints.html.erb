@@ -1,0 +1,10 @@
+<%# Until a print team is chosen nobody can ask, and only admins see this. %>
+<% if PrintQueue::Config.print_team.nil? %>
+  <div class="alert alert-warning">
+    <% if policy(:print_settings).show? %>
+      <%= link_to "Choose who prints first", print_queue_settings_path %>.
+    <% else %>
+      Choose who prints first.
+    <% end %>
+  </div>
+<% end %>
