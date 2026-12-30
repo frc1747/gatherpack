@@ -74,6 +74,8 @@
       </div>
     <% end %>
 
+    <%= render "print_queue/my_prints" %>
+
     <% if GatherPack::Features.enabled?(:ledger) %>
       <div class="card">
         <div class="card-header">

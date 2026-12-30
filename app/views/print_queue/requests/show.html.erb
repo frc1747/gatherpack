@@ -1,0 +1,28 @@
+<% breadcrumb :print_request, @print_request %>
+<% content_for :head, stylesheet_link_tag("print_queue_requests") %>
+
+<div class="card print-queue-request">
+  <%= render "shared/page_header", title: @print_request.display_title, summary: print_request_summary(@print_request),
+        state: state_line(print_request_state_text(@print_request)) %>
+  <div class="card-body">
+    <%= render "print_queue/requests/step", print_request: @print_request, step: @step if @step %>
+    <%= render "print_queue/requests/changes_asked", print_request: @print_request %>
+    <% if @print_request.purpose.present? %><p><%= @print_request.purpose %></p><% end %>
+    <% if @print_request.files_cleared_at %>
+      <p class="text-muted">These files were cleared on <%= l @print_request.files_cleared_at.to_date, format: :long %>.</p>
+    <% end %>
+
+    <%= render "print_queue/requests/queue_buttons", print_request: @print_request %>
+
+    <section class="mb-4">
+      <h2 class="h5">Parts</h2>
+      <% @print_request.print_parts.each do |part| %>
+        <%= render "print_queue/parts/part", part: part %>
+      <% end %>
+      <% if @print_request.print_parts.empty? %><%= render "shared/empty_state" %><% end %>
+    </section>
+
+    <%= render "print_queue/requests/timeline", print_request: @print_request unless @print_request.draft? %>
+  </div>
+  <%= render "shared/action_row", actions: print_request_actions(@print_request, step: @step), wrapper_class: "card-footer no-print" %>
+</div>

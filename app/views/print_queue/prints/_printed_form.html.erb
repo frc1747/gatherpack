@@ -1,0 +1,28 @@
+<%# locals: (print:, label:, style:) -%>
+<%# How many came out, what happens to the rest, and the grams. One
+    that was never started says what it was printed with here too. %>
+<%= render layout: "print_queue/step", locals: { label: label, style: style, name: "#{label} #{print.identifier_name}" } do %>
+  <%= form_with url: printed_print_queue_print_path(print),
+        data: { controller: "print-queue-printed", print_queue_printed_total_value: print.quantity } do %>
+    <div class="mb-3">
+      <%= label_tag "good_#{print.id}", "How many came out?", class: "form-label" %>
+      <div class="d-flex align-items-center gap-2">
+        <%= number_field_tag :good, print.quantity, id: "good_#{print.id}", in: 0..print.quantity, required: true, inputmode: "numeric",
+              class: "form-control", style: "width: 6rem; min-height: 44px", data: { print_queue_printed_target: "good", action: "input->print-queue-printed#update" } %>
+        <span>of <%= print.quantity %></span>
+      </div>
+    </div>
+    <fieldset class="mb-3" data-print-queue-printed-target="rest">
+      <legend class="form-label fs-6"><%= print.quantity == 1 ? "If it didn't:" : "If fewer, the rest:" %></legend>
+      <% them = print.quantity == 1 ? "it" : "them" %>
+      <% { "again" => "I'll print #{them} again", "queue" => "Put #{them} back in the queue" }.each do |value, words| %>
+        <div class="form-check py-1">
+          <%= radio_button_tag :rest, value, false, id: "rest_#{value}_#{print.id}", class: "form-check-input" %>
+          <%= label_tag "rest_#{value}_#{print.id}", words, class: "form-check-label" %>
+        </div>
+      <% end %>
+    </fieldset>
+    <%= render (print.taken? ? "print_queue/prints/filament_fields" : "print_queue/prints/grams_field"), print: print, id: "printed_#{print.id}" %>
+    <%= print_step_buttons label %>
+  <% end %>
+<% end %>

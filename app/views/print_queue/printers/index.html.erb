@@ -1,0 +1,44 @@
+<% breadcrumb :print_queue_printers %>
+
+<%= render "print_queue/prints/choose_team" %>
+
+<div class="card">
+  <%= render "shared/page_header", title: "Printers" %>
+  <div class="card-body">
+    <%= tag.div data: column_chooser_data("print-queue-printers") do %>
+      <% if @retired_count.positive? %>
+        <%= render "shared/filter_bar", url: print_queue_printers_path, status: ("retired" if @retired),
+              statuses: [ { label: "In use", value: nil, count: @active_count }, { label: "Retired", value: "retired", count: @retired_count } ] %>
+      <% end %>
+      <% if @printers.empty? %>
+        <%= render "shared/empty_state", text: @retired ? "No retired printers." : "No printers yet." %>
+      <% else %>
+        <div class="table-responsive">
+          <table class="table table-striped align-middle">
+            <thead>
+              <tr><th data-column-chooser-fixed>Name</th><th>Whose</th><th>On it now</th><th>Taking prints</th><th>Model</th><th>Bed size</th><th>Nozzles</th><th>Materials</th></tr>
+            </thead>
+            <tbody>
+              <% @printers.each do |printer| %>
+                <tr id="<%= dom_id(printer) %>">
+                  <td><%= link_to printer.name, print_queue_printer_path(printer) %></td>
+                  <td><%= printer_owner_name(printer) %></td>
+                  <td><%= safe_join(@current.fetch(printer.id, []).map { |print| "#{print.identifier_name}, #{print.person.identifier_name}" }, tag.br) %></td>
+                  <td><%= printer_taking_words(printer) %></td>
+                  <td><%= printer.model %></td>
+                  <td class="text-nowrap"><%= printer_bed(printer) %></td>
+                  <td><%= printer_nozzles_text(printer) %></td>
+                  <td><%= printer.print_materials.sort_by(&:position).map(&:name).join(", ") %></td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      <% end %>
+    <% end %>
+  </div>
+  <%= render "shared/action_row", actions: [
+        screen_action("New printer", new_print_queue_printer_path, style: :success, visible: policy(Printer).new?),
+        screen_action("Filament report", print_queue_report_path, more: true, visible: policy(:print_report).show?)
+      ] %>
+</div>

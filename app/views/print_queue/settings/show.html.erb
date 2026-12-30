@@ -1,0 +1,46 @@
+<% breadcrumb :print_queue_settings %>
+
+<%= form_with url: print_queue_settings_path, method: :patch do |f| %>
+  <div class="card">
+    <%= render "shared/page_header", title: "3D Printing setup",
+          state: (state_line("Choose who prints first. Until then only admins see 3D printing.") if PrintQueue::Config.print_team.nil?) %>
+    <div class="card-body">
+      <% if @errors.any? %>
+        <div class="alert alert-danger">
+          <ul class="mb-0"><% @errors.each do |message| %><li><%= message %></li><% end %></ul>
+        </div>
+      <% end %>
+
+      <% %i[prints_team prints_requesters prints_notices].each do |key| %>
+        <% input = print_setting_input(key, @values.fetch(key)) %>
+        <div class="mb-4">
+          <%= render partial: input.to_partial_path, locals: { f: f, setting: input.setting, input: input } %>
+          <div class="form-text"><%= Settings.get(key).description %>.</div>
+        </div>
+      <% end %>
+
+      <div class="mb-4">
+        <% key = :prints_keep_files_months %>
+        <%= label_tag "settings_#{key}", Settings.get(key).name, class: "form-label" %>
+        <%= text_field_tag "settings[#{key}]", @values.fetch(key), id: "settings_#{key}", inputmode: "numeric", autocomplete: "off",
+              class: "form-control", style: "min-height: 44px; max-width: 8rem" %>
+        <div class="form-text"><%= Settings.get(key).description %>.</div>
+      </div>
+
+      <h2 class="h5">Lists</h2>
+      <div class="list-group">
+        <% %i[print_materials print_colors print_strengths print_nozzle_types print_pickup_places].each do |key| %>
+          <% list = GatherPack::ManagedLists.find(key) %>
+          <%= link_to managed_list_path(key), class: "list-group-item list-group-item-action bg-transparent" do %>
+            <strong><%= list.plural_label %></strong>
+            <% if list.description.present? %><div class="small text-muted"><%= list.description %></div><% end %>
+          <% end %>
+        <% end %>
+      </div>
+    </div>
+    <div class="card-footer">
+      <%= link_to "Cancel", setup_path, class: "btn btn-secondary" %>
+      <%= f.submit "Save", class: "btn btn-primary" %>
+    </div>
+  </div>
+<% end %>

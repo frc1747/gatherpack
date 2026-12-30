@@ -1,0 +1,65 @@
+<% breadcrumb :print_queue_report %>
+
+<div class="card">
+  <%= render "shared/page_header", title: "Filament report" %>
+  <%= tag.div class: "card-body", data: column_chooser_data("print-queue-report") do %>
+    <%# On paper the boxes below aren't there to say which days these are. %>
+    <p class="d-none d-print-block"><%= l @report.from, format: :long %> to <%= l @report.to, format: :long %></p>
+    <div class="no-print">
+      <% days = capture do %>
+        <div>
+          <%= label_tag :from, "From", class: "form-label" %>
+          <%= date_field_tag :from, @report.from, class: "form-control" %>
+        </div>
+        <div>
+          <%= label_tag :to, "To", class: "form-label" %>
+          <%= date_field_tag :to, @report.to, class: "form-control" %>
+        </div>
+      <% end %>
+      <%= render "shared/filter_bar", url: print_queue_report_path, fields: days,
+            table_actions: [
+              screen_action("Download CSV", print_queue_report_path(format: :csv, from: @report.from, to: @report.to), data: { turbo: false, table_filter_carry: true }),
+              screen_action("Print", nil, style: :dark, data: { controller: "print-queue-page", action: "print-queue-page#print" })
+            ] %>
+    </div>
+    <% if @report.rows.empty? %>
+      <%= render "shared/empty_state", text: "Nothing was printed between these days." %>
+    <% else %>
+      <% if @report.unweighed.positive? %>
+        <p><%= pluralize(@report.unweighed, "print") %> without a weight, so the grams aren't the whole amount.</p>
+      <% end %>
+      <div class="table-responsive">
+        <table class="table table-striped align-middle">
+          <thead>
+            <tr>
+              <th data-column-chooser-fixed>Person</th><th>Material</th><th>Whose filament</th>
+              <th class="text-end">Prints</th><th class="text-end">Grams</th><th class="text-end">Prints without a weight</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% @report.rows.each do |row| %>
+              <tr>
+                <td><%= row.person.identifier_name %></td>
+                <td><%= row.material %></td>
+                <td><%= row.filament_owner %></td>
+                <td class="text-end"><%= row.prints %></td>
+                <td class="text-end"><%= row.grams_text %></td>
+                <td class="text-end"><%= row.unweighed %></td>
+              </tr>
+            <% end %>
+          </tbody>
+          <tfoot>
+            <tr class="fw-bold">
+              <td>Total</td>
+              <td></td>
+              <td></td>
+              <td class="text-end"><%= @report.total_prints %></td>
+              <td class="text-end"><%= @report.grams_text(@report.total_grams) %></td>
+              <td class="text-end"><%= @report.unweighed %></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    <% end %>
+  <% end %>
+</div>

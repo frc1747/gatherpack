@@ -1,0 +1,8 @@
+<%# locals: (request:) -%>
+<%# Take, on the request's page. Draws nothing when there's nothing this
+    person can take. %>
+<% if policy(request).take? && request.print_parts.any? { |part| part.to_take.positive? } %>
+  <%= render layout: "print_queue/step", locals: { label: "Take", style: "btn-primary", name: "Take #{request.number_text}", id: "take_#{request.id}" } do %>
+    <%= render "print_queue/prints/take_form", request: request %>
+  <% end %>
+<% end %>

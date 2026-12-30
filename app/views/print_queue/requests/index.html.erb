@@ -1,0 +1,57 @@
+<% breadcrumb :print_queue_requests %>
+<% content_for :head, stylesheet_link_tag("print_queue_requests") %>
+<%= render "print_queue/requests/choose_who_prints" %>
+
+<%= form_with url: print_queue_requests_path, method: :get, data: { controller: "turbo_search", turbo_frame: "results" } do |f| %>
+  <div class="card">
+    <%= render "shared/page_header", title: "3D print requests" %>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md">
+          <%= f.label :search, "Search", class: "form-label" %>
+          <%= f.search_field :search, value: params[:search], class: "form-control", placeholder: "Name, number, what it's for or who asked" %>
+        </div>
+        <div class="col-md">
+          <%= f.label :show, "Show", class: "form-label" %>
+          <%= f.select :show, options_for_select(PrintQueue::RequestsController::SHOWS.invert.to_a, @show), {}, class: "form-select" %>
+        </div>
+      </div>
+    </div>
+    <div class="card-footer">
+      <%= link_to "New request", new_print_queue_request_path, class: "btn btn-success" if policy(PrintRequest).new? %>
+      <%= f.submit "Search", name: nil, class: "btn btn-primary", data: { action: "turbo_search#search" } %>
+      <%= link_to "Clear Search", request.path, class: "btn btn-dark", data: { turbo_frame: "_top" } %>
+    </div>
+  </div>
+<% end %>
+
+<%= print_list_frame "requests" do %>
+  <%= render "print_queue/lists/alert" %>
+  <% if @print_requests.empty? %>
+    <%= render "shared/empty_state" %>
+  <% else %>
+    <%= tag.div class: "table-responsive", data: column_chooser_data("print-queue-requests", controller: "row-details") do %>
+      <%# Off, as the headings sort every page and not only this one. %>
+      <table class="table align-middle print-queue-list" data-table-filter="off">
+        <thead>
+          <tr>
+            <th aria-label="Details"></th>
+            <th><%= print_request_sort_link @q, :number, "Number" %></th>
+            <th data-column-chooser-fixed><%= print_request_sort_link @q, :display_title, "Name" %></th>
+            <th><%= print_request_sort_link @q, :requested_by_name, "Requester" %></th>
+            <th><%= print_request_sort_link @q, :part_count, "Parts" %></th>
+            <th><%= print_request_sort_link @q, :needed_by, "Due by" %></th>
+            <th><%= print_request_sort_link @q, :asap, "ASAP", default_order: :desc %></th>
+            <th><%= print_request_sort_link @q, :do_first, "Do first", default_order: :desc %></th>
+            <th><%= print_request_sort_link @q, :keep_files, "Keep files", default_order: :desc %></th>
+            <th>State</th>
+          </tr>
+        </thead>
+        <tbody>
+          <%= render partial: "print_queue/lists/request", collection: @print_requests, as: :print_request, locals: { list: "requests", state: @list_state, columns: 10 } %>
+        </tbody>
+      </table>
+    <% end %>
+    <%= paginate @print_requests %>
+  <% end %>
+<% end %>

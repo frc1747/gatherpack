@@ -1,0 +1,21 @@
+<%# locals: (part:, file:) -%>
+<%# View in 3D, for a stored STL or 3MF. print_queue_preview_controller.js
+    does the rest; without script there's nothing to press. %>
+<div class="mt-2 no-print" data-controller="print-queue-preview" data-action="turbo:before-cache@document->print-queue-preview#reset"
+     data-print-queue-preview-url-value="<%= print_queue_file_path(file) %>" data-print-queue-preview-type-value="<%= file.extension.delete_prefix(".") %>"
+     data-print-queue-preview-bytes-value="<%= file.byte_size %>" data-print-queue-preview-ask-above-value="<%= PrintQueue::SizesHelper::PREVIEW_ASKS_ABOVE %>">
+  <button type="button" class="btn btn-secondary print-queue-scripted" data-print-queue-preview-target="open" data-action="print-queue-preview#open"
+          aria-label="View <%= part.name %> in 3D">View in 3D</button>
+  <div class="border rounded p-2" data-print-queue-preview-target="panel" hidden>
+    <div class="print-queue-stage" role="img" aria-label="<%= part.name %> in 3D" data-print-queue-preview-target="stage" hidden></div>
+    <p class="mb-2" role="status" data-print-queue-preview-target="message" hidden></p>
+    <div data-print-queue-preview-target="ask" hidden>
+      <p class="mb-2">This file is <%= number_to_human_size(file.byte_size) %>. Loading it here may be slow and use a lot of data.</p>
+      <button type="button" class="btn btn-primary mb-2" data-action="print-queue-preview#load">Load it</button>
+    </div>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <span class="small text-muted" data-print-queue-preview-target="hint" hidden>Drag to turn it. Scroll or pinch to zoom.</span>
+      <button type="button" class="btn btn-secondary ms-auto" data-action="print-queue-preview#close">Close</button>
+    </div>
+  </div>
+</div>

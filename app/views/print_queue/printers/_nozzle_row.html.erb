@@ -1,0 +1,31 @@
+<%# locals: (key:, row: nil, checked: false) -%>
+<%# One nozzle on the printer form. A row with no row is blank, for adding one. %>
+<% name = "printer[nozzles][#{key}]" %>
+<div class="border-bottom pb-3 mb-3" data-print-queue-nozzles-target="row">
+  <div class="row g-2 align-items-end">
+    <div class="col-5 col-md-3">
+      <%= label_tag "nozzle_#{key}_size", "Size (mm)", class: "form-label" %>
+      <%= text_field_tag "#{name}[size]", row&.size, id: "nozzle_#{key}_size", inputmode: "decimal", autocomplete: "off", style: "min-height: 44px",
+            class: [ "form-control", ("is-invalid" if row&.errors.present?) ], aria: { describedby: ("nozzle_#{key}_errors" if row&.errors.present?) } %>
+    </div>
+    <div class="col-7 col-md-4">
+      <%= label_tag "nozzle_#{key}_type", "Type", class: "form-label" %>
+      <%= select_tag "#{name}[print_nozzle_type_id]", options_for_select(printer_nozzle_type_options(row&.print_nozzle_type_id), row&.print_nozzle_type_id),
+            include_blank: true, id: "nozzle_#{key}_type", class: "form-select", style: "min-height: 44px" %>
+    </div>
+    <div class="col-7 col-md-2">
+      <div class="form-check d-flex align-items-center gap-2 mb-0" style="min-height: 44px">
+        <%= radio_button_tag "printer[default_nozzle]", key, checked, id: "nozzle_#{key}_default", class: "form-check-input mt-0" %>
+        <%= label_tag "nozzle_#{key}_default", "Default", class: "form-check-label" %>
+      </div>
+    </div>
+    <div class="col-5 col-md-3 text-end">
+      <%= check_box_tag "#{name}[remove]", "1", false, id: "nozzle_#{key}_remove", class: "btn-check", autocomplete: "off",
+            data: { action: "print-queue-nozzles#remove" } %>
+      <%= label_tag "nozzle_#{key}_remove", "Remove", class: "btn btn-outline-danger d-inline-flex align-items-center", style: "min-height: 44px" %>
+    </div>
+  </div>
+  <% if row&.errors.present? %>
+    <div class="text-danger small mt-1" id="nozzle_<%= key %>_errors"><%= row.errors.to_sentence %></div>
+  <% end %>
+</div>

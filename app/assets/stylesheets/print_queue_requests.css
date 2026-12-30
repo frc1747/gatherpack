@@ -1,0 +1,171 @@
+/* The 3D print request form and page, sized for a phone. Loaded by the views
+   that use it. */
+
+.print-queue-form .btn,
+.print-queue-form .form-control,
+.print-queue-form .form-select,
+.print-queue-request .btn,
+.print-queue-request .form-control {
+  min-height: 44px;
+}
+
+/* Links are buttons here too, and a taller one needs its word centered. */
+.print-queue-form .btn,
+.print-queue-request .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* On the card's own color, not the page's behind it. */
+.print-queue-request .list-group-item {
+  background: transparent;
+}
+
+.print-queue-form .form-check,
+.print-queue-request .form-check:not(.form-check-inline) {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.print-queue-form .form-check-input {
+  margin-top: 0;
+}
+
+.print-queue-more > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.print-queue-more > summary::before {
+  content: "+";
+  width: 1.25rem;
+}
+
+.print-queue-more[open] > summary::before {
+  content: "−";
+}
+
+.print-queue-drop {
+  padding: 1rem;
+  border: 2px dashed var(--bs-secondary);
+  border-radius: var(--bs-border-radius);
+}
+
+.print-queue-drop.is-over {
+  border-color: var(--bs-primary);
+}
+
+.print-queue-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.print-queue-bar-status {
+  flex: 1 1 100%;
+}
+
+.print-queue-bar-status:empty {
+  display: none;
+}
+
+.print-queue-timeline > li {
+  border-left: 2px solid var(--bs-border-color);
+  padding: 0 0 1rem 1rem;
+}
+
+/* On a phone the form's buttons stay in reach at the bottom. */
+@media (max-width: 767.98px) {
+  .print-queue-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1030;
+    margin: 0;
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+    /* A theme's card color can be see-through, so it goes over the page's. */
+    background: linear-gradient(var(--bs-card-bg), var(--bs-card-bg)) var(--bs-body-bg);
+    border-top: 1px solid var(--bs-border-color);
+  }
+
+  .print-queue-bar > .btn {
+    flex: 1 1 auto;
+  }
+
+  .print-queue-form {
+    padding-bottom: 7rem;
+  }
+}
+
+@media print {
+  .print-queue-timeline > li {
+    break-inside: avoid;
+  }
+}
+
+/* A step's form takes its button's place, over the button's own display. */
+.print-queue-step[open] > summary {
+  display: none !important;
+}
+
+/* Under what the part's card says. */
+.card-body > .print-queue-step {
+  margin-top: 0.75rem;
+}
+
+/* The lists. Every second row is some request's details, so stripes go by
+   request. */
+.print-queue-list > tbody > tr:nth-child(4n + 1) > * {
+  --bs-table-bg-type: var(--bs-table-striped-bg);
+  --bs-table-color-type: var(--bs-table-striped-color);
+}
+
+.print-queue-list form {
+  margin: 0;
+}
+
+.print-queue-name {
+  min-width: 10rem;
+  overflow-wrap: anywhere;
+}
+
+/* As wide as what shows of the table (print_queue_list_controller.js), and
+   staying there while the table scrolls sideways under it. */
+.print-queue-details {
+  position: sticky;
+  left: 0.5rem;
+  width: calc(var(--print-queue-list-width, 100vw - 3rem) - 1rem);
+  overflow-wrap: anywhere;
+}
+
+/* Lets the 3D view be dragged without scrolling the page, and leaves room
+   beside it to scroll by. */
+.print-queue-stage {
+  height: min(60vh, 28rem);
+  margin-bottom: 0.5rem;
+  overflow: hidden;
+}
+
+.print-queue-stage canvas {
+  display: block;
+  cursor: grab;
+}
+
+/* Buttons that do nothing without script. */
+@media (scripting: none) {
+  .print-queue-scripted {
+    display: none !important;
+  }
+
+  .print-queue-step[open] > summary {
+    display: inline-flex !important;
+  }
+}

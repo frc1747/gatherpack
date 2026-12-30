@@ -1,0 +1,12 @@
+<%# locals: (print:, id:) -%>
+<%# What it's printed with, filled in with what the request asks for.
+    id: starts each field's id, as a print can have this form twice. %>
+<% part = print.print_part %>
+<% { print_material_id: [ "Filament", PrintMaterial, part.print_material_id ], print_color_id: [ "Color", PrintColor, part.print_color_id ] }.each do |field, (label, list, asked)| %>
+  <div class="mb-3">
+    <%= label_tag "#{id}_#{field}", label, class: "form-label" %>
+    <%= select_tag field, options_for_select(print_filament_options(list, asked), asked), include_blank: true, id: "#{id}_#{field}", class: "form-select", style: "min-height: 44px" %>
+  </div>
+<% end %>
+<%= render "print_queue/prints/grams_field", print: print, id: id %>
+<%= render "print_queue/prints/filament_owner_field", id: "#{id}_filament_owner" %>

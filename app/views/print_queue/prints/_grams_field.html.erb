@@ -1,0 +1,6 @@
+<%# locals: (print:, id:) -%>
+<div class="mb-3">
+  <%= label_tag "#{id}_grams", "Grams", class: "form-label" %>
+  <%= text_field_tag :grams, (number_with_precision(print.planned_grams, precision: 1, strip_insignificant_zeros: true) if print.planned_grams), id: "#{id}_grams",
+        inputmode: "decimal", autocomplete: "off", class: "form-control", style: "max-width: 8rem; min-height: 44px" %>
+</div>

@@ -1,0 +1,6 @@
+<%# locals: (id:) -%>
+<div class="mb-3">
+  <%= label_tag id, "Whose filament?", class: "form-label" %>
+  <%= select_tag :filament_owner, options_for_select(PrintJob::FILAMENT_OWNERS.invert.to_a, print_last_filament_owner), include_blank: true,
+        id: id, class: "form-select", style: "max-width: 12rem; min-height: 44px" %>
+</div>

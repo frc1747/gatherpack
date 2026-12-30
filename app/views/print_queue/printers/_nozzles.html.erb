@@ -1,0 +1,17 @@
+<%# locals: (nozzles:) -%>
+<%# The printer's nozzles, a row each, and a blank one to add another without
+    script. %>
+<fieldset class="mb-3" id="printer_nozzles" data-controller="print-queue-nozzles">
+  <legend class="form-label fs-6">Nozzles</legend>
+  <%= hidden_field_tag "printer[default_nozzle]", "", id: nil %>
+  <div data-print-queue-nozzles-target="list">
+    <% nozzles.rows.each do |row| %>
+      <%= render "print_queue/printers/nozzle_row", key: row.key, row: row, checked: row.key == nozzles.default_key %>
+    <% end %>
+    <%= render "print_queue/printers/nozzle_row", key: "new", checked: nozzles.rows.empty? %>
+  </div>
+  <template data-print-queue-nozzles-target="template">
+    <%= render "print_queue/printers/nozzle_row", key: "NEW_ROW" %>
+  </template>
+  <button type="button" class="btn btn-secondary" style="min-height: 44px" hidden data-print-queue-nozzles-target="add" data-action="print-queue-nozzles#add">Add nozzle</button>
+</fieldset>
