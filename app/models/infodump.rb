@@ -56,9 +56,17 @@ class Infodump
         @content << "<h3>#{announcement.title}</h3><div>#{md.render(announcement.content)}</div>"
       end
     end
+
+    # Summary sections set to go out in the Weekly Infodump (GatherPack::Digests).
+    @summaries = defined?(GatherPack::Digests) ? GatherPack::Digests.append_weekly(@content, @person) : false
+    @deliverable = true if @summaries
+  end
+
+  def subject
+    "Your #{Settings[:title]} #{@summaries ? "Weekly Infodump" : "Announcements"}"
   end
 
   def send
-    SendEmailJob.perform_later(Gateway[:email_sending], @person.user.email, "Your #{Settings[:title]} Announcements", @content) if @deliverable
+    SendEmailJob.perform_later(Gateway[:email_sending], @person.user.email, subject, @content) if @deliverable
   end
 end
