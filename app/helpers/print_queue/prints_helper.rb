@@ -88,12 +88,18 @@ module PrintQueue::PrintsHelper
     (@print_filament_rows[list] ||= list.ordered.to_a).select { |row| row.active? || row.id == asked_id }.map { |row| [ row.name, row.id ] }
   end
 
-  # Whose filament this person said they used last.
+  # Whose filament this person said they used last, from the timeline since
+  # a print to be printed again forgets it. Printed repeats what was said at
+  # Start, so it counts only where Start didn't say.
   def print_last_filament_owner
     return @print_last_filament_owner if defined?(@print_last_filament_owner)
 
-    @print_last_filament_owner = PrintJob.where(person: current_user.person).where.not(filament_owner: nil)
-      .order(Arel.sql("COALESCE(started_at, printed_at, taken_at) DESC")).pick(:filament_owner)
+    @print_last_filament_owner = begin
+      owner = Arel.sql("field_changes ->> 'filament_owner'")
+      said = PrintRequestEvent.where(actor: current_user.person).where("field_changes ->> 'filament_owner' IS NOT NULL")
+      said.where(action: "started").or(said.where(action: "printed").where.not(print_job_id: said.where(action: "started").where.not(print_job_id: nil).select(:print_job_id)))
+        .order(created_at: :desc).pick(owner)
+    end
   end
 
   # [label, value] for everything else the person printing needs to know.

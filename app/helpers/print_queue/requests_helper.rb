@@ -133,8 +133,7 @@ module PrintQueue
       part.print_jobs.select { |print| policy(print).problem? }
     end
 
-    # The action row: the viewer's job, then the queue's buttons, then the
-    # rest in More. step: the one whose form is open, which needs no button.
+    # The action row: the viewer's job, then the rest in More. step: the one whose form is open, which needs no button.
     def print_request_actions(print_request, step: nil)
       request_policy = policy(print_request)
       person = current_user.person
@@ -151,12 +150,6 @@ module PrintQueue
           visible: request_policy.duplicate? && !print_request.draft?),
         screen_action(following ? "Stop following" : "Follow", follow_print_queue_request_path(print_request),
           method: following ? :delete : :post, more: true, visible: request_policy.follow?),
-        screen_action(print_request.do_first? ? "Stop doing first" : "Do first",
-          do_first_print_queue_request_path(print_request, on: print_request.do_first? ? "0" : "1"),
-          method: :post, visible: request_policy.do_first?),
-        screen_action(print_request.keep_files? ? "Stop keeping these files" : "Keep these files",
-          keep_files_print_queue_request_path(print_request, on: print_request.keep_files? ? "0" : "1"),
-          method: :post, visible: print_request_keeps_files?(print_request)),
         screen_action("Ask for changes", print_queue_request_path(print_request, step: "ask_for_changes"), more: true,
           visible: request_policy.ask_for_changes? && step != "ask_for_changes"),
         screen_action("Decline", print_queue_request_path(print_request, step: "decline"), destructive: true, more: true,

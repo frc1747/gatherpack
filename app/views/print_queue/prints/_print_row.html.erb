@@ -53,7 +53,7 @@
         <% if steps.start? %>
           <%= render layout: "print_queue/step", locals: { label: "Start", style: "btn-primary", name: "Start #{print.identifier_name}" } do %>
             <%= form_with url: start_print_queue_print_path(print) do %>
-              <%= render "print_queue/prints/filament_fields", print: print %>
+              <%= render "print_queue/prints/filament_fields", print: print, id: "start_#{print.id}" %>
               <%= print_step_buttons "Start" %>
             <% end %>
           <% end %>

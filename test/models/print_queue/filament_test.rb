@@ -72,11 +72,61 @@ class PrintQueue::FilamentTest < ActiveSupport::TestCase
       # None came out: the same print starts over, and each try is counted in what it used.
       start(again, material: @petg, grams: "10")
       printed(again, good: 0, rest: :again)
-      assert_equal [ "taken", nil, nil, nil, 10 ], [ again.status, again.planned_grams, again.print_material, again.print_color, again.grams.to_i ]
+      assert_equal [ "taken", nil, nil, nil, nil, 10 ],
+        [ again.status, again.planned_grams, again.print_material, again.print_color, again.filament_owner, again.grams.to_i ]
       start(again, material: @pla, grams: "11")
       printed(again)
       assert_equal 21, again.grams.to_i
       assert_equal [ [ "PETG", "Not said", 1, 10 ], [ "PETG", "The group's", 1, 25 ], [ "PLA", "Not said", 1, 11 ] ], report
+    end
+  end
+
+  test "a retry says again whose filament it is, and a blank means not said" do
+    with_print_queue(@world) do
+      print = taken
+      start(print, material: @petg, grams: "10", filament_owner: "group")
+      printed(print, good: 0, rest: :again)
+      assert_equal "group", events(print, "printed").last.field_changes["filament_owner"], "the failed try keeps its own"
+      start(print, material: @petg, grams: "20", filament_owner: "")
+      printed(print)
+      assert_nil print.filament_owner
+      assert_equal [ [ "PETG", "Not said", 1, 20 ], [ "PETG", "The group's", 1, 10 ] ], report
+    end
+  end
+
+  test "Printed leaves what was said at Start alone" do
+    with_print_queue(@world) do
+      print = taken
+      start(print, material: @petg, color: @red, filament_owner: "own")
+      printed(print, material: @pla.id, color: @black.id, filament_owner: "group")
+      assert_equal [ @petg, @red, "own" ], [ print.print_material, print.print_color, print.filament_owner ]
+      assert_equal [ "PETG", "Red", "own" ], events(print, "printed").last.field_changes.values_at("material", "color", "filament_owner")
+      # Nor does it fill in what Start left out.
+      unsaid = taken
+      start(unsaid)
+      printed(unsaid, material: @pla.id, filament_owner: "group")
+      assert_equal [ nil, nil ], [ unsaid.print_material, unsaid.filament_owner ]
+    end
+  end
+
+  %w[delete merge].each do |how|
+    test "an earlier try keeps its own filament after a #{how}" do
+      with_print_queue(@world) do
+        old = PrintMaterial.create!(name: "Old PETG")
+        print = taken
+        start(print, material: old, grams: "10")
+        printed(print, good: 0, rest: :again)
+        start(print, material: @pla, grams: "20")
+        gone = PrintMaterial.find(old.id)
+        how == "merge" ? gone.merge_into!(@petg) : gone.destroy!
+        assert_equal [ [ "Old PETG", "Not said", 1, 10 ] ], report, "started again"
+
+        printed(print)
+        assert_equal [ [ "Old PETG", "Not said", 1, 10 ], [ "PLA", "Not said", 1, 20 ] ], report
+        # The latest try goes along with a merge.
+        PrintMaterial.find(@pla.id).merge_into!(@petg)
+        assert_equal [ [ "Old PETG", "Not said", 1, 10 ], [ "PETG", "Not said", 1, 20 ] ], report
+      end
     end
   end
 

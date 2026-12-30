@@ -123,7 +123,8 @@ class PrintQueueListsTest < ApplicationSystemTestCase
         Printer.create!(name: "Workshop printer")
         visit_as @world.print_manager, print_queue_request_path(single), size
         assert_button "Do first"
-        assert_button "Keep these files" if name == "desktop"
+        assert_button "Keep these files"
+        assert_no_selector ".screen-action-row", text: "Keep these files", visible: :all
         assert_no_overflow
         screenshot "request-page-#{name}"
 
@@ -142,6 +143,12 @@ class PrintQueueListsTest < ApplicationSystemTestCase
         fill_in_date "When will it be ready?", Date.tomorrow
         click_button "Take", exact: true
         assert_text "You took 1 × Bracket."
+
+        click_button "Keep these files"
+        assert_button "Stop keeping these files"
+        click_button "Do first"
+        assert_button "Stop doing first"
+        assert single.reload.then { |now| now.keep_files? && now.do_first? }
       end
     end
   end

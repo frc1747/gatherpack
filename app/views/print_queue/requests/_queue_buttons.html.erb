@@ -1,0 +1,17 @@
+<%# locals: (print_request:) -%>
+<%# Take, then the queue's own buttons, always in sight. %>
+<% may_do_first, may_keep = policy(print_request).do_first?, print_request_keeps_files?(print_request) %>
+<% take = capture { render "print_queue/prints/take_panel", request: print_request } %>
+<% if take.present? || may_do_first || may_keep %>
+  <div class="d-flex flex-wrap align-items-start gap-2 mb-4 no-print" id="queue_buttons">
+    <%= take %>
+    <% if may_do_first %>
+      <%= button_to print_request.do_first? ? "Stop doing first" : "Do first", do_first_print_queue_request_path(print_request, on: print_request.do_first? ? "0" : "1"),
+            class: print_button_class("btn-secondary"), style: print_button_style %>
+    <% end %>
+    <% if may_keep %>
+      <%= button_to print_request.keep_files? ? "Stop keeping these files" : "Keep these files", keep_files_print_queue_request_path(print_request, on: print_request.keep_files? ? "0" : "1"),
+            class: print_button_class("btn-secondary"), style: print_button_style %>
+    <% end %>
+  </div>
+<% end %>

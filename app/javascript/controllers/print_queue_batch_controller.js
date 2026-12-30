@@ -14,7 +14,8 @@ export default class extends Controller {
   update() {
     const ticked = this.itemTargets.filter((item) => item.checked)
     const steps = [ ...new Set(ticked.map((item) => item.dataset.step)) ]
-    this.panelTargets.forEach((panel) => { panel.hidden = steps.length !== 1 || panel.dataset.step !== steps[0] })
+    // A hidden step's fields aren't sent along with another's.
+    this.panelTargets.forEach((panel) => { panel.hidden = panel.disabled = steps.length !== 1 || panel.dataset.step !== steps[0] })
     this.messageTarget.textContent = this.words(ticked, steps)
   }
 

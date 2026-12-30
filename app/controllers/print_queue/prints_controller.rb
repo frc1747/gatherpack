@@ -51,7 +51,8 @@ module PrintQueue
     end
 
     # POST /print_queue/prints/1/printed
-    # Several at once all came out; good, rest and the filament are for one.
+    # Several at once all came out; good and rest are for one, and the
+    # filament for one that was never started.
     def printed
       details = @prints.one? ? { good: params[:good], rest: params[:rest], **filament } : {}
       # Without its box, the grams planned at Start count.

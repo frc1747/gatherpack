@@ -178,7 +178,9 @@ class PrintQueuePrintingTest < ApplicationSystemTestCase
       assert_no_button
     end
     tick first
+    within("#print_batch") { select "My own", from: "Whose filament?" }
     tick printing
+    assert_empty evaluate_script("[...new FormData(document.getElementById('print_batch')).keys()].filter((key) => key != 'ids[]' && key != 'authenticity_token')")
     within("#print_batch") do
       assert_text "These can't move together: "
       assert_text "1 × Gear needs Printed"
@@ -193,6 +195,7 @@ class PrintQueuePrintingTest < ApplicationSystemTestCase
 
     assert_text "Started 1 × Bracket and 1 × Bracket."
     assert [ first, second ].all? { |print| print.reload.printing? }
+    assert_equal [ "own", "own", nil ], [ first, second, printing ].map { |print| print.reload.filament_owner }
     [ first, second, printing ].each { |print| tick print }
     within("#print_batch") { click_on "Printed" }
     assert_text "as printed."
