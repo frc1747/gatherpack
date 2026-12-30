@@ -1,0 +1,43 @@
+<%# The price paid for each item on the purchase, on Edit order. Lines cancelled after they were bought are here too: they were paid for. %>
+<% lines = purchase.order_lines.sort_by { |line| [ line.order_request.display_title, line.position.to_i ] } %>
+<fieldset class="mb-3" id="purchase_price_items">
+  <legend class="h5">Items</legend>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle">
+      <thead>
+        <tr>
+          <th scope="col">Item</th>
+          <th scope="col">Request</th>
+          <th scope="col" class="text-end">Qty</th>
+          <th scope="col" style="min-width: 9rem;">Price each</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% lines.each do |line| %>
+          <% errors = purchase.errors[Orders::UpdatePurchase.price_error_key(line)] %>
+          <tr>
+            <td>
+              <%= orders_external_link(line.display_name, line.url) %>
+              <% if line.vendor_part_number.present? %><br><small class="text-muted"><%= line.vendor_part_number %></small><% end %>
+            </td>
+            <td><%= line.order_request.display_title %></td>
+            <td class="text-end"><%= line.quantity %> <small class="text-muted"><%= line.unit %></small></td>
+            <td>
+              <label class="visually-hidden" for="price_<%= line.id %>">Price each for <%= line.display_name %></label>
+              <div class="input-group input-group-sm<%= " has-validation" if errors.any? %>">
+                <span class="input-group-text">$</span>
+                <%= number_field_tag "prices[#{line.id}]",
+                      params[:prices]&.key?(line.id) ? params[:prices][line.id] : orders_price_value(line.unit_price_cents),
+                      step: "0.01", min: 0, inputmode: "decimal", id: "price_#{line.id}",
+                      class: [ "form-control", ("is-invalid" if errors.any?) ] %>
+                <% if errors.any? %>
+                  <div class="invalid-feedback">Price each <%= errors.to_sentence %></div>
+                <% end %>
+              </div>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+</fieldset>
