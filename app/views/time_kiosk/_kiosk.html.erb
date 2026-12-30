@@ -5,7 +5,7 @@
         <h2 class="card-title">Time Kiosk</h2>
       </div>
       <div class="card-body">
-        <%= simple_form_for TimeKiosk.new, url: time_kiosk_path do |f| %>
+        <%= simple_form_for TimeKiosk.new, url: time_kiosk_path, html: kiosk_scan_form_attributes do |f| %>
           <%= f.hidden_field :tool, value: "find_token" %>
           <div class="row align-items-center">
             <div class="col-8">

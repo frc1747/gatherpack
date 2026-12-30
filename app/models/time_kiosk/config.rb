@@ -22,6 +22,21 @@ class TimeKiosk::Config
       Team.find_by(id: id) if id
     end
 
+    def managers_need_phone_code?
+      PhoneClockInCode.enabled? && read(:time_kiosk_managers_need_phone_code).to_s == "true"
+    end
+
+    # Whether this person's card is turned away: they are in the phone-only
+    # team or one under it. Someone with no login can't get a phone code, so
+    # their card keeps working.
+    def phone_only?(person)
+      return false unless person&.user && PhoneClockInCode.enabled?
+
+      id = read(:time_kiosk_phone_only_team).presence
+      team = Team.find_by(id: id) if id
+      team.present? && person.memberships.exists?(team_id: [ team.id, *team.all_descendant_ids ])
+    end
+
     # Reads through the store that opened the transaction: another thread
     # may replace the memoized store in the meantime.
     def read(key)

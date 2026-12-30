@@ -1689,6 +1689,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_120000) do
     t.index ["team_id"], name: "index_person_fields_on_team_id"
   end
 
+  create_table "phone_clock_in_codes", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "person_id", null: false
+    t.string "digest", null: false
+    t.datetime "expires_at", null: false
+    t.datetime "created_at", null: false
+    t.index ["digest"], name: "index_phone_clock_in_codes_on_digest", unique: true
+    t.index ["person_id"], name: "index_phone_clock_in_codes_on_person_id"
+  end
+
   create_table "print_colors", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.string "name", null: false
     t.string "plural"
@@ -2770,6 +2779,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_120000) do
   add_foreign_key "person_field_values", "person_fields"
   add_foreign_key "person_fields", "person_field_groups"
   add_foreign_key "person_fields", "teams"
+  add_foreign_key "phone_clock_in_codes", "people", on_delete: :cascade
   add_foreign_key "print_files", "people", column: "uploaded_by_id"
   add_foreign_key "print_files", "print_parts"
   add_foreign_key "print_jobs", "people"
