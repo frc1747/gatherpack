@@ -25,11 +25,20 @@ class Mcp::Tools::RemoveCheckinTest < ActionDispatch::IntegrationTest
     assert_equal user(:admin).id.to_s, AuditLog.where(item_type: "Checkin", item_id: @checkin.id, event: "destroy").last.whodunnit
   end
 
-  test "the team's manager removes it, and the person checked in can, even on a locked event" do
+  test "the team's manager removes it, even on a locked event" do
     assert_difference("Checkin.count", -1) { assert_nil remove(:alpha_manager).error }
 
+    other = Checkin.find_by!(person: person(:alpha_member), event: @alpha_event)
+    @alpha_event.update!(locked: true)
+    assert_difference("Checkin.count", -1) { assert_nil remove(:alpha_manager, other).error }
+  end
+
+  test "the person checked in removes it, but not on a locked event" do
     own = Checkin.find_by!(person: person(:alpha_member), event: @alpha_event)
     @alpha_event.update!(locked: true)
+    assert_refused("Not allowed", Checkin, AuditLog) { remove(:alpha_member, own) }
+
+    @alpha_event.update!(locked: false)
     assert_difference("Checkin.count", -1) { assert_nil remove(:alpha_member, own).error }
   end
 

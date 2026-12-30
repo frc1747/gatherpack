@@ -43,6 +43,8 @@ class MembershipApplicationsController < InternalController
     else
       redirect_to team_memberships_path(@team), alert: "Invalid status."
     end
+  rescue MembershipApplication::AlreadyDecided
+    redirect_to team_memberships_path(@team), alert: "This application was already decided.", status: :see_other
   end
 
   # DELETE /people/:person_id/membership_applications/:id

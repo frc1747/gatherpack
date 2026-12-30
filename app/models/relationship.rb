@@ -42,20 +42,26 @@ class Relationship < ApplicationRecord
     relationship_type.show_contact_details? && child_id == person.id
   end
 
+  # Sets the type and the occupant's side from start_node ("<type id>:p" or
+  # "<type id>:c"). A missing or unreadable start_node leaves both sides unset
+  # and adds an error for the form instead.
   def reify
-    raise ArgumentError unless start_node.present? && node_occupant.present?
+    type_id, side = start_node.to_s.split(":")
+    type = RelationshipType.find_by(id: type_id) if type_id.present?
+    unless node_occupant.present? && type && side.in?(%w[ p c ])
+      self.relationship_type = self.parent = self.child = nil
+      errors.add(:start_node, "Choose who this person is in the relationship")
+      return
+    end
 
-    type_id, side = start_node.split(":")
-    self.relationship_type = RelationshipType.find(type_id)
+    self.relationship_type = type
 
     if side == "p"
       self.parent = node_occupant
       self.child = other_occupant if other_occupant.present?
-    elsif side == "c"
+    else
       self.child = node_occupant
       self.parent = other_occupant if other_occupant.present?
-    else
-      raise ArgumentError
     end
   end
 
@@ -81,6 +87,7 @@ class Relationship < ApplicationRecord
   end
 
   def permission_check
+    return if relationship_type.nil? # belongs_to reports it
     return consent_check if relationship_type.guardianship_consented?
 
     errors.tap do |t|
