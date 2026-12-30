@@ -238,8 +238,25 @@ module FormsHelper
     access.admin? ? "as an admin" : "for them"
   end
 
+  # The events a form's details or questions can be about: those of these
+  # teams' branches from a month ago on, and the one already chosen.
+  def form_event_choices(teams, current: nil)
+    team_ids = teams.flat_map { |team| [ team.id ] + team.all_descendant_ids + team.all_ancestor_ids }.uniq
+    events = Event.where(team_id: team_ids).where("start_time >= ?", 1.month.ago).order(:start_time).to_a
+    events.unshift(current) if current && !events.include?(current)
+    events.map { |event| [ event.to_combobox_display, event.id ] }
+  end
+
+  # The answered forms asking about this event that the viewer manages,
+  # which saving the event can ask people to sign again.
+  def event_forms_to_reconfirm(event)
+    return [] unless GatherPack::Features.enabled?(:forms)
+
+    event.answered_question_forms.select { |form| policy(form).update? }
+  end
+
   def form_tallyable?(question)
-    question.intent? || %w[ select multi_select boolean ].include?(question.value_type.data_type)
+    question.asks_coming? || %w[ select multi_select boolean ].include?(question.value_type.data_type)
   end
 
   def form_answer_display(question, value)
@@ -314,8 +331,8 @@ module FormsHelper
   def form_question_input(form, question, value, error: nil)
     type = question.value_type
     name = "form_response[answers][#{question.key}]"
-    # An acknowledgment's text is shown above its tick box instead.
-    options = { label: question.label, hint: (question.body.presence unless question.acknowledgment?), required: question.required?,
+    # An acknowledgment's or event question's text is shown above it instead.
+    options = { label: question.label, hint: (question.body.presence unless question.acknowledgment? || question.event_choice?), required: question.required?,
       input_html: { name: name, id: "form_question_#{question.key}" }, error: error }
     options[:wrapper_html] = { class: "is-invalid" } if error
 
@@ -338,8 +355,8 @@ module FormsHelper
       # The Bootstrap boolean wrapper has no error slot, so show it here.
       return form.input(question.key.to_sym, **options) + (error ? tag.div(error, class: "invalid-feedback d-block mt-n2 mb-3") : "".html_safe)
     when "select"
-      if question.intent?
-        options.merge!(as: :radio_buttons, collection: FormQuestion::INTENT_CHOICES, checked: value.to_s, item_wrapper_class: "form-check form-check-inline")
+      if question.asks_coming?
+        options.merge!(as: :radio_buttons, collection: question.choice_list, checked: value.to_s, item_wrapper_class: "form-check form-check-inline")
         options[:input_html].delete(:id)
         return form.input(question.key.to_sym, **options)
       end
@@ -369,6 +386,71 @@ module FormsHelper
     submission.standing_signatures.sort_by(&:signed_at).map do |signature|
       "#{signature.signer.identifier_name}#{" (paper)" if signature.signed_as_leader?}, #{nice_date(signature.signed_at)}"
     end.join("; ")
+  end
+
+  # The results table's cells (forms/show). Each column's heading carries a
+  # data-column-key, so the heading filters carried to the CSV
+  # (TableFilterParams) keep working when a question or field is renamed.
+  def form_results_status_cell(row)
+    pending = row.response_status == "waiting" && row.response.open_submission
+    safe_join([
+      form_status_badge(row.status),
+      (tag.span("Update in progress", class: "badge text-bg-light") if row.response&.update_in_progress?),
+      (tag.span(STATUS_LABELS.fetch(row.response_status), class: "badge text-bg-light") if row.status == "no_longer_asked"),
+      (safe_join([ tag.br, tag.small("Waiting for #{pending.waiting_for.to_sentence}", class: "text-muted") ]) if pending),
+      (safe_join([ tag.br, tag.small("Reminded #{nice_date(row.response.last_reminded_at)}", class: "text-muted") ]) if row.response&.last_reminded_at)
+    ].compact, " ")
+  end
+
+  def form_results_submitted_cell(form, row)
+    submission = row.submission
+    return "—" unless submission
+
+    signed = form_signed_summary(submission) if form.signature_questions.any?
+    safe_join([
+      [ "##{submission.number}", (" · #{nice_date(submission.submitted_at)}#{" by #{submission.submitted_by.identifier_name}" if submission.submitted_by}" if submission.submitted_at) ].join,
+      (tag.span(SUBMISSION_STATUS_LABELS.fetch(submission.status), class: "badge text-bg-light") unless submission.active?),
+      (tag.span("Form version #{submission.form_version}", class: "badge text-bg-light", title: "The form has changed since") if submission.submitted_at && submission.form_version < form.content_version),
+      (safe_join([ tag.br, tag.small("Signed: #{signed}", class: "text-muted") ]) if signed.present?)
+    ].compact, " ")
+  end
+
+  # "·" for an answer the viewer can't see.
+  def form_results_answer_cell(report, row, question)
+    return tag.span("·", class: "text-muted", title: "You can't see this answer") unless report.readable?(row, question)
+
+    safe_join([
+      (form_answer_display(question, report.answer(row, question)) if row.submission),
+      (safe_join([ tag.br, tag.small("Profile now: #{form_csv_value(row.person.field_value(question.person_field)).presence || "blank"}", class: "text-warning-emphasis", title: "The profile was changed after this was submitted") ]) if report.changed_since_signed?(row, question))
+    ].compact, " ")
+  end
+
+  def form_results_profile_cell(row, field)
+    row.access.field_access.readable?(field) ? person_field_display(field, row.person.field_value(field)) : "·"
+  end
+
+  # The rows of the results table after the heading filters and sort the
+  # viewer carried along (tf, tf_sort, tf_dir); all of them, in the report's
+  # order, when nothing was carried. Each column gives its cell's text as the
+  # table shows it, so the CSV matches the screen.
+  def form_results_filtered_rows(form, report, rows, carried, questions:, fields:, status:, submitted:)
+    return rows unless carried.active?
+
+    text = ->(html) { Nokogiri::HTML5.fragment(html.to_s).text }
+    columns = { "Person" => ->(row) { row.person.identifier_name } }
+    columns["status"] = ->(row) { text.call(form_results_status_cell(row)) } if status
+    columns["submitted"] = ->(row) { text.call(form_results_submitted_cell(form, row)) } if submitted
+    questions.each { |question| columns[question.id] = ->(row) { text.call(form_results_answer_cell(report, row, question)) } }
+    fields.each { |field| columns[field.id] = ->(row) { text.call(form_results_profile_cell(row, field)) } }
+    carried.apply(rows, columns)
+  end
+
+  # Which people each total counts ({ value => [ "person_<id>", ... ] }),
+  # so the totals on the form page can count only the rows left on screen.
+  def form_tally_people(report, question, rows)
+    rows.each_with_object(Hash.new { |hash, key| hash[key] = [] }) do |row, people|
+      report.tally(question, rows: [ row ]).each { |value, count| people[value] << dom_id(row.person) if count.positive? }
+    end
   end
 
   # questions: and rows: narrow it to the columns and people on screen;

@@ -5,9 +5,9 @@ class FormQuestionsController < InternalController
 
   # GET /forms/1/questions/new
   def new
-    kind = params[:kind].presence_in(%w[ input heading statement acknowledgment signature intent ]) || "input"
+    kind = params[:kind].presence_in(%w[ input heading statement acknowledgment signature intent event_choice ]) || "input"
     @question = authorize @form.form_questions.build(kind: kind, position: next_position, signer: kind == "signature" ? "guardian_if_minor" : nil,
-      label: kind == "intent" ? "Are you coming?" : nil, required: kind == "intent")
+      label: kind == "intent" ? "Are you coming?" : nil, required: %w[ intent event_choice ].include?(kind))
   end
 
   # GET /forms/1/questions/1/edit
@@ -77,9 +77,9 @@ class FormQuestionsController < InternalController
       permitted = [ :kind, :label, :body, :required, :profile_mode, :read_permission, :write_permission,
         :choices_text, :min, :max, :pattern, :pattern_hint, :signer ]
       permitted += [ :key ] if @question.nil? || @question.new_record?
-      # Answers already given follow the question's type and profile field,
-      # so neither changes once there are any.
-      permitted += [ :data_type, :person_field_id ] if @question.nil? || @question.new_record? || !@question.answered?
+      # Answers already given follow the question's type, profile field and
+      # event, so none of them changes once there are any.
+      permitted += [ :data_type, :person_field_id, :event_id ] if @question.nil? || @question.new_record? || !@question.answered?
       attributes = params.require(:form_question).permit(*permitted)
       attributes[:read_permission] = nil if attributes.key?(:read_permission) && attributes[:read_permission].blank?
       attributes[:write_permission] = nil if attributes.key?(:write_permission) && attributes[:write_permission].blank?

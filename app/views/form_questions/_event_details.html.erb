@@ -1,0 +1,8 @@
+<%# locals: (details:, body: nil) -%>
+<%# The event an event question asks about (FormEventDetails; nil once the
+    event is deleted) and the question's own text. %>
+<% if details %>
+  <h3 class="h5 mb-1"><%= details.name %></h3>
+  <p class="mb-2"><%= details.summary %></p>
+<% end %>
+<% if body.present? %><div class="mb-2"><%= form_markdown(body) %></div><% end %>

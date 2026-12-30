@@ -36,12 +36,12 @@ class FormPopulation
     new(source: source || "asked", viewer: viewer, form: form, team_id: params[:team_id], question: question, answers: answers)
   end
 
-  # The questions a list can pick people by, on one form: yes/no and
-  # "Are you coming?" first, then choice and multiple choice.
+  # The questions a list can pick people by, on one form: yes/no, event and
+  # "Are you coming?" questions first, then choice and multiple choice.
   def self.questions_for(form)
     questions = form.answerable_questions
-    yes_no = questions.select { |question| question.intent? || question.value_type.type_boolean? }
-    yes_no + questions.select { |question| !question.intent? && CHOICE_TYPES.include?(question.value_type.data_type) }
+    yes_no = questions.select { |question| question.asks_coming? || question.value_type.type_boolean? }
+    yes_no + questions.select { |question| !question.asks_coming? && CHOICE_TYPES.include?(question.value_type.data_type) }
   end
 
   def self.questions_from(forms)

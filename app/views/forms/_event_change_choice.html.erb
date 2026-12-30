@@ -1,0 +1,7 @@
+<%# Just above Save on an event people have already answered a form about. %>
+<% forms = event_forms_to_reconfirm(event) %>
+<% if forms.any? %>
+  <%= render "shared/inline_confirm", name: "reconfirm_forms", selected: "0",
+        question: "People have already answered #{forms.map(&:title).to_sentence}. If you change this event's name, time or place, what about their responses?",
+        choices: [ [ "Keep them complete", "0" ], [ "Ask them to review and sign again", "1" ] ] %>
+<% end %>

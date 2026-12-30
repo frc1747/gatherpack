@@ -63,6 +63,9 @@ class FormConsentFlowTest < ActionDispatch::IntegrationTest
         assert_response :success
         assert_select "td", text: "ParentA1 World"
         assert_select "div", text: /I give permission/
+        assert_select ".table-responsive[data-controller~=column-chooser][data-controller~=table-filter][data-column-chooser-key-value=forms-submission]" do
+          assert_select "th[data-column-chooser-fixed]", text: "Signature"
+        end
 
         get form_path(@form)
         assert_select "td", text: /ParentA1 World/

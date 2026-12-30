@@ -5,8 +5,28 @@ class ScreenKitHelperTest < ActionView::TestCase
     render "shared/action_row", actions: actions
   end
 
+  # More's items at desktop width.
   def more_items
     css_select(".dropdown-menu li:not(.d-md-none)")
+  end
+
+  # The labels in More, with "---" for a divider, and whether each shows only
+  # at phone width. A divider sits inside the item below it.
+  def more_menu
+    css_select(".dropdown-menu > li").flat_map do |li|
+      phone = li.classes.include?("d-md-none")
+      hr = li.at_css(".dropdown-divider")
+      item = [ li.text.strip, phone ]
+      hr ? [ [ "---", phone || hr.classes.include?("d-md-none") ], item ] : [ item ]
+    end
+  end
+
+  test "a divider never adds an item of its own to More" do
+    action_row screen_action("Edit", "/a", style: :warning),
+      screen_action("Archive", "/archive", method: :post, lifecycle: true),
+      screen_action("Delete", "/x", method: :delete, destructive: true)
+
+    assert_select ".dropdown-menu > li", 2
   end
 
   test "screen_action builds an action with the kit's defaults" do
@@ -80,6 +100,50 @@ class ScreenKitHelperTest < ActionView::TestCase
     assert_select ".dropdown:not(.d-md-none) > button.dropdown-toggle", text: "More"
     assert_equal [ "Archive", "Delete" ], more_items.map { |li| li.text.strip }
     assert_select ".dropdown-menu li:last-child .dropdown-item.text-danger", text: "Delete"
+  end
+
+  test "Delete in More gets a divider above it when other items sit there" do
+    action_row screen_action("Edit", "/a", style: :warning),
+      screen_action("Archive", "/archive", method: :post, lifecycle: true),
+      screen_action("Delete", "/x", method: :delete, destructive: true)
+
+    assert_equal [ [ "Archive", false ], [ "---", false ], [ "Delete", false ] ], more_menu
+    assert_select ".dropdown-menu li + li > hr.dropdown-divider:first-child", 1
+  end
+
+  test "two destructive actions share one divider" do
+    action_row screen_action("Edit", "/a", style: :warning),
+      screen_action("Archive", "/archive", method: :post, lifecycle: true),
+      screen_action("Delete", "/x", method: :delete, destructive: true),
+      screen_action("Erase answers", "/y", method: :delete, destructive: true)
+
+    assert_equal [ "Archive", "---", "Delete", "Erase answers" ], more_menu.map(&:first)
+  end
+
+  test "with only Delete in More, there's no divider" do
+    action_row screen_action("Edit", "/a", style: :warning),
+      screen_action("Delete", "/x", method: :delete, destructive: true)
+
+    # More exists only at phone width, holding just the Delete button.
+    assert_equal [ [ "Delete", true ] ], more_menu
+    assert_select ".dropdown-divider", 0
+  end
+
+  test "the divider above Delete shows only at phone width when the items above it do" do
+    action_row screen_action("Edit", "/a", style: :warning),
+      screen_action("Remind", "/b", style: :primary),
+      screen_action("Delete", "/x", method: :delete, destructive: true)
+
+    assert_equal [ [ "Remind", true ], [ "---", true ], [ "Delete", true ] ], more_menu
+  end
+
+  test "a divider above Delete in More is hidden at desktop width when only phone items sit above it" do
+    action_row screen_action("Edit", "/a", style: :warning),
+      screen_action("Remind", "/b", style: :primary),
+      screen_action("Delete", "/x", method: :delete, destructive: true),
+      screen_action("Erase answers", "/y", method: :delete, destructive: true)
+
+    assert_equal [ [ "Remind", true ], [ "---", true ], [ "Delete", false ], [ "Erase answers", false ] ], more_menu
   end
 
   test "Restore alone with Edit still makes a More" do
@@ -266,6 +330,14 @@ class ScreenKitHelperTest < ActionView::TestCase
 
     render "shared/filter_bar", url: "/forms/1", more: "<input name='since' value='2026-11-01'>".html_safe, open: true
     assert_select "details[open]", 1
+  end
+
+  test "filter_bar's More choices takes a label naming what's behind it" do
+    render "shared/filter_bar", url: "/forms/1", more: "<input name='since'>".html_safe
+    assert_select "details summary", text: "More choices"
+
+    render "shared/filter_bar", url: "/forms/1", more: "<input name='since'>".html_safe, more_label: "More choices: show, columns"
+    assert_select "details summary", text: "More choices: show, columns"
   end
 
   test "filter_bar's hidden: is what Show keeps, while the pills keep params:" do

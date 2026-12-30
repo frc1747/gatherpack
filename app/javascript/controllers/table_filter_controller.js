@@ -2,30 +2,53 @@ import { Controller } from "@hotwired/stimulus"
 
 // Sorting and filtering the tables inside this element by their columns
 // (attached with the Columns chooser). Clicking a heading's name sorts each
-// table body by that column; again reverses. A funnel beside the name lists
+// table body by that column; again reverses. Clicking another heading sorts
+// by it first and keeps the earlier ones as tie-breakers, most recent first
+// (at most three; a tie-breaker clicked moves to the front with its
+// direction). Tie-breakers show a small 2 or 3 by their arrow, and while two
+// or more columns sort, "Sorted by A, then B" and Clear sort (back to the
+// loaded order) sit after Clear filters. A funnel beside the name lists
 // the column's values with counts across every table here; ticking some
 // shows only rows with any of them, and filters on several columns combine.
 // Over 12 values, a search box narrows the list. "Clear filters" sits beside
 // Columns while any filter is on. Neither is remembered.
 // A cell's value: its data-filter-value, else its text; it sorts by its
-// data-sort-value, else that value (numbers and dates compared as such).
+// data-sort-value, else that value (numbers and dates compared as such);
+// rows that tie on every sorted column keep their order from when the page
+// loaded.
 // Headings with no text or marked data-table-filter-skip, and columns whose
 // cells hold form fields, get neither. Inside data-table-filter="off" nothing
 // is added. Rows with a different cell count from the headings (separators)
 // are never hidden and stay in place; the rows between two sort on their own.
 // A hidden row's fields are disabled, so a form around the table leaves them
 // out; footer rows (totals of every row) hide while any filter is on.
+// A link or button in here marked data-table-filter-carry takes the filters
+// and sort along when clicked, so the server can give the same rows
+// (TableFilterParams applies them; it mirrors the matching and sorting
+// here, so change both together): tf[<key>]=<value> for one ticked value,
+// tf[<key>][]=<value> for each of several, then tf_sort=<key>,<key> and
+// tf_dir=asc,desc (one direction per key, first sort first). <key> is the
+// heading's data-column-key, else its text; in tf_sort, its % is written
+// %25 and its commas %2C.
+// A link gets them in its URL; a button, as hidden fields in its form.
 const SEARCH_AFTER = 12
+const MAX_SORTS = 3
 const FIELDS = "input:not([type=hidden]), select, textarea"
 const CONTROLS = "a, button, .dropdown, " + FIELDS
+const CARRIED = /^tf(\[|_sort$|_dir$)/
+
+// A key in the tf_sort list: % then , escaped, so a comma in it stays put.
+function escapeKey(key) {
+  return key.replace(/%/g, "%25").replace(/,/g, "%2C")
+}
 
 // As the Columns chooser reads it: the labelled element's text, else the
-// heading's text without the funnel menu.
+// heading's text without the funnel menu or the sort arrow.
 function headingText(cell) {
   const label = cell.querySelector("[data-column-chooser-label]")
   if (label) return label.textContent.trim()
   return [ ...cell.childNodes ]
-    .filter((node) => !(node.nodeType === Node.ELEMENT_NODE && node.matches("[data-table-filter-menu]")))
+    .filter((node) => !(node.nodeType === Node.ELEMENT_NODE && node.matches("[data-table-filter-menu], [data-table-filter-arrow]")))
     .map((node) => node.textContent).join("").trim()
 }
 
@@ -52,24 +75,72 @@ function compare(a, b) {
 export default class extends Controller {
   connect() {
     if (this.element.closest("[data-table-filter='off']")) return
+    this.carry = this.carry.bind(this)
+    this.element.addEventListener("click", this.carry)
+    this.element.addEventListener("auxclick", this.carry)
     this.tables = [ ...this.element.querySelectorAll("table") ]
       .filter((table) => !table.closest("[data-table-filter='off']") && table.tHead?.rows[0])
     if (this.tables.length === 0) return
 
     // A copy Turbo cached keeps the old controls; start again from the markup.
-    this.element.querySelectorAll("[data-table-filter-menu], [data-table-filter-arrow], [data-table-filter-clear]").forEach((node) => node.remove())
+    this.element.querySelectorAll("[data-table-filter-menu], [data-table-filter-arrow], [data-table-filter-clear], [data-table-filter-sorted]").forEach((node) => node.remove())
     this.anchor = this.tables[0].closest(".table-responsive") || this.tables[0]
     if (this.anchor.previousElementSibling?.matches("[data-table-filter-clear]")) this.anchor.previousElementSibling.remove()
     for (const row of [ ...this.bodyRows(), ...this.footRows() ]) this.show(row, true)
+    // Each row's place as loaded, to break sort ties (as TableFilterParams does).
+    this.positions = new Map(this.bodyRows().map((row, index) => [ row, index ]))
 
     this.filters = new Map() // heading text -> Set of ticked values
-    this.sorted = null
+    this.sorts = [] // { text, ascending }, the first decides first
     this.columns = this.findColumns()
     for (const [ text, column ] of this.columns) column.headings.forEach((heading) => this.decorate(heading, text, column))
   }
 
   disconnect() {
     this.clearLink?.remove()
+    this.sortNote?.remove()
+    this.element.removeEventListener("click", this.carry)
+    this.element.removeEventListener("auxclick", this.carry)
+  }
+
+  // Runs before Turbo or the browser reads the link's URL or the form.
+  carry(event) {
+    const target = event.target.closest("[data-table-filter-carry]")
+    if (!target || target.closest("[data-controller~='table-filter']") !== this.element) return
+    const pairs = this.carriedParams()
+    if (target.matches("a[href]")) {
+      const url = new URL(target.getAttribute("href"), window.location.href)
+      for (const name of [ ...url.searchParams.keys() ]) if (CARRIED.test(name)) url.searchParams.delete(name)
+      for (const [ name, value ] of pairs) url.searchParams.append(name, value)
+      target.setAttribute("href", url.origin === window.location.origin ? url.pathname + url.search + url.hash : url.href)
+    } else {
+      const form = target.form || target.closest("form")
+      if (!form) return
+      form.querySelectorAll("[data-table-filter-carried]").forEach((field) => field.remove())
+      for (const [ name, value ] of pairs) {
+        const field = document.createElement("input")
+        field.type = "hidden"
+        field.name = name
+        field.value = value
+        field.setAttribute("data-table-filter-carried", "")
+        form.append(field)
+      }
+    }
+  }
+
+  carriedParams() {
+    const pairs = []
+    if (!this.columns) return pairs
+    for (const [ text, ticked ] of this.filters) {
+      const key = this.columns.get(text).key
+      if (ticked.size === 1) pairs.push([ `tf[${key}]`, [ ...ticked ][0] ])
+      else for (const value of ticked) pairs.push([ `tf[${key}][]`, value ])
+    }
+    if (this.sorts.length > 0) {
+      pairs.push([ "tf_sort", this.sorts.map(({ text }) => escapeKey(this.columns.get(text).key)).join(",") ],
+        [ "tf_dir", this.sorts.map(({ ascending }) => (ascending ? "asc" : "desc")).join(",") ])
+    }
+    return pairs
   }
 
   // private
@@ -82,8 +153,10 @@ export default class extends Controller {
     return this.tables.flatMap((table) => [ ...(table.tFoot?.rows || []) ])
   }
 
-  // Columns by heading text: their headings, their cell index in each table,
-  // and their values with counts (blank as "").
+  // Columns by key: a heading's data-column-key, else its text, so two
+  // headings that read the same but carry different keys stay apart. Each has
+  // its headings, its cell index in each table, its values with counts (blank
+  // as ""), the label people see and the key carried for it.
   findColumns() {
     const columns = new Map()
     for (const table of this.tables) {
@@ -91,8 +164,9 @@ export default class extends Controller {
       headings.forEach((heading, index) => {
         const text = headingText(heading)
         if (text === "" || heading.hasAttribute("data-table-filter-skip")) return
-        const column = columns.get(text) || { headings: [], indexes: new Map(), counts: new Map(), fields: false }
-        columns.set(text, column)
+        const id = heading.dataset.columnKey || text
+        const column = columns.get(id) || { headings: [], indexes: new Map(), counts: new Map(), fields: false, label: text, key: id }
+        columns.set(id, column)
         column.headings.push(heading)
         column.indexes.set(table, index)
         for (const row of this.bodyRows(table)) {
@@ -104,7 +178,7 @@ export default class extends Controller {
         }
       })
     }
-    for (const [ text, column ] of columns) if (column.fields) columns.delete(text)
+    for (const [ id, column ] of columns) if (column.fields) columns.delete(id)
     return columns
   }
 
@@ -150,7 +224,7 @@ export default class extends Controller {
   buildMenu(text, column) {
     const wrapper = document.createElement("div")
     wrapper.className = "dropdown d-inline no-print"
-    wrapper.setAttribute("data-table-filter-menu", text)
+    wrapper.setAttribute("data-table-filter-menu", column.label)
 
     const button = document.createElement("button")
     button.type = "button"
@@ -161,7 +235,7 @@ export default class extends Controller {
     // Fixed, so a scrolling table wrapper doesn't clip the open menu.
     button.setAttribute("data-bs-popper-config", '{"strategy":"fixed"}')
     button.setAttribute("aria-expanded", "false")
-    button.setAttribute("aria-label", `Filter ${text}`)
+    button.setAttribute("aria-label", `Filter ${column.label}`)
     button.innerHTML = '<i class="fa-solid fa-filter"></i>'
 
     const menu = document.createElement("div")
@@ -175,7 +249,8 @@ export default class extends Controller {
       box.type = "checkbox"
       box.className = "form-check-input me-1"
       box.value = value
-      box.setAttribute("data-table-filter-tick", text)
+      box.setAttribute("data-table-filter-tick", column.label)
+      box.setAttribute("data-table-filter-column", text)
       box.addEventListener("change", () => this.tick(text, value, box.checked))
       const count = document.createElement("span")
       count.className = "text-body-secondary"
@@ -188,7 +263,7 @@ export default class extends Controller {
       search.type = "search"
       search.className = "form-control form-control-sm mb-2"
       search.placeholder = "Search…"
-      search.setAttribute("aria-label", `Search ${text}`)
+      search.setAttribute("aria-label", `Search ${column.label}`)
       search.addEventListener("input", () => {
         const query = search.value.trim().toLowerCase()
         items.forEach((item) => item.classList.toggle("d-none", query !== "" && !item.textContent.toLowerCase().includes(query)))
@@ -217,7 +292,7 @@ export default class extends Controller {
   apply() {
     // Every menu for the column (one per table) shows the same ticks.
     for (const box of this.element.querySelectorAll("[data-table-filter-tick]")) {
-      box.checked = this.filters.get(box.dataset.tableFilterTick)?.has(box.value) || false
+      box.checked = this.filters.get(box.dataset.tableFilterColumn)?.has(box.value) || false
     }
     for (const [ text, column ] of this.columns) {
       for (const heading of column.headings) {
@@ -256,17 +331,36 @@ export default class extends Controller {
   }
 
   sort(text) {
-    const ascending = !(this.sorted?.text === text && this.sorted.ascending)
-    this.sorted = { text, ascending }
+    const at = this.sorts.findIndex((sorted) => sorted.text === text)
+    if (at === 0) this.sorts[0].ascending = !this.sorts[0].ascending
+    else if (at > 0) this.sorts.unshift(...this.sorts.splice(at, 1))
+    else this.sorts = [ { text, ascending: true }, ...this.sorts ].slice(0, MAX_SORTS)
+    this.order()
+  }
+
+  clearSort() {
+    this.sorts = []
+    this.order()
+  }
+
+  // Each table by the sorted columns it has, then the loaded order.
+  order() {
     for (const table of this.tables) {
-      const index = this.columns.get(text).indexes.get(table)
-      if (index === undefined) continue
+      const keys = this.sorts.map(({ text, ascending }) => ({ index: this.columns.get(text).indexes.get(table), direction: ascending ? 1 : -1 }))
+        .filter(({ index }) => index !== undefined)
       const width = table.tHead.rows[0].cells.length
+      const byKeys = (a, b) => {
+        for (const { index, direction } of keys) {
+          const result = direction * compare(sortKey(a.cells[index]), sortKey(b.cells[index]))
+          if (result) return result
+        }
+        return this.positions.get(a) - this.positions.get(b)
+      }
       for (const body of table.tBodies) {
         const order = []
         let block = []
         const flush = () => {
-          block.sort((a, b) => (ascending ? 1 : -1) * compare(sortKey(a.cells[index]), sortKey(b.cells[index])))
+          block.sort(byKeys)
           order.push(...block)
           block = []
         }
@@ -279,20 +373,34 @@ export default class extends Controller {
       }
     }
     for (const [ name, column ] of this.columns) {
+      const at = this.sorts.findIndex((sorted) => sorted.text === name)
       for (const heading of column.headings) {
         const arrow = heading.querySelector("[data-table-filter-arrow]")
-        arrow.innerHTML = name === text ? `<i class="fa-solid fa-arrow-${ascending ? "up" : "down"}"></i>` : ""
-        if (name === text) heading.setAttribute("aria-sort", ascending ? "ascending" : "descending")
+        arrow.innerHTML = at === -1 ? "" : `<i class="fa-solid fa-arrow-${this.sorts[at].ascending ? "up" : "down"}"></i>`
+        if (at > 0) {
+          const place = document.createElement("sup")
+          place.textContent = at + 1
+          arrow.append(place)
+        }
+        if (at === 0) heading.setAttribute("aria-sort", this.sorts[0].ascending ? "ascending" : "descending")
         else heading.removeAttribute("aria-sort")
       }
     }
+    // Placed only once two columns sort, so a one-column sort adds nothing.
+    if (this.sorts.length > 1) this.placeClearLink()
+    if (!this.sortNote) return
+    this.sortNote.hidden = this.sorts.length < 2
+    this.sortNote.querySelector("[data-table-filter-sort-line]").textContent =
+      "Sorted by " + this.sorts.map(({ text }) => this.columns.get(text).label).join(", then ")
   }
 
-  // Right after the Columns dropdown: in the filter bar's slot, or in the
-  // row the chooser puts above the table; else in a row of its own there.
+  // Clear filters right after the Columns dropdown, then the sort line: in
+  // the filter bar's slot, or in the row the chooser puts above the table;
+  // else in a row of their own there. Each starts hidden.
   placeClearLink() {
     if (this.clearLink?.isConnected) return
     const link = this.clearLink = document.createElement("a")
+    link.hidden = true
     link.href = "#"
     link.className = "ms-2 align-self-center text-nowrap no-print"
     link.textContent = "Clear filters"
@@ -303,16 +411,35 @@ export default class extends Controller {
       this.clear()
     })
 
+    const note = this.sortNote = document.createElement("span")
+    note.className = "ms-2 align-self-center no-print"
+    note.hidden = true
+    note.setAttribute("data-table-filter-sorted", "")
+    const line = document.createElement("span")
+    line.setAttribute("data-table-filter-sort-line", "")
+    const clearSort = document.createElement("a")
+    clearSort.href = "#"
+    clearSort.className = "ms-2 text-nowrap"
+    clearSort.textContent = "Clear sort"
+    clearSort.setAttribute("role", "button")
+    clearSort.addEventListener("click", (event) => {
+      event.preventDefault()
+      this.clearSort()
+    })
+    note.append(line, clearSort)
+
     const anchor = this.anchor
     const chooser = this.element.querySelector("[data-column-chooser-target=slot] [data-column-chooser-menu]") ||
       (anchor.previousElementSibling?.matches("[data-column-chooser-menu]") && anchor.previousElementSibling.querySelector(".dropdown"))
     if (chooser) {
-      chooser.after(link)
+      chooser.after(link, note)
+      // A long sort line wraps under the chooser rather than widening the page.
+      chooser.closest(".d-flex")?.classList.add("flex-wrap")
     } else {
       const row = document.createElement("div")
-      row.className = "d-flex justify-content-end mb-2 no-print"
+      row.className = "d-flex flex-wrap justify-content-end mb-2 no-print"
       row.setAttribute("data-table-filter-clear", "")
-      row.append(link)
+      row.append(link, note)
       anchor.before(row)
     }
   }

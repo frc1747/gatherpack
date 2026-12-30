@@ -251,15 +251,14 @@ class FormScreensTest < ActionDispatch::IntegrationTest
         assert_select "#form-options input[type=checkbox][name='question_ids[]'][value=?]:not([checked])", sandwich.id
         assert_select "#form-options input[type=hidden][name=totals][value=hidden]"
         assert_select "#form-options input[type=submit][value=Show]", 2, "Show by the team, and again at the end of More choices"
-        get form_path(@form, frame: "who_to_include")
-        assert_select "[data-filter-bar-wait][data-controller=form-population]", 1, "the two-step Who to include waits for Show"
-        get form_path(@form, columns_for: @form.id, question_ids: [ note.id ], totals: "hidden")
+        assert_select "#form-options [data-filter-bar-wait][data-controller=form-population]", 1, "the two-step Who to include waits for Show"
         all = css_select(".screen-filter-pills a").first
         assert_equal [ note.id ], Rack::Utils.parse_nested_query(all["href"].split("?").last)["question_ids"]
         assert_select ".screen-table-actions input[type=radio][name=layout][form=form-options]", 2
         assert_select ".screen-table-actions button.btn-dark[type=button][data-action='form-results#print']", text: "Print"
         assert_select ".screen-table-actions a.btn-secondary", text: "Download CSV"
-        assert_select "#responses.table-responsive[data-form-results-target=table][data-controller=table-filter] table.table-sm"
+        assert_select ".card[data-controller~=form-results][data-controller~=table-filter] #responses.table-responsive[data-form-results-target=table] table.table-sm"
+        assert_select ".screen-table-actions a.btn-secondary[data-table-filter-carry]", text: "Download CSV"
       end
     end
   end
