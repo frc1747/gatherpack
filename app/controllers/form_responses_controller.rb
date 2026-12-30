@@ -18,7 +18,8 @@ class FormResponsesController < InternalController
   end
 
   # PATCH /forms/1/responses/:subject_id
-  # Saves the answers, and submits them when the Submit button was pressed.
+  # Saves the answers, and submits them when the Submit button was pressed,
+  # signing them too when the submitter typed their name in a signature box.
   def update
     authorize @response
     @errors = {}
@@ -43,12 +44,17 @@ class FormResponsesController < InternalController
       authorize_locked :update?
       @submission = @response.open_submission || @response.start_submission!(current_person)
 
+      shown = @submission.shown_digest(access)
       @errors = @submission.assign_answers(params.dig(:form_response, :answers)&.to_unsafe_h || {}, access)
+      @errors.merge!(signature_name_errors) if params[:submit].present?
       raise ActiveRecord::Rollback if @errors.any?
 
       @submission.save!
       @response.sync_status!
-      @submit_errors = @submission.submit!(current_person, access) if params[:submit].present?
+      if params[:submit].present?
+        @submit_errors = @submission.submit!(current_person, access)
+        sign_submitted if @submit_errors.empty? && params[:shown] == shown
+      end
     end
     return redirect_changed(loaded, "your answers weren't saved") unless @submission
     return render_edit_with_errors if @errors.any?
@@ -250,9 +256,33 @@ class FormResponsesController < InternalController
       "This response changed while you had it open, so #{outcome}."
     end
 
+    # The names typed in the fill page's signature boxes, for the questions
+    # the submitter signs themselves: { question => name }. Recording a paper
+    # signature stays on the response's page.
+    def typed_signatures
+      names = params[:signatures].respond_to?(:to_unsafe_h) ? params[:signatures].to_unsafe_h : {}
+      @response.form.signature_questions.filter_map do |question|
+        name = names[question.key].to_s
+        [ question, name ] if name.present? && access.signs_on_fill_page?(question)
+      end.to_h
+    end
+
+    def signature_name_errors
+      typed_signatures.to_h { |question, name| [ question.key, @submission.typed_name_error(current_person, name) ] }.compact
+    end
+
+    # Signs what was just submitted. A signature that can't be given any more
+    # is left for the response's page, which asks for it again.
+    def sign_submitted
+      typed_signatures.each do |question, name|
+        error = @submission.sign!(question, signer: current_person, typed_name: name, access: access, ip_address: request.remote_ip, user_agent: request.user_agent)
+        @signed = true unless error
+      end
+    end
+
     def submitted_notice
       if @submission.active?
-        "Thank you. Your response was submitted."
+        "Thank you. Your response was #{"signed and " if @signed}submitted."
       elsif @submission.missing_signatures.any? { |question| access.can_sign?(question) }
         "Your answers were submitted. Please sign below to finish."
       else

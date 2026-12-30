@@ -135,6 +135,11 @@ class FormAccess < AudienceAccess
     signing_role(question).present?
   end
 
+  # Signs while filling in, rather than recording a paper signature.
+  def signs_on_fill_page?(question)
+    signing_role(question).in?(%i[ subject guardian ])
+  end
+
   def field_access
     @field_access ||= PersonFieldAccess.new(viewer, subject)
   end

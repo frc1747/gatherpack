@@ -123,7 +123,8 @@ class FormSubmission < ApplicationRecord
     return "This version isn't waiting for signatures." unless pending?
     return "This has already been signed." if signature_for(question)
     return "You can't sign this." unless access.can_sign?(question)
-    return "Type your full name exactly as it appears on your account: #{signer.first_name} #{signer.last_name}." unless name_matches?(signer, typed_name)
+    name_error = typed_name_error(signer, typed_name)
+    return name_error if name_error
 
     error = while_unchanged(:pending, changed: :changed) do
       next "This has already been signed." if signature_for(question)
@@ -139,6 +140,19 @@ class FormSubmission < ApplicationRecord
     return error unless error == :changed
 
     pending? ? "These answers were submitted again after you opened them. Please read them again before signing." : "This version isn't waiting for signatures."
+  end
+
+  # Why `typed_name` can't sign for `signer`, or nil when it can.
+  def typed_name_error(signer, typed_name)
+    "Type your full name exactly as it appears on your account: #{signer.first_name} #{signer.last_name}." unless name_matches?(signer, typed_name)
+  end
+
+  # What a page showed that its viewer can't change there: the form's text
+  # and the answers others give. Someone signs on the fill page only while
+  # these are what they read (FormResponsesController#sign_submitted).
+  def shown_digest(access)
+    others = form.answerable_questions.reject { |question| access.question_writable?(question) }
+    Digest::SHA256.hexdigest(JSON.generate([ form.content_version, others.map { |question| [ question.key, answers[question.key] ] } ]))
   end
 
   # Applies input from the fill page for the questions `access` lets the
