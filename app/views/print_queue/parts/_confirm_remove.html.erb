@@ -4,5 +4,5 @@
 <div class="alert alert-warning">
   <p><%= question %></p>
   <%= link_to "Cancel", edit_print_queue_request_path(part.print_request), class: "btn btn-secondary" %>
-  <%= button_tag "Remove", type: "submit", name: name, value: value, class: "btn btn-danger" %>
+  <%= button_tag "Remove", type: "submit", name: name, value: value, formnovalidate: true, class: "btn btn-danger" %>
 </div>

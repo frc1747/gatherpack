@@ -1,0 +1,20 @@
+<%# locals: (print_request:) -%>
+<%# What opens below a request's row. Reads only what the lists have loaded. %>
+<% if print_request.purpose.present? %><p><%= print_request.purpose %></p><% end %>
+<% print_request.print_parts.each do |part| %>
+  <div class="mb-3">
+    <strong><%= part.quantity %> × <%= part.name %></strong>
+    <% progress = print_request_part_progress(part) %>
+    <% if progress.present? %><div><%= progress %></div><% end %>
+    <% print_holders(part.live_prints).each do |words| %><div><%= words %></div><% end %>
+    <div class="small text-muted"><%= print_request_part_choices(part) %></div>
+    <%= render "print_queue/parts/size", part: part %>
+    <% print_request_part_details(part).each do |label, text| %>
+      <div class="small"><strong><%= label %>:</strong> <%= text %></div>
+    <% end %>
+    <% if part.print_files.any? || part.url.present? %><div class="small"><%= print_part_downloads(part) %></div><% end %>
+    <%= render "print_queue/parts/preview", part: part, file: part.current_file if print_previewable?(part.current_file) %>
+  </div>
+<% end %>
+<% files = print_files_text(print_request) %>
+<% if files %><p class="small mb-0"><%= files %></p><% end %>

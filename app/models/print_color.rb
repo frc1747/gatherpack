@@ -2,7 +2,7 @@
 class PrintColor < ApplicationRecord
   include ManagedList
   has_neat_id :prc
-  managed_list uses: { print_parts: :print_color_id }
+  managed_list uses: { print_parts: :print_color_id, print_jobs: :print_color_id }
 
   def identifier_icon
     "palette"

@@ -1,4 +1,5 @@
 <% breadcrumb :print_queue_printer, @printer %>
+<% content_for :head, stylesheet_link_tag("print_queue_requests") %>
 
 <div class="card mb-4">
   <%= render "shared/page_header", title: @printer.name, summary: @printer.model,

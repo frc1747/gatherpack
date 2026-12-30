@@ -4,6 +4,7 @@ module PrintQueue
   # moves all of them or none.
   class PrintsController < BaseController
     include PrintDetails
+    include ListsState
 
     # What a step does, for "2 × Bracket can't be started".
     STEP_WORDS = {
@@ -25,6 +26,7 @@ module PrintQueue
       @mine = with_details(PrintQueue::WaitingOn.for(current_person).mine_to_print)
       @others = @manages ? with_details(prints_of_others.to_a) : []
       @waiting = @takes || @manages ? requests_to_take : []
+      @list_state = list_state("to_print")
       # Someone who only has prints of their own left asks for nothing else.
       skip_policy_scope
     end
@@ -34,21 +36,26 @@ module PrintQueue
     def create
       authorize PrintJob
       print_request = policy_scope(PrintRequest).find(params[:print_request_id])
-      prints = PrintQueue::Actions.take(print_request, by: current_person, expected_on: ready_date,
+      prints = PrintQueue::Actions.take(print_request, by: current_person, expected_on: params[:expected_on],
         parts: params.permit(parts: {})[:parts].to_h.presence, printer: chosen_printer)
       done "You took #{names(prints)}."
     end
 
     # POST /print_queue/prints/1/start
+    # What it's printed with; grams are for one. For several, what's left
+    # blank is as each request asks.
     def start
-      each_print(:start?) { |print| PrintQueue::Actions.start(print, by: current_person) }
+      details = @prints.one? ? filament.merge(grams: params[:grams]) : filament
+      each_print(:start?) { |print| PrintQueue::Actions.start(print, by: current_person, **details) }
       done "Started #{names(@prints)}."
     end
 
     # POST /print_queue/prints/1/printed
     # Several at once all came out; good, rest and the filament are for one.
     def printed
-      details = @prints.one? ? { good: params[:good], rest: params[:rest], grams: params[:grams], filament_owner: params[:filament_owner] } : {}
+      details = @prints.one? ? { good: params[:good], rest: params[:rest], **filament } : {}
+      # Without its box, the grams planned at Start count.
+      details[:grams] = params[:grams] if @prints.one? && params.key?(:grams)
       each_print(:printed?) { |print| PrintQueue::Actions.printed(print, by: current_person, **details) }
       done printed_notice
     end
@@ -161,9 +168,8 @@ module PrintQueue
       "Problem reported. It's back in the queue."
     end
 
-    # One of the quick picks (a date), or the date typed beside "Pick a date".
-    def ready_date
-      params[:expected_on] == "pick" ? params[:picked_on] : params[:expected_on]
+    def filament
+      { material: params[:print_material_id], color: params[:print_color_id], filament_owner: params[:filament_owner] }
     end
 
     def chosen_printer
@@ -179,7 +185,7 @@ module PrintQueue
 
     def requests_to_take
       requests = policy_scope(PrintRequest).merge(PrintRequest.to_take)
-        .includes(:requested_by, print_parts: [ :print_material, :print_color, :print_strength, :print_jobs, { print_files: { file_attachment: :blob } } ]).to_a
+        .includes(:requested_by, print_parts: [ :print_material, :print_color, :print_strength, { print_jobs: :person }, { print_files: { file_attachment: :blob } } ]).to_a
       parts = requests.to_h { |print_request| [ print_request, print_request.print_parts.select { |part| part.to_take.positive? } ] }
       @materials = parts.values.flatten.filter_map(&:print_material).uniq.sort_by { |material| [ material.position, material.name ] }
       @no_material = parts.values.flatten.any? { |part| part.print_material.nil? }

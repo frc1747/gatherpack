@@ -1,11 +1,16 @@
 <%# locals: (print:, several: false) -%>
-<details class="print-queue-more no-print" id="<%= dom_id print, :problem %>">
-  <summary>Report a problem<%= " with the #{print.quantity} from #{print.person.identifier_name}" if several %></summary>
-  <%= form_with url: problem_print_queue_print_path(print), class: "pt-2", namespace: dom_id(print, :problem) do |f| %>
-    <div class="mb-3">
-      <%= f.label :quantity, "How many?", class: "form-label" %>
-      <%= f.number_field :quantity, value: print.quantity, min: 1, max: print.quantity, step: 1, required: true, inputmode: "numeric", class: "form-control" %>
-    </div>
+<% label = "Report a problem#{" with the #{print.quantity} from #{print.person.identifier_name}" if several}" %>
+<% one = print.quantity == 1 %>
+<%= render layout: "print_queue/step", locals: { label: label, id: dom_id(print, :problem) } do %>
+  <%= form_with url: problem_print_queue_print_path(print), namespace: dom_id(print, :problem) do |f| %>
+    <% if one %>
+      <%= f.hidden_field :quantity, value: 1 %>
+    <% else %>
+      <div class="mb-3">
+        <%= f.label :quantity, "How many?", class: "form-label" %>
+        <%= f.number_field :quantity, value: print.quantity, min: 1, max: print.quantity, step: 1, required: true, inputmode: "numeric", class: "form-control" %>
+      </div>
+    <% end %>
     <div class="mb-3">
       <%= f.label :comment, "What's wrong?", class: "form-label" %>
       <%= f.text_area :comment, rows: 2, maxlength: 2000, required: true, class: "form-control" %>
@@ -17,8 +22,8 @@
           <%= f.label :fix, label, value: value, class: "form-check-label" %>
         </div>
       <% end %>
-      <div class="form-text">Either way that many go back in the queue. With a design to fix, they wait for the new file.</div>
+      <div class="form-text"><%= one ? "Either way it goes back in the queue. With a design to fix, it waits for the new file." : "Either way that many go back in the queue. With a design to fix, they wait for the new file." %></div>
     </div>
-    <%= f.submit "Report problem", class: "btn btn-primary" %>
+    <%= print_step_buttons label %>
   <% end %>
-</details>
+<% end %>

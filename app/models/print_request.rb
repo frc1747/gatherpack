@@ -63,13 +63,26 @@ class PrintRequest < ApplicationRecord
     select("print_requests.*", "(SELECT people.display_name FROM people WHERE people.id = print_requests.requested_by_id) AS requested_by_name")
   }
 
-  # Sorting by the date, which Ransack leaves to these scopes too: ASAP
-  # first, and no date last, whichever way.
-  scope :sort_by_needed_by_asc, -> { order(asap: :desc).order(Arel.sql("print_requests.needed_by ASC NULLS LAST")) }
-  scope :sort_by_needed_by_desc, -> { order(asap: :desc).order(Arel.sql("print_requests.needed_by DESC NULLS LAST")) }
+  # Sorting by the date, which Ransack leaves to these scopes too: no date
+  # last, whichever way.
+  scope :sort_by_needed_by_asc, -> { order(Arel.sql("print_requests.needed_by ASC NULLS LAST")) }
+  scope :sort_by_needed_by_desc, -> { order(Arel.sql("print_requests.needed_by DESC NULLS LAST")) }
+
+  # Sorting by #display_title, as it's shown, and by how many parts it has.
+  DISPLAY_TITLE = <<~SQL.squish.freeze
+    LOWER(COALESCE(NULLIF(BTRIM(print_requests.title), ''),
+      (SELECT print_parts.name FROM print_parts WHERE print_parts.print_request_id = print_requests.id
+        ORDER BY print_parts.position, print_parts.created_at LIMIT 1), '3D print request'))
+  SQL
+  PART_COUNT = "(SELECT COUNT(*) FROM print_parts WHERE print_parts.print_request_id = print_requests.id)".freeze
+  private_constant :DISPLAY_TITLE, :PART_COUNT
+  scope :sort_by_display_title_asc, -> { order(Arel.sql("#{DISPLAY_TITLE} ASC")) }
+  scope :sort_by_display_title_desc, -> { order(Arel.sql("#{DISPLAY_TITLE} DESC")) }
+  scope :sort_by_part_count_asc, -> { order(Arel.sql("#{PART_COUNT} ASC")) }
+  scope :sort_by_part_count_desc, -> { order(Arel.sql("#{PART_COUNT} DESC")) }
 
   def self.ransackable_attributes(auth_object = nil)
-    %w[number title purpose status needed_by asap do_first requested_by_id requested_by_name part_name submitted_at finished_at created_at updated_at]
+    %w[number title purpose status needed_by asap do_first keep_files requested_by_id requested_by_name part_name submitted_at finished_at created_at updated_at]
   end
 
   def self.ransortable_attributes(auth_object = nil)

@@ -179,6 +179,6 @@ class PrintQueue::SizesTest < ActionDispatch::IntegrationTest
   end
 
   def waiting_titles
-    css_select("#waiting_requests a.fw-semibold").map { |link| link.text.sub(/\A#\d+ /, "") }.sort
+    css_select("#waiting_requests .print-queue-name a").map(&:text).sort
   end
 end

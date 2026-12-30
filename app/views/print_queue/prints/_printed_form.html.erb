@@ -1,8 +1,8 @@
 <%# locals: (print:, label:, style:) -%>
-<%# How many came out, what happens to the rest, and the filament. %>
-<details>
-  <summary class="<%= print_button_class(style) %>" style="<%= print_button_style %>" aria-label="<%= label %> <%= print.identifier_name %>"><%= label %></summary>
-  <%= form_with url: printed_print_queue_print_path(print), class: "border rounded p-3 mt-2",
+<%# How many came out, what happens to the rest, and the grams. One
+    that was never started says what it was printed with here too. %>
+<%= render layout: "print_queue/step", locals: { label: label, style: style, name: "#{label} #{print.identifier_name}" } do %>
+  <%= form_with url: printed_print_queue_print_path(print),
         data: { controller: "print-queue-printed", print_queue_printed_total_value: print.quantity } do %>
     <div class="mb-3">
       <%= label_tag "good_#{print.id}", "How many came out?", class: "form-label" %>
@@ -13,22 +13,16 @@
       </div>
     </div>
     <fieldset class="mb-3" data-print-queue-printed-target="rest">
-      <legend class="form-label fs-6">If fewer, the rest:</legend>
-      <% { "again" => "I'll print them again", "queue" => "Put them back in the queue" }.each do |value, words| %>
+      <legend class="form-label fs-6"><%= print.quantity == 1 ? "If it didn't:" : "If fewer, the rest:" %></legend>
+      <% them = print.quantity == 1 ? "it" : "them" %>
+      <% { "again" => "I'll print #{them} again", "queue" => "Put #{them} back in the queue" }.each do |value, words| %>
         <div class="form-check py-1">
           <%= radio_button_tag :rest, value, false, id: "rest_#{value}_#{print.id}", class: "form-check-input" %>
           <%= label_tag "rest_#{value}_#{print.id}", words, class: "form-check-label" %>
         </div>
       <% end %>
     </fieldset>
-    <details class="mb-3">
-      <summary class="py-2">More details</summary>
-      <%= label_tag "grams_#{print.id}", "Grams of filament used", class: "form-label" %>
-      <%= text_field_tag :grams, nil, id: "grams_#{print.id}", inputmode: "decimal", autocomplete: "off", class: "form-control mb-2", style: "max-width: 8rem; min-height: 44px" %>
-      <%= label_tag "filament_#{print.id}", "Whose filament?", class: "form-label" %>
-      <%= select_tag :filament_owner, options_for_select(PrintJob::FILAMENT_OWNERS.invert.to_a, print.filament_owner), include_blank: true,
-            id: "filament_#{print.id}", class: "form-select", style: "max-width: 12rem; min-height: 44px" %>
-    </details>
-    <%= submit_tag "Save", name: nil, class: print_button_class("btn-primary"), style: print_button_style %>
+    <%= render (print.taken? ? "print_queue/prints/filament_fields" : "print_queue/prints/grams_field"), print: print %>
+    <%= print_step_buttons label %>
   <% end %>
-</details>
+<% end %>

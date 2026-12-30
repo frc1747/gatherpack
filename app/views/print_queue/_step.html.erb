@@ -1,0 +1,8 @@
+<%# locals: (label:, style: "btn-secondary", name: nil, id: nil, open: false) -%>
+<%# A step that asks something first: its button, which what's in the block
+    takes the place of until Cancel (print_step_buttons). name: the button's
+    whole name, when the label alone doesn't say what it's for. %>
+<%= tag.details class: "print-queue-step no-print", id: id, open: open, data: { controller: "print-queue-step", action: "toggle->print-queue-step#toggled" } do %>
+  <%= tag.summary label, class: print_button_class(style), style: print_button_style, aria: { label: name }, data: { action: "click->print-queue-step#pressed" } %>
+  <div class="border rounded p-3"><%= yield %></div>
+<% end %>

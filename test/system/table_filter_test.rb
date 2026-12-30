@@ -53,6 +53,35 @@ class TableFilterTest < ApplicationSystemTestCase
     end
   end
 
+  test "a row's details open below it, and sort and hide with it" do
+    add_sort_table
+    execute_script(<<~JS)
+      const wrapper = document.querySelector("#kit-sort")
+      wrapper.dataset.controller += " row-details"
+      wrapper.querySelectorAll("tbody tr").forEach((row, index) => {
+        const name = row.cells[0].textContent
+        row.cells[0].insertAdjacentHTML("beforeend", ` <button type="button" data-action="row-details#toggle" aria-expanded="false" aria-controls="more_${index}" aria-label="Details of ${name}"><i></i></button>`)
+        row.insertAdjacentHTML("afterend", `<tr id="more_${index}" class="d-none" data-row-details><td colspan="4">All about ${name} <input></td></tr>`)
+      })
+    JS
+    within "#kit-sort" do
+      assert_no_text "All about"
+      find("button[aria-label='Details of Ben']").click
+      find("button[aria-label='Details of Dev']").click
+      assert_selector "button[aria-expanded=true]", count: 2
+      click_heading "Name"
+      assert_equal [ "Abe", "ana", "Bea", "Ben", "All about Ben", "Cleo", "Dev", "All about Dev" ], first_cells
+
+      within("th", text: "Pizza") { find("[data-table-filter-menu] > button").click }
+      find("[data-table-filter-tick][value=Cheese]").click
+      assert_equal [ "ana", "Dev", "All about Dev" ], first_cells
+      find("button[aria-label='Details of Dev']").click
+      assert_equal %w[ana Dev], first_cells
+      click_on "Clear filters"
+      assert_equal [ "Abe", "ana", "Bea", "Ben", "All about Ben", "Cleo", "Dev" ], first_cells
+    end
+  end
+
   test "clicking the first sort again reverses only it; clicking a tie-breaker moves it to the front" do
     add_sort_table
     within "#kit-sort" do

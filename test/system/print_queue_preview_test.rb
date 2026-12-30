@@ -64,6 +64,25 @@ class PrintQueuePreviewTest < ApplicationSystemTestCase
     end
   end
 
+  # An upright L, lopsided every way, so each turn looks different.
+  test "dragging turns a part every way, over the top and all the way round" do
+    corner = three_mf(model_xml([ solid_box(1, 30, 6, 6), solid_box(2, 6, 14, 24) ], [ [ 1 ], [ 2 ] ]))
+    with_print_queue(@world) do
+      show_file(corner)
+      start = drawing
+      height = evaluate_script("document.querySelector('canvas').clientHeight")
+      across = drag_model(height / 4, 0)
+      assert_operator difference(start, across), :>, 0.02, "sideways"
+      assert_operator difference(start, drag_model(-height / 4, 0)), :<, 0.005, "and back"
+
+      # Over the top it keeps going: a half turn, then the rest of it.
+      half = [ drag_model(0, height / 4), drag_model(0, height / 4) ].last
+      assert_operator difference(start, half), :>, 0.02
+      drag_model(0, height / 4)
+      assert_operator difference(start, drag_model(0, height / 4)), :<, 0.005, "a full turn"
+    end
+  end
+
   test "a 3MF split over models that use the same ids draws each one's own part" do
     split = lambda do |path, object|
       %(<component p:path="/3D/Objects/#{path}.model" objectid="1"#{object}/>)
@@ -332,6 +351,7 @@ class PrintQueuePreviewTest < ApplicationSystemTestCase
         }, by: @world.requester)
       end
       visit_as @world.printer_a, print_queue_prints_path, PHONE
+      find("button[aria-label$=' Long one']").click
       assert_text "200 × 40 × 12.5 mm"
       screenshot "to-print-phone"
       check "Fits my printers"
@@ -400,6 +420,41 @@ class PrintQueuePreviewTest < ApplicationSystemTestCase
 
   def library_requests
     evaluate_script("performance.getEntriesByType('resource').map((entry) => entry.name).filter((name) => /\\/three-/.test(name))")
+  end
+
+  # Drags from the middle of the canvas by so many pixels, and gives what it
+  # then shows.
+  def drag_model(across, down)
+    page.driver.browser.action.move_to(find("canvas").native).click_and_hold
+      .move_by((across / 2).round, (down / 2).round).move_by((across / 2).round, (down / 2).round).release.perform
+    drawing
+  end
+
+  def drawing
+    execute_script("document.querySelector('canvas').scrollIntoView({ block: 'center', behavior: 'instant' })")
+    sleep 0.3
+    find("canvas").native.screenshot_as(:base64)
+  end
+
+  # The part of two pictures' pixels that differ, 0 to 1.
+  def difference(one, other)
+    evaluate_async_script(<<~JS, one, other)
+      const [ one, other, done ] = arguments
+      const read = async (encoded) => {
+        const image = Object.assign(new Image(), { src: `data:image/png;base64,${encoded}` })
+        await image.decode()
+        const context = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d")
+        context.drawImage(image, 0, 0)
+        return context.getImageData(0, 0, image.width, image.height).data
+      }
+      Promise.all([ read(one), read(other) ]).then(([ a, b ]) => {
+        let differ = 0
+        for (let at = 0; at < a.length; at += 4) {
+          if (Math.abs(a[at] - b[at]) + Math.abs(a[at + 1] - b[at + 1]) + Math.abs(a[at + 2] - b[at + 2]) > 40) differ++
+        }
+        done(differ / (a.length / 4))
+      })
+    JS
   end
 
   # How many colors are in the canvas's picture.
