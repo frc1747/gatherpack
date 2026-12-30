@@ -9,6 +9,7 @@
       <%= render "form", f: f %>
     </div>
     <div class="card-footer">
+      <%= render "forms/event_change_choice", event: @event %>
       <%= link_to "Cancel", @event, class: "btn btn-warning" %>
       <%= f.button :submit, class: "btn btn-primary" %>
     </div>

@@ -56,7 +56,7 @@
         </div>
       <% end %>
 
-      <% @form.form_questions.includes(:person_field).each do |question| %>
+      <% @form.form_questions.includes(:person_field, :event).each do |question| %>
         <% if question.heading? %>
           <h2 class="h4 mt-4"><%= question.label %></h2>
           <% if question.body.present? %><div class="mb-3"><%= form_markdown(question.body) %></div><% end %>
@@ -78,6 +78,7 @@
         <% elsif question.answerable? && access.question_readable?(question) %>
           <% value = submitted.key?(question.key) ? submitted[question.key] : @submission.answer(question) %>
           <div id="<%= dom_id question %>">
+            <%= render "form_questions/event_details", details: question.event_details, body: question.body if question.event_choice? %>
             <% if access.question_writable?(question) %>
               <%= form_question_input(f, question, value, error: @errors[question.key]) %>
             <% else %>

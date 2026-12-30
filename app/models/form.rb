@@ -239,6 +239,14 @@ class Form < ApplicationRecord
     asked.where(id: person.id).exists? || asked.where(id: person.wards.select(:id)).exists?
   end
 
+  # Whether the form may be about this event: the event's team is the owning
+  # team, or one below or above it.
+  def event_on_branch?(candidate)
+    return false unless team && candidate.team_id
+
+    candidate.team_id == team_id || team.all_descendant_ids.include?(candidate.team_id) || team.all_ancestor_ids.include?(candidate.team_id)
+  end
+
   # The questions whose totals can be shared that way: choice, yes/no, and
   # intent questions with no privacy setting of their own and no link to a
   # profile field.
@@ -347,7 +355,8 @@ class Form < ApplicationRecord
       copy.assign_attributes(title: title, key: key, status: :draft, content_version: 1, published_version: 1, reconfirm_from_version: 1,
         completion_badge: badge, created_by: created_by, opens_at: nil, closes_at: nil)
       copy.save!
-      form_questions.each do |question|
+      # A question about an event that was deleted has nothing to ask.
+      form_questions.reject { |question| question.event_choice? && question.event.nil? }.each do |question|
         copy.form_questions.create!(question.attributes.except("id", "form_id", "created_at", "updated_at"))
       end
       form_audience_rules.each do |rule|
@@ -419,7 +428,7 @@ class Form < ApplicationRecord
 
     if event.team.nil?
       errors.add(:event, "must belong to a team")
-    elsif event.team_id != team_id && !team.all_descendant_ids.include?(event.team_id) && !team.all_ancestor_ids.include?(event.team_id)
+    elsif !event_on_branch?(event)
       errors.add(:event, "belongs to #{event.team.name}, which isn't #{team.name} or a team above or below it")
     end
   end

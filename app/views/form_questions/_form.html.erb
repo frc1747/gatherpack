@@ -41,6 +41,22 @@
       This is a planning count for <%= question.form.event&.name || "the form's event" %>. It never checks anyone in: only a check-in counts as attending.
       The event page compares the answers with who checks in.
     </p>
+  <% elsif question.event_choice? %>
+    <%= f.input :event_id, label: "Event", collection: form_event_choices([ question.form.team ], current: question.event), include_blank: true, required: true,
+          disabled: question.persisted? && question.answered?,
+          hint: "The form shows its name, time and place from the calendar." %>
+    <div class="row">
+      <div class="col-md-8"><%= f.input :label, label: "Question", required: false, hint: "Answered Yes or No. Leave blank for \"Going to <event>?\"." %></div>
+      <div class="col-md-4">
+        <% if question.persisted? %>
+          <%= f.input :key, disabled: true, hint: "Used by Hooks, Pages, and the CSV export." %>
+        <% else %>
+          <%= f.input :key, required: false, hint: "Leave blank to generate it from the question." %>
+        <% end %>
+      </div>
+    </div>
+    <%= f.input :body, as: :text, label: "Other details", required: false, input_html: { rows: 8 }, hint: "For example cost, transport or what to bring. Markdown is supported." %>
+    <%= f.input :required %>
   <% elsif question.acknowledgment? %>
     <div class="row">
       <div class="col-md-8"><%= f.input :label, label: "Acknowledgment", hint: "Shown next to the tick box, for example \"I have read the code of conduct\"." %></div>

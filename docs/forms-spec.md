@@ -190,13 +190,14 @@ has a team, that team contains every team the audience rules include
 |---|---|---|
 | `form_id` | uuid, FK, required | |
 | `position` | integer | Order |
-| `kind` | integer enum | `input: 0, heading: 1, statement: 2, acknowledgment: 3, signature: 4, intent: 5` |
+| `kind` | integer enum | `input: 0, heading: 1, statement: 2, acknowledgment: 3, signature: 4, intent: 5, event_choice: 6` |
 | `label` | string | Required except for `heading`/`statement` with a body |
 | `body` | text | Markdown: help text, the statement, or the acknowledgment sentence |
 | `key` | string | Unique per form, `\A[a-z][a-z0-9_]*\z`, generated from the label, immutable once answered. Answers are keyed by it |
 | `data_type`, `options` | as `PersonField` (`FieldValueType`) | For form-only `input` questions. The meal choice lists live here |
 | `person_field_id` | uuid, FK, nullable | For profile-backed `input` questions (§3.3). The question then takes its type and choices from the person field |
 | `profile_mode` | integer enum, nullable | `prefill: 0, update_profile: 1`. Required when `person_field_id` is set, null otherwise |
+| `event_id` | uuid, FK, nullable (nullified when the event is deleted) | For `event_choice` only: the calendar event it asks about. Can't change once answered |
 | `required` | boolean | |
 | `read_permission`, `write_permission` | integer enum, **nullable** | Per-question overrides (§5.2). Null = inherit the form's levels |
 | `signer` | integer enum | For `signature` only: `subject: 0, guardian: 1, guardian_if_minor: 2, leader: 3` (§7.1). Signature questions are always required and have no per-question levels; the form's read level must reach the signer |
@@ -209,6 +210,7 @@ has a team, that team contains every team the audience rules include
 | `acknowledgment` | boolean, must be true if required | "I have read the code of conduct" |
 | `signature` | a `form_signatures` row (§7) | Parent consent |
 | `intent` | `yes`/`no`/`maybe` | Event intent (§10). At most one per form |
+| `event_choice` | `Yes`/`No` | Permission for, or going to, one calendar event (§10.4). One per event, as many events as needed |
 
 ### 3.3 How a question relates to the profile
 
@@ -953,6 +955,38 @@ only when checked in.**
 The meal form is a season form, not an event form. Events reach it through
 the printable list (§9.4). Nothing about a season form changes when an event
 uses it.
+
+---
+
+### 10.4 One form for several events
+
+A season travel slip covers several trips with one signature. An
+`event_choice` question ("Add an event") picks a calendar event and asks Yes
+or No about it.
+
+- **The calendar supplies the facts.** The form shows the event's name, time
+  and place from the event (`FormEventDetails`). The question's own text holds
+  the rest (cost, transport, meals). A blank question becomes "Going to
+  <event>?".
+- **Which events.** Those the form's own event could be: of the owning team,
+  or a team above or below it. Each event once per form.
+- **What was signed stays.** A submission keeps the event's name, time and
+  place as words in `content`, so a signed copy still shows them after the
+  event moves or is deleted. Deleting an event keeps the question and answers.
+- **When the event changes.** A new name, time or place starts a new content
+  version on the forms people have answered (§7.4). The event's Edit page
+  asks, just above Save, whether to keep their responses complete (default)
+  or ask them to review and sign again; only forms the editor manages can be
+  asked again. Changes made anywhere else keep them complete. A response
+  still waiting for a signature goes back to draft, as with any change to the
+  form's text.
+- **On each event's page.** The Forms panel lists the form, counts Yes, No and
+  no answer, with names, and compares them with check-ins. Its Responses
+  button opens the form's responses for the people who said Yes, for bus,
+  hotel and meal lists. An answer counts once the response is complete, so
+  one waiting for a signature is "no answer". An event form's "Are you
+  coming?" comes first when both ask.
+- **Hooks:** none new. Form and Event hooks already fire.
 
 ---
 

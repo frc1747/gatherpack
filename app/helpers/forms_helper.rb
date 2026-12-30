@@ -238,8 +238,25 @@ module FormsHelper
     access.admin? ? "as an admin" : "for them"
   end
 
+  # The events a form's details or questions can be about: those of these
+  # teams' branches from a month ago on, and the one already chosen.
+  def form_event_choices(teams, current: nil)
+    team_ids = teams.flat_map { |team| [ team.id ] + team.all_descendant_ids + team.all_ancestor_ids }.uniq
+    events = Event.where(team_id: team_ids).where("start_time >= ?", 1.month.ago).order(:start_time).to_a
+    events.unshift(current) if current && !events.include?(current)
+    events.map { |event| [ event.to_combobox_display, event.id ] }
+  end
+
+  # The answered forms asking about this event that the viewer manages,
+  # which saving the event can ask people to sign again.
+  def event_forms_to_reconfirm(event)
+    return [] unless GatherPack::Features.enabled?(:forms)
+
+    event.answered_question_forms.select { |form| policy(form).update? }
+  end
+
   def form_tallyable?(question)
-    question.intent? || %w[ select multi_select boolean ].include?(question.value_type.data_type)
+    question.asks_coming? || %w[ select multi_select boolean ].include?(question.value_type.data_type)
   end
 
   def form_answer_display(question, value)
@@ -314,8 +331,8 @@ module FormsHelper
   def form_question_input(form, question, value, error: nil)
     type = question.value_type
     name = "form_response[answers][#{question.key}]"
-    # An acknowledgment's text is shown above its tick box instead.
-    options = { label: question.label, hint: (question.body.presence unless question.acknowledgment?), required: question.required?,
+    # An acknowledgment's or event question's text is shown above it instead.
+    options = { label: question.label, hint: (question.body.presence unless question.acknowledgment? || question.event_choice?), required: question.required?,
       input_html: { name: name, id: "form_question_#{question.key}" }, error: error }
     options[:wrapper_html] = { class: "is-invalid" } if error
 
@@ -338,8 +355,8 @@ module FormsHelper
       # The Bootstrap boolean wrapper has no error slot, so show it here.
       return form.input(question.key.to_sym, **options) + (error ? tag.div(error, class: "invalid-feedback d-block mt-n2 mb-3") : "".html_safe)
     when "select"
-      if question.intent?
-        options.merge!(as: :radio_buttons, collection: FormQuestion::INTENT_CHOICES, checked: value.to_s, item_wrapper_class: "form-check form-check-inline")
+      if question.asks_coming?
+        options.merge!(as: :radio_buttons, collection: question.choice_list, checked: value.to_s, item_wrapper_class: "form-check form-check-inline")
         options[:input_html].delete(:id)
         return form.input(question.key.to_sym, **options)
       end

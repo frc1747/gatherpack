@@ -1,4 +1,6 @@
 <% access ||= FormAccess.new(current_user.person, submission.subject, submission.form) %>
+<%# An event as it was when these answers were submitted. %>
+<% submitted_events = Array(submission.content["questions"]).to_h { |snapshot| [ snapshot["key"], snapshot["event"] ] } %>
 <dl class="row mb-0">
   <% submission.form.answerable_questions.each do |question| %>
     <% next unless access.question_readable?(question) %>
@@ -12,7 +14,11 @@
         </span>
       </dd>
     <% else %>
-      <dt class="col-sm-4"><%= question.label %></dt>
+      <% event = FormEventDetails.from_snapshot(submitted_events[question.key]) || question.event_details if question.event_choice? %>
+      <dt class="col-sm-4">
+        <%= question.label %>
+        <% if event %><div class="small text-muted fw-normal"><%= [ event.name, event.summary ].join(" · ") %></div><% end %>
+      </dt>
       <dd class="col-sm-8">
         <%= form_answer_display(question, submission.answer(question)) %>
         <% if changed %>

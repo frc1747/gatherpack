@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_05_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_30_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -262,6 +262,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_05_120000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.integer "signer"
+    t.uuid "event_id"
+    t.index ["event_id"], name: "index_form_questions_on_event_id"
     t.index ["form_id", "key"], name: "index_form_questions_on_form_id_and_key", unique: true
     t.index ["form_id"], name: "index_form_questions_on_form_id"
     t.index ["person_field_id"], name: "index_form_questions_on_person_field_id"
@@ -1009,6 +1011,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_05_120000) do
   add_foreign_key "form_audience_rules", "teams", on_delete: :cascade
   add_foreign_key "form_badge_grants", "badges", on_delete: :cascade
   add_foreign_key "form_badge_grants", "forms", on_delete: :cascade
+  add_foreign_key "form_questions", "events", on_delete: :nullify
   add_foreign_key "form_questions", "forms", on_delete: :cascade
   add_foreign_key "form_questions", "person_fields"
   add_foreign_key "form_reminders", "forms", on_delete: :cascade
