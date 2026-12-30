@@ -117,6 +117,19 @@ Hbr::SampleData.feature "feature/forms" do |s|
   respond.call(helpers, grace, paula, { "coming" => "Yes", "station" => "Gardening" })
   respond.call(helpers, olive, owen, { "coming" => "Maybe" })
 
+  # One slip for two events, signed once.
+  slip = form.call("youth_season_slip", {
+    title: "Youth Season Permission Slip", team: s.team(:youth), status: "open",
+    opens_at: s.clock.days_ago(2), closes_at: [ campout.start_time, workday.start_time ].min
+  }, [ s.team(:youth) ])
+  question.call(slip, "campout", 0, kind: "event_choice", event: campout, label: "Permission to go to the Youth Campout?", body: "Bring a sleeping bag. **Cost:** $20.", required: true)
+  question.call(slip, "workday", 1, kind: "event_choice", event: workday, label: "Permission to go to the Spring Workday?", required: true)
+  respond.call(slip, grace, paula, { "campout" => "Yes", "workday" => "Yes" })
+  respond.call(slip, olive, owen, { "campout" => "No", "workday" => "Yes" })
+  s.expect("Each event's page counts its own answers from the season slip") do
+    EventForms.new(workday, viewer: admin).forms.include?(Form.find(slip.id))
+  end
+
   # Closed past its deadline with answers still missing; leaders can still
   # enter late answers.
   shirts = form.call("tshirt_order", {

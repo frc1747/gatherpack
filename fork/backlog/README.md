@@ -138,6 +138,7 @@ Once an item has a branch, [`FORK.md`](../../FORK.md) tracks the branch and the 
 | [BL-128](BL-128-phone-clock-in.md) | Clock in at the kiosk with a changing, one-time code on your phone; cards keep working | fork-only | high | shipped hbr.64 | 2026-12-12 |
 | [BL-129](BL-129-phones-stay-signed-in.md) | Phones stay signed in; computers and tablets keep the idle timeout | fork-only | high | shipped hbr.64 | 2026-12-12 |
 | [BL-130](BL-130-hands-free-rereads.md) | Walk by, beep, move on: the phone shows a check once scanned, and the kiosk ignores rereads | fork-only | high | shipped hbr.66 | 2026-12-14 |
+| [BL-131](BL-131-one-form-several-events.md) | One form that asks Yes or No about several calendar events, with who is going on each event's page | fork-only | high | started (`feature/forms`) | 2026-12-30 |
 
 ## Fields
 
