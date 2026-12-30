@@ -956,8 +956,6 @@ The meal form is a season form, not an event form. Events reach it through
 the printable list (§9.4). Nothing about a season form changes when an event
 uses it.
 
----
-
 ### 10.4 One form for several events
 
 A season travel slip covers several trips with one signature. An
@@ -967,7 +965,9 @@ or No about it.
 - **The calendar supplies the facts.** The form shows the event's name, time
   and place from the event (`FormEventDetails`). The question's own text holds
   the rest (cost, transport, meals). A blank question becomes "Going to
-  <event>?".
+  <event>?". Each event is its own card: name, dates and place at the top,
+  details in two columns (a paragraph starting `**Cost:**` becomes a row), and
+  Yes and No buttons at the bottom.
 - **Which events.** Those the form's own event could be: of the owning team,
   or a team above or below it. Each event once per form.
 - **What was signed stays.** A submission keeps the event's name, time and
@@ -983,8 +983,8 @@ or No about it.
 - **On each event's page.** The Forms panel lists the form, counts Yes, No and
   no answer, with names, and compares them with check-ins. Its Responses
   button opens the form's responses for the people who said Yes, for bus,
-  hotel and meal lists. An answer counts once the response is complete, so
-  one waiting for a signature is "no answer". An event form's "Are you
+  hotel and meal lists. A Yes counts only once the form is signed; until
+  then the person is listed under "Not signed yet" and isn't counted. An event form's "Are you
   coming?" comes first when both ask.
 - **Hooks:** none new. Form and Event hooks already fire.
 

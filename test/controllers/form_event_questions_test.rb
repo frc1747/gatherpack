@@ -15,7 +15,7 @@ class FormEventQuestionsTest < ActionDispatch::IntegrationTest
   end
 
   def add_question(**attributes)
-    @question = @slip.form_questions.create!(kind: :event_choice, event: @away, required: true, body: "Costs **$20**", **attributes)
+    @question = @slip.form_questions.create!(kind: :event_choice, event: @away, required: true, body: "**Cost:** $20\n\nBring *lunch*.", **attributes)
   end
 
   def as(name)
@@ -50,8 +50,10 @@ class FormEventQuestionsTest < ActionDispatch::IntegrationTest
       get edit_form_response_path(@slip, person(:a1))
       assert_response :success
       assert_select "h3", text: "Away Meet"
-      assert_select "p", text: /North Hall/
-      assert_select "strong", text: "$20", count: 1
+      assert_select ".card-header", text: /North Hall/
+      assert_select "dl dt", text: "Cost"
+      assert_select "dl dd", text: "$20"
+      assert_select "em", text: "lunch"
       assert_select "input[type=radio][name='form_response[answers][going_to_away_meet]']", count: 2
       patch form_response_path(@slip, person(:a1)), params: { form_response: { answers: { going_to_away_meet: "Yes" } }, submit: "Submit" }
       @away.update!(location: "South Hall")
@@ -59,7 +61,7 @@ class FormEventQuestionsTest < ActionDispatch::IntegrationTest
       assert_select "dt", text: /North Hall/
       get form_response_submission_path(@slip, person(:a1), @slip.response_for(person(:a1)).active_submission)
       assert_response :success
-      assert_select "p", text: /North Hall/
+      assert_select ".card-header", text: /North Hall/
     end
   end
 
@@ -82,6 +84,17 @@ class FormEventQuestionsTest < ActionDispatch::IntegrationTest
     as(:a1) do
       get event_path(@away)
       assert_select "#event-forms", text: /Expected/, count: 0
+    end
+  end
+
+  test "a Yes on a slip that isn't signed is shown apart and not counted" do
+    add_question
+    add_signature(@slip, signer: "guardian")
+    respond(@slip, :a1, as: :a1, answers: { "going_to_away_meet" => "Yes" })
+    as(:pack_leader) do
+      get event_path(@away)
+      assert_select "#event-forms", text: /Expected: 0 yes, 0 no, \d+ no answer, 1 not signed yet \(not counted\)/
+      assert_select "#event-forms details h4", text: "Not signed yet (1)"
     end
   end
 
