@@ -956,8 +956,6 @@ The meal form is a season form, not an event form. Events reach it through
 the printable list (§9.4). Nothing about a season form changes when an event
 uses it.
 
----
-
 ### 10.4 One form for several events
 
 A season travel slip covers several trips with one signature. An
