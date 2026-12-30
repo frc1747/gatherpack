@@ -316,7 +316,7 @@ Hbr::SampleData.feature "feature/print-queue" do |s|
       part = print_request.print_parts.first
       shares = at.call(3, 19) { take.call(print_request, liam, 2, parts: { part.id => 12 }, printer: liams_printer) }
       at.call(2, 17) { take.call(print_request, wes, 3, parts: { part.id => 5 }, printer: wes_printer) }
-      at.call(1, 20) { actions.start(shares.first, by: liam) }
+      at.call(1, 20) { actions.start(shares.first, by: liam, material: material.call("PETG"), color: color.call("Black"), grams: 26, filament_owner: "group") }
     end
 
     scenario.call("Sign holder", quinn,
@@ -336,8 +336,8 @@ Hbr::SampleData.feature "feature/print-queue" do |s|
         print_material_id: material.call("PLA").id, print_color_id: color.call("Black").id } ] ],
       purpose: "The supply cabinet's knobs keep breaking off.", asked: 6) do |print_request|
       print = at.call(5, 17) { take.call(print_request, wes, 1, printer: wes_printer) }.first
-      at.call(4, 17) { actions.start(print, by: wes) }
-      at.call(3, 7) { actions.printed(print, by: wes, good: 4, rest: :again, grams: 38, filament_owner: "own") }
+      at.call(4, 17) { actions.start(print, by: wes, color: color.call("Blue"), grams: 52, filament_owner: "own") }
+      at.call(3, 7) { actions.printed(print, by: wes, good: 4, rest: :again, grams: 38) }
       again = print_request.print_jobs.reload.find(&:taken?)
       at.call(1, 17) { actions.start(again, by: wes) }
     end
@@ -356,8 +356,8 @@ Hbr::SampleData.feature "feature/print-queue" do |s|
       purpose: "Labels for the building keys.", asked: 6, needed_by: s.clock.date(4), asap: true) do |print_request|
       at.call(6, 19) { actions.add_file(print_request.print_parts.first, upload.call("key-tag-drawing.png", models.png(tag)), by: ella) }
       prints = at.call(5, 18) { take.call(print_request, vic, 1, printer: hall_printer) }
-      at.call(4, 18) { actions.start(prints.first, by: vic) }
-      at.call(3, 9) { actions.printed(prints.first, by: vic, grams: 22, filament_owner: "group") }
+      at.call(4, 18) { actions.start(prints.first, by: vic, material: material.call("PLA"), grams: 22, filament_owner: "group") }
+      at.call(3, 9) { actions.printed(prints.first, by: vic) }
       at.call(1, 18) { actions.drop_off(prints, by: vic, place: shelf) }
     end
 
@@ -381,8 +381,8 @@ Hbr::SampleData.feature "feature/print-queue" do |s|
       [ [ "coat-hook.step", models.step(hook, 15), { name: "Coat hook", quantity: 3, print_strength_id: strength.call("Strong").id } ] ],
       purpose: "More places to hang coats by the back door.", asked: 8) do |print_request|
       print = at.call(7, 18) { take.call(print_request, liam, -4, printer: liams_printer) }.first
-      at.call(5, 18) { actions.start(print, by: liam) }
-      at.call(4, 9) { actions.printed(print, by: liam, grams: 54, filament_owner: "own") }
+      at.call(5, 18) { actions.start(print, by: liam, material: material.call("PETG"), color: color.call("Black"), grams: 54, filament_owner: "own") }
+      at.call(4, 9) { actions.printed(print, by: liam) }
       at.call(4, 18) { actions.drop_off(print, by: liam, place: shelf) }
       at.call(2, 17) { actions.problem(print, by: isla, comment: "The hook is too shallow; coats slide off.", fix: :design) }
     end
