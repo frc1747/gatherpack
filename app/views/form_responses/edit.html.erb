@@ -5,7 +5,8 @@
 <% writable_count = @form.answerable_questions.count { |question| access.question_writable?(question) } %>
 
 <%= simple_form_for @response, url: form_response_path(@form, @subject), method: :patch do |f| %>
-  <div class="card">
+  <%# Lines stay short enough to read on a wide screen. %>
+  <div class="card mx-auto" style="max-width: 56rem;">
     <div class="card-header">
       <h1><%= @form.title %></h1>
       <div class="text-muted">
@@ -75,10 +76,23 @@
           <div id="<%= dom_id question %>">
             <%= form_acknowledgment(question, value, writable: access.question_writable?(question), error: @errors[question.key]) %>
           </div>
+        <% elsif question.event_choice? && access.question_readable?(question) %>
+          <% value = submitted.key?(question.key) ? submitted[question.key] : @submission.answer(question) %>
+          <%= render layout: "form_questions/event_card", locals: { details: question.event_details, body: question.body, id: dom_id(question) } do %>
+            <% if access.question_writable?(question) %>
+              <%= render "form_questions/event_answer", question: question, value: value, error: @errors[question.key] %>
+            <% else %>
+              <div class="fw-semibold"><%= question.label %><%= " *" if question.required? %></div>
+              <div><%= form_answer_display(question, @submission.answer(question)) %></div>
+              <div class="form-text">Filled in by <%= form_writer_phrase(question.effective_write_permission) %>.</div>
+            <% end %>
+            <% if based_on && based_on.answers[question.key] != @submission.answers[question.key] && @errors.empty? %>
+              <div class="form-text text-warning-emphasis">Was: <%= form_answer_display(question, based_on.answer(question)) %></div>
+            <% end %>
+          <% end %>
         <% elsif question.answerable? && access.question_readable?(question) %>
           <% value = submitted.key?(question.key) ? submitted[question.key] : @submission.answer(question) %>
           <div id="<%= dom_id question %>">
-            <%= render "form_questions/event_details", details: question.event_details, body: question.body if question.event_choice? %>
             <% if access.question_writable?(question) %>
               <%= form_question_input(f, question, value, error: @errors[question.key]) %>
             <% else %>

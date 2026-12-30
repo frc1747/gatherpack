@@ -1,0 +1,14 @@
+<%# locals: (question:, value:, error: nil) -%>
+<% name = "form_response[answers][#{question.key}]" %>
+<fieldset>
+  <legend class="float-none fs-6 fw-semibold mb-2"><%= question.label %><%= " *" if question.required? %></legend>
+  <%= hidden_field_tag name, "", id: nil %>
+  <div class="d-flex gap-2">
+    <% question.choice_list.each do |choice| %>
+      <% id = "form_question_#{question.key}_#{choice.downcase}" %>
+      <%= radio_button_tag name, choice, value.to_s == choice, id: id, class: "btn-check", autocomplete: "off" %>
+      <%= label_tag id, choice, class: "btn btn-outline-primary px-4 flex-fill flex-sm-grow-0" %>
+    <% end %>
+  </div>
+  <% if error %><div class="invalid-feedback d-block"><%= error %></div><% end %>
+</fieldset>

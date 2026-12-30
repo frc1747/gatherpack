@@ -15,7 +15,7 @@ class FormEventQuestionsTest < ActionDispatch::IntegrationTest
   end
 
   def add_question(**attributes)
-    @question = @slip.form_questions.create!(kind: :event_choice, event: @away, required: true, body: "Costs **$20**", **attributes)
+    @question = @slip.form_questions.create!(kind: :event_choice, event: @away, required: true, body: "**Cost:** $20\n\nBring *lunch*.", **attributes)
   end
 
   def as(name)
@@ -50,8 +50,10 @@ class FormEventQuestionsTest < ActionDispatch::IntegrationTest
       get edit_form_response_path(@slip, person(:a1))
       assert_response :success
       assert_select "h3", text: "Away Meet"
-      assert_select "p", text: /North Hall/
-      assert_select "strong", text: "$20", count: 1
+      assert_select ".card-header", text: /North Hall/
+      assert_select "dl dt", text: "Cost"
+      assert_select "dl dd", text: "$20"
+      assert_select "em", text: "lunch"
       assert_select "input[type=radio][name='form_response[answers][going_to_away_meet]']", count: 2
       patch form_response_path(@slip, person(:a1)), params: { form_response: { answers: { going_to_away_meet: "Yes" } }, submit: "Submit" }
       @away.update!(location: "South Hall")
@@ -59,7 +61,7 @@ class FormEventQuestionsTest < ActionDispatch::IntegrationTest
       assert_select "dt", text: /North Hall/
       get form_response_submission_path(@slip, person(:a1), @slip.response_for(person(:a1)).active_submission)
       assert_response :success
-      assert_select "p", text: /North Hall/
+      assert_select ".card-header", text: /North Hall/
     end
   end
 

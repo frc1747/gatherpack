@@ -238,6 +238,16 @@ module FormsHelper
     access.admin? ? "as an admin" : "for them"
   end
 
+  # An event question's text in blocks, as [label, text]: a paragraph that
+  # starts with a bold label ("**Cost:** $20") lines up as a detail; any
+  # other has no label.
+  def form_event_text(body)
+    body.to_s.strip.split(/\n\s*\n/).map do |block|
+      label, text = block.strip.match(/\A\*\*([^*\n]{1,40}):\*\*\s+(.+)\z/m)&.captures
+      text ? [ label, text ] : [ nil, block ]
+    end
+  end
+
   # The events a form's details or questions can be about: those of these
   # teams' branches from a month ago on, and the one already chosen.
   def form_event_choices(teams, current: nil)
@@ -331,8 +341,8 @@ module FormsHelper
   def form_question_input(form, question, value, error: nil)
     type = question.value_type
     name = "form_response[answers][#{question.key}]"
-    # An acknowledgment's or event question's text is shown above it instead.
-    options = { label: question.label, hint: (question.body.presence unless question.acknowledgment? || question.event_choice?), required: question.required?,
+    # An acknowledgment's text is shown above its tick box instead.
+    options = { label: question.label, hint: (question.body.presence unless question.acknowledgment?), required: question.required?,
       input_html: { name: name, id: "form_question_#{question.key}" }, error: error }
     options[:wrapper_html] = { class: "is-invalid" } if error
 
@@ -355,8 +365,8 @@ module FormsHelper
       # The Bootstrap boolean wrapper has no error slot, so show it here.
       return form.input(question.key.to_sym, **options) + (error ? tag.div(error, class: "invalid-feedback d-block mt-n2 mb-3") : "".html_safe)
     when "select"
-      if question.asks_coming?
-        options.merge!(as: :radio_buttons, collection: question.choice_list, checked: value.to_s, item_wrapper_class: "form-check form-check-inline")
+      if question.intent?
+        options.merge!(as: :radio_buttons, collection: FormQuestion::INTENT_CHOICES, checked: value.to_s, item_wrapper_class: "form-check form-check-inline")
         options[:input_html].delete(:id)
         return form.input(question.key.to_sym, **options)
       end

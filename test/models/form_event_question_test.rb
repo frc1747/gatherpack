@@ -80,6 +80,15 @@ class FormEventQuestionTest < ActiveSupport::TestCase
     end
   end
 
+  test "the time reads as days and times" do
+    text = ->(*times) { FormEventDetails.time_text(Event.new(name: "Meet", start_time: times[0], end_time: times[1])) }
+    with_settings(time_zone: "UTC") do
+      assert_equal "Tuesday, January 5, 2027, 9:00 AM", text.(Time.utc(2027, 1, 5, 9))
+      assert_equal "Tuesday, January 5, 2027, 9:00 AM – 5:30 PM", text.(Time.utc(2027, 1, 5, 9), Time.utc(2027, 1, 5, 17, 30))
+      assert_equal "Tue, January 5, 9:00 AM – Thu, January 7, 2027, 5:00 PM", text.(Time.utc(2027, 1, 5, 9), Time.utc(2027, 1, 7, 17))
+    end
+  end
+
   test "changing the event keeps answers complete unless people are asked to sign again" do
     answer(:a1, away: "Yes")
     @away.update!(location: "South Hall")

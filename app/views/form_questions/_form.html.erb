@@ -55,7 +55,7 @@
         <% end %>
       </div>
     </div>
-    <%= f.input :body, as: :text, label: "Other details", required: false, input_html: { rows: 8 }, hint: "For example cost, transport or what to bring. Markdown is supported." %>
+    <%= f.input :body, as: :text, label: "Other details", required: false, input_html: { rows: 8 }, hint: "For example **Cost:** $20. Start each detail with its name in bold and leave a blank line between them, and they line up in two columns. Markdown is supported." %>
     <%= f.input :required %>
   <% elsif question.acknowledgment? %>
     <div class="row">

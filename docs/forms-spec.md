@@ -965,7 +965,9 @@ or No about it.
 - **The calendar supplies the facts.** The form shows the event's name, time
   and place from the event (`FormEventDetails`). The question's own text holds
   the rest (cost, transport, meals). A blank question becomes "Going to
-  <event>?".
+  <event>?". Each event is its own card: name, dates and place at the top,
+  details in two columns (a paragraph starting `**Cost:**` becomes a row), and
+  Yes and No buttons at the bottom.
 - **Which events.** Those the form's own event could be: of the owning team,
   or a team above or below it. Each event once per form.
 - **What was signed stays.** A submission keeps the event's name, time and
