@@ -1,5 +1,5 @@
 import {
-  AmbientLight, Box3, BufferAttribute, BufferGeometry, DirectionalLight, Mesh, MeshStandardMaterial, OrbitControls, PerspectiveCamera, Scene, STLLoader, Vector3, WebGLRenderer
+  AmbientLight, Box3, BufferAttribute, BufferGeometry, DirectionalLight, Group, Mesh, MeshStandardMaterial, OrbitControls, PerspectiveCamera, Scene, STLLoader, Vector3, WebGLRenderer
 } from "three"
 import { parse3mf } from "print_queue/three_mf"
 
@@ -12,6 +12,7 @@ import { parse3mf } from "print_queue/three_mf"
 //
 const COLOR = "#5b9bd5"
 const FIELD_OF_VIEW = 40
+const TURN = Math.PI * 2
 // As PrintQueue::PartSize::Stl reads them.
 const STL_HEADER = 84
 const STL_TRIANGLE = 50
@@ -28,7 +29,9 @@ export class ModelViewer {
     this.scene = new Scene()
     this.model = model
     try {
-      this.scene.add(this.model)
+      // Turned about its middle, where frameModel puts it.
+      this.turned = new Group().add(this.model)
+      this.scene.add(this.turned)
       this.renderer = new WebGLRenderer({ antialias: true, alpha: true })
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
       this.frameModel()
@@ -47,6 +50,7 @@ export class ModelViewer {
   dispose() {
     this.resizes?.disconnect()
     this.controls?.dispose()
+    this.drag?.abort()
     this.scene.traverse((object) => {
       object.geometry?.dispose()
       object.material?.dispose()
@@ -57,7 +61,7 @@ export class ModelViewer {
       this.renderer.forceContextLoss()
       this.renderer.domElement.remove()
     }
-    this.renderer = this.controls = this.model = null
+    this.renderer = this.controls = this.model = this.turned = null
   }
 
   // Looks at the whole model from the front, a little to the right and above,
@@ -80,8 +84,48 @@ export class ModelViewer {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
     this.controls.minDistance = size / 20
     this.controls.maxDistance = size * 8
+    // They zoom and move. Turning is turnByDragging's: theirs stops looking
+    // straight down or up, and never tips a part over.
+    this.controls.enableRotate = false
     // Drawn only when something moves, to spare a phone's battery.
     this.controls.addEventListener("change", () => this.draw())
+    this.turnByDragging(this.renderer.domElement)
+  }
+
+  // Dragging turns the part whichever way it's dragged, without end: across
+  // about the screen's upright, up or down about its level. The view's height
+  // is a full turn. A second finger zooms and moves it instead.
+  turnByDragging(canvas) {
+    this.drag = new AbortController()
+    const { signal } = this.drag
+    const fingers = new Set()
+    let last = null
+    canvas.addEventListener("pointerdown", (event) => {
+      fingers.add(event.pointerId)
+      const turns = fingers.size === 1 && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey
+      last = turns ? { x: event.clientX, y: event.clientY } : null
+    }, { signal })
+    canvas.addEventListener("pointermove", (event) => {
+      if (!last || !fingers.has(event.pointerId)) return
+
+      const perPixel = TURN / canvas.clientHeight
+      this.turn((event.clientX - last.x) * perPixel, (event.clientY - last.y) * perPixel)
+      last = { x: event.clientX, y: event.clientY }
+    }, { signal })
+    for (const name of [ "pointerup", "pointercancel" ]) {
+      canvas.addEventListener(name, (event) => {
+        fingers.delete(event.pointerId)
+        last = null
+      }, { signal })
+    }
+  }
+
+  turn(across, down) {
+    const upright = new Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion)
+    const level = new Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion)
+    this.turned.rotateOnWorldAxis(upright, across)
+    this.turned.rotateOnWorldAxis(level, down)
+    this.draw()
   }
 
   // Half the angle seen across the narrower way: a phone is taller than wide.
