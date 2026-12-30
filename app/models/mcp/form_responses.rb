@@ -15,7 +15,7 @@ module Mcp::FormResponses
     type: "object",
     properties: {
       id: { type: "string" },
-      kind: { type: "string", description: "input, acknowledgment (a yes/no that must be ticked when required), intent, heading, statement or signature" },
+      kind: { type: "string", description: "input, acknowledgment (a yes/no that must be ticked when required), intent, event_choice (Yes or No about one calendar event), heading, statement or signature" },
       label: { type: [ "string", "null" ] },
       body: { type: [ "string", "null" ] },
       required: { type: "boolean" },
@@ -24,12 +24,13 @@ module Mcp::FormResponses
       hint: { type: [ "string", "null" ], description: "The format a string answer must follow, or the range of a number or date" },
       saves_to_profile: { type: "boolean", description: "Submitting also saves the answer to the person's profile field" },
       signer: { type: [ "string", "null" ], description: "Who signs a signature question, in words" },
+      event: { type: [ "object", "null" ], description: "The calendar event an event_choice question asks about, as the form shows it: name, time (in words) and location; null for other kinds, or when the event was deleted" },
       writable: { type: "boolean", description: "Whether you may answer this for the person (only with person_id)" },
       signed: { type: "boolean", description: "Whether this version has this signature (only with person_id)" },
       can_sign: { type: "boolean", description: "Whether you may give this signature (only with person_id)" },
       answer: { description: "The answer in the unsubmitted or unsigned version if there is one, else the one in effect; null when unanswered (only with person_id, and only on what can be answered)" }
     },
-    required: %w[id kind label body required type options hint saves_to_profile signer]
+    required: %w[id kind label body required type options hint saves_to_profile signer event]
   }.freeze
 
   OUTPUT_SCHEMA = {
@@ -156,7 +157,8 @@ module Mcp::FormResponses
       options: answerable && %w[select multi_select].include?(type.data_type) ? type.choice_list : [],
       hint: answerable ? answer_hint(type) : nil,
       saves_to_profile: question.update_profile?,
-      signer: question.signature? ? question.signer_description : nil
+      signer: question.signature? ? question.signer_description : nil,
+      event: question.event_details&.snapshot
     }
   end
 

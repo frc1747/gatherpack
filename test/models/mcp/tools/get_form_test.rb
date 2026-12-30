@@ -52,6 +52,17 @@ class Mcp::Tools::GetFormTest < ActiveSupport::TestCase
     assert_equal "I give permission.", signature["body"]
   end
 
+  test "an event question names its calendar event, and other questions have none" do
+    event = Event.create!(name: "Away Meet", event_type: event_types(:one), team: @consent_form.team, location: "North Hall", start_time: 5.days.from_now)
+    @consent_form.form_questions.create!(kind: :event_choice, event: event)
+    questions = get_form(:admin).value["questions"]
+    going = questions.find { |question| question["kind"] == "event_choice" }
+
+    assert_equal [ "Going to Away Meet?", "select", %w[ Yes No ] ], going.values_at("label", "type", "options")
+    assert_equal [ "Away Meet", "North Hall" ], going["event"].values_at("name", "location")
+    assert_nil questions.first["event"]
+  end
+
   test "a member gets the form through their own response, not without one" do
     assert_equal "Not allowed", get_form(:alpha_member).error
 
