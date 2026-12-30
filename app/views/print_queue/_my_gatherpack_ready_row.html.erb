@@ -1,0 +1,9 @@
+<%# A to-do row for prints ready to pick up. Got it changes something, so on a phone it stays a button and the row isn't one tap target. %>
+<div class="mg-row">
+  <span class="mg-row-icon<%= " mg-row-icon-soon" if item.due_soon? %>"><%= i(item.icon) %></span>
+  <div class="mg-row-body">
+    <div class="mg-row-title"><%= item.title %></div>
+    <div class="mg-row-detail"><%= item.detail %></div>
+  </div>
+  <%= button_to item.action, item.path, class: "btn btn-primary", style: "min-height: 44px", form_class: "flex-shrink-0" %>
+</div>
