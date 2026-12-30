@@ -1,4 +1,5 @@
 <% breadcrumb :print_queue_prints %>
+<% content_for :head, stylesheet_link_tag("print_queue_requests") %>
 
 <%= render "print_queue/prints/choose_team" %>
 
@@ -62,15 +63,38 @@
         <% if @fits %><p class="small text-muted">Parts whose size isn't known aren't shown.</p><% end %>
       </div>
     <% end %>
-    <% if @waiting.empty? %>
-      <div class="card-body"><%= render "shared/empty_state", text: @fits ? "Nothing that's waiting fits your printers." : "Nothing is waiting to be printed." %></div>
-    <% else %>
-      <div class="list-group list-group-flush">
-        <% @waiting.each do |print_request| %>
-          <%= render "print_queue/prints/waiting_request", print_request: print_request %>
+    <div class="card-body">
+      <%= print_list_frame "to_print" do %>
+        <%= render "print_queue/lists/alert" %>
+        <% if @waiting.empty? %>
+          <%= render "shared/empty_state", text: @fits ? "Nothing that's waiting fits your printers." : "Nothing is waiting to be printed." %>
+        <% else %>
+          <%= tag.div class: "table-responsive", data: column_chooser_data("print-queue-to-print", controller: "row-details") do %>
+            <table class="table align-middle print-queue-list">
+              <thead>
+                <tr>
+                  <th aria-label="Details"></th>
+                  <th>Number</th>
+                  <th data-column-chooser-fixed>Name</th>
+                  <th>Requester</th>
+                  <th>Parts</th>
+                  <th data-table-filter-skip>Material</th>
+                  <th>Due by</th>
+                  <th>ASAP</th>
+                  <th>Do first</th>
+                  <th>Keep files</th>
+                  <% if @takes %><th aria-label="Take"></th><% end %>
+                </tr>
+              </thead>
+              <tbody>
+                <%= render partial: "print_queue/lists/request", collection: @waiting, as: :print_request,
+                      locals: { list: "to_print", state: @list_state, columns: @takes ? 11 : 10, takes: @takes } %>
+              </tbody>
+            </table>
+          <% end %>
         <% end %>
-      </div>
-    <% end %>
+      <% end %>
+    </div>
   </div>
 <% end %>
 

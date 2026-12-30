@@ -18,6 +18,15 @@ module PrintQueue::PrintsHelper
     "min-height: 44px"
   end
 
+  # The end of a step's form: Cancel, which brings its button back, and the
+  # button that does it, named as that one is.
+  def print_step_buttons(label, cancel: "print-queue-step#close")
+    tag.div(class: "d-flex flex-wrap gap-2") do
+      button_tag("Cancel", type: "button", class: print_button_class("btn-secondary print-queue-scripted"), style: print_button_style, data: { action: cancel }) +
+        button_tag(label, type: "submit", name: nil, class: print_button_class("btn-primary"), style: print_button_style)
+    end
+  end
+
   def print_status_badge(print)
     tag.span PRINT_STATUS_WORDS.fetch(print.status), class: "badge text-bg-#{PRINT_STATUS_COLORS.fetch(print.status, "secondary")}"
   end
@@ -43,12 +52,6 @@ module PrintQueue::PrintsHelper
 
   def print_asap_badge(print_request)
     tag.span("ASAP", class: "badge text-bg-danger") if print_request.asap?
-  end
-
-  # [label, day] for "When will it be ready?". Near the end of a week some of
-  # them are the same day, which is offered once.
-  def print_ready_picks
-    [ [ "Tonight", Date.current ], [ "Tomorrow", Date.tomorrow ], [ "This weekend", Date.current.end_of_week ] ].uniq(&:last)
   end
 
   # The printers to choose from on Take: the person's own first, then the

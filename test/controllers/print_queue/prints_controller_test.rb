@@ -50,7 +50,7 @@ class PrintQueue::PrintsControllerTest < ActionDispatch::IntegrationTest
         get print_queue_prints_path
         if person.in?(printers + managers)
           assert_response :success, person.first_name
-          assert_select "#waiting_requests .list-group-item", 1
+          assert_select "#waiting_requests tbody tr:not([data-row-details])", 1
           # Managing the queue isn't printing.
           assert_select "form[action=?]", print_queue_prints_path, person.in?(printers) ? 1 : 0
         else
@@ -93,11 +93,11 @@ class PrintQueue::PrintsControllerTest < ActionDispatch::IntegrationTest
 
       as @world.printer_a
       get print_queue_prints_path
-      titles = css_select("#waiting_requests .list-group-item > div:first-child > a").map { |link| link.text[/#\d+ (.*)/, 1] }
+      titles = css_select("#waiting_requests .print-queue-name a").map(&:text)
       assert_equal %w[Urgent Soon Later], titles
-      assert_select "##{ActionView::RecordIdentifier.dom_id(first)}" do
-        assert_select ".badge", "Do first"
-        assert_select "li", /4 × Clamp.*PETG · Any color · Strong.*0.2 mm layers, 8 walls, 40% infill.*The bore/m
+      assert_select "##{ActionView::RecordIdentifier.dom_id(first)}", /PETG.*Yes/m
+      assert_select "##{ActionView::RecordIdentifier.dom_id(first, :details)}" do
+        assert_select "td", /4 × Clamp.*Material: PETG · Color: any · How strong: Strong \(0.2 mm layers, 8 walls, 40% infill\).*The bore/m
         assert_select "a[href=?]", print_queue_file_path(first.print_parts.first.current_file)
       end
     end
@@ -113,11 +113,11 @@ class PrintQueue::PrintsControllerTest < ActionDispatch::IntegrationTest
       as @world.printer_a
       { petg.id => "Petg one", pla.id => "Pla one", "none" => "Any one" }.each do |material, title|
         get print_queue_prints_path(material_id: material)
-        assert_select "#waiting_requests .list-group-item", 1
-        assert_select "#waiting_requests .list-group-item", /#{title}/
+        assert_select "#waiting_requests tbody tr:not([data-row-details])", 1
+        assert_select "#waiting_requests tbody tr:not([data-row-details])", /#{title}/
       end
       get print_queue_prints_path(material_id: "nonsense")
-      assert_select "#waiting_requests .list-group-item", 3
+      assert_select "#waiting_requests tbody tr:not([data-row-details])", 3
     end
   end
 
@@ -128,12 +128,12 @@ class PrintQueue::PrintsControllerTest < ActionDispatch::IntegrationTest
       last = open_print_request(@world, title: "Any one")
       as @world.printer_a
       get print_queue_prints_path(material_id: "none")
-      assert_select "#waiting_requests .list-group-item", 1
+      assert_select "#waiting_requests tbody tr:not([data-row-details])", 1
 
       take(last)
       get print_queue_prints_path(material_id: "none")
       assert_select "select[name=material_id] option[selected]", 0
-      assert_select "#waiting_requests .list-group-item", /Petg one/
+      assert_select "#waiting_requests tbody tr:not([data-row-details])", /Petg one/
     end
   end
 
@@ -208,14 +208,14 @@ class PrintQueue::PrintsControllerTest < ActionDispatch::IntegrationTest
       as @world.printer_a
       take(print_request, expected_on: nil)
       assert_equal "Say when it will be ready.", flash[:alert]
-      take(print_request, expected_on: "pick", picked_on: Date.yesterday.iso8601)
+      take(print_request, expected_on: Date.yesterday.iso8601)
       assert_equal "Choose today or a later day.", flash[:alert]
       take(print_request, printer_id: others.id)
       assert_match(/Choose one of your own printers/, flash[:alert])
       take(print_request, printer_id: SecureRandom.uuid)
       assert_match(/Choose one of your own printers/, flash[:alert])
 
-      take(print_request, expected_on: "pick", picked_on: 9.days.from_now.to_date.iso8601, printer_id: own.id)
+      take(print_request, expected_on: 9.days.from_now.to_date.iso8601, printer_id: own.id)
       assert_equal [ 9.days.from_now.to_date, own ], print_request.print_jobs.first.then { |print| [ print.expected_on, print.printer ] }
     end
   end
@@ -459,7 +459,7 @@ class PrintQueue::PrintsControllerTest < ActionDispatch::IntegrationTest
       as @world.printer_a
       get print_queue_prints_path
       assert_select "#my_prints", /Due by tomorrow\s+ASAP/
-      assert_select "#waiting_requests .badge.text-bg-danger", "ASAP"
+      assert_select "#waiting_requests td[data-filter-value=Yes]", "Yes", 1
       assert_select "#waiting_requests", /No due date/
     end
   end

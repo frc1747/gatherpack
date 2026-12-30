@@ -55,27 +55,25 @@
         <% elsif steps.printed? %>
           <%= render "print_queue/prints/printed_form", print: print, label: "Printed", style: "btn-primary" %>
         <% elsif steps.drop_off? %>
-          <details>
-            <summary class="<%= print_button_class("btn-primary") %>" style="<%= print_button_style %>" aria-label="Dropped off <%= print.identifier_name %>">Dropped off</summary>
-            <%= form_with url: drop_off_print_queue_print_path(print), class: "border rounded p-3 mt-2" do %>
+          <%= render layout: "print_queue/step", locals: { label: "Dropped off", style: "btn-primary", name: "Dropped off #{print.identifier_name}" } do %>
+            <%= form_with url: drop_off_print_queue_print_path(print) do %>
               <%= render "print_queue/prints/place_field", id: "place_#{print.id}" %>
-              <%= submit_tag "Save", name: nil, class: print_button_class("btn-primary"), style: print_button_style %>
+              <%= print_step_buttons "Dropped off" %>
             <% end %>
-          </details>
+          <% end %>
         <% end %>
 
         <% if !mine && steps.give_back? %>
           <%= render "print_queue/prints/give_back_form", print: print, label: "Put back in the queue" %>
         <% elsif steps.expected? %>
-          <details>
-            <summary class="<%= print_button_class("btn-secondary") %>" style="<%= print_button_style %>" aria-label="More for <%= print.identifier_name %>">More</summary>
-            <div class="border rounded p-3 mt-2 d-flex flex-column align-items-start gap-3">
-              <%= form_with url: expected_print_queue_print_path(print) do %>
-                <%= label_tag "expected_#{print.id}", "When will it be ready?", class: "form-label" %>
-                <div class="d-flex gap-2">
-                  <%= date_field_tag :expected_on, print.expected_on, id: "expected_#{print.id}", min: Date.current, required: true, class: "form-control", style: "min-height: 44px" %>
-                  <%= submit_tag "Save", name: nil, class: print_button_class("btn-secondary"), style: print_button_style %>
-                </div>
+          <%= render layout: "print_queue/step", locals: { label: "More", name: "More for #{print.identifier_name}" } do %>
+            <div class="d-flex flex-wrap align-items-start gap-2">
+              <%= render layout: "print_queue/step", locals: { label: "Change the date", name: "Change the date for #{print.identifier_name}" } do %>
+                <%= form_with url: expected_print_queue_print_path(print) do %>
+                  <%= label_tag "expected_#{print.id}", "When will it be ready?", class: "form-label" %>
+                  <%= date_field_tag :expected_on, print.expected_on, id: "expected_#{print.id}", min: PrintQueue.today, required: true, class: "form-control mb-3", style: "max-width: 12rem; min-height: 44px" %>
+                  <%= print_step_buttons "Change the date" %>
+                <% end %>
               <% end %>
               <% if print.taken? %>
                 <%= render "print_queue/prints/printed_form", print: print, label: "Already printed", style: "btn-secondary" %>
@@ -83,8 +81,9 @@
               <% if steps.give_back? %>
                 <%= render "print_queue/prints/give_back_form", print: print, label: print.printed? ? "Put back in the queue" : "Give back" %>
               <% end %>
+              <%= button_tag "Close", type: "button", class: print_button_class("btn-secondary print-queue-scripted"), style: print_button_style, data: { action: "print-queue-step#close" } %>
             </div>
-          </details>
+          <% end %>
         <% end %>
       </div>
     </div>

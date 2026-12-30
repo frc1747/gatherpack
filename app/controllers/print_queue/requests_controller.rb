@@ -3,6 +3,8 @@ module PrintQueue
   # itself, the request's page, and what people do from there. Taking and
   # moving prints on is PrintsController's.
   class RequestsController < BaseController
+    include ListsState
+
     # The list's choices, as ?show=.
     SHOWS = { "mine" => "My requests", "open" => "Open", "done" => "Done", "all" => "All" }.freeze
 
@@ -23,9 +25,12 @@ module PrintQueue
       else requests
       end
       @q = requests.ransack(search_for(params[:search]).merge(s: params.dig(:q, :s)))
-      @print_requests = @q.result.includes(:requested_by, print_parts: :print_jobs)
-      @print_requests = @show == "open" ? @print_requests.in_queue_order : @print_requests.order(number: :desc) if @q.sorts.empty?
+      @print_requests = @q.result.includes(:requested_by,
+        print_parts: [ :print_material, :print_color, :print_strength, { print_jobs: :person }, { print_files: { file_attachment: :blob } } ])
+      # After a chosen sort too, so requests that tie keep their page.
+      @print_requests = @show == "open" ? @print_requests.in_queue_order : @print_requests.order(number: :desc)
       @print_requests = @print_requests.page(params[:page])
+      @list_state = list_state("requests")
     end
 
     # GET /print_queue/requests/new
@@ -112,17 +117,17 @@ module PrintQueue
     end
 
     # POST /print_queue/requests/1/do_first
-    # on=0 puts it back in its place.
+    # on=0 puts it back in its place. back= returns to a list (ListsState).
     def do_first
       PrintQueue::Actions.set_do_first(@print_request, by: current_person, on: on?)
-      back_to_request(on? ? "This request is at the top of the queue" : "This request is back in its place in the queue")
+      back_from_flag(on? ? "This request is at the top of the queue" : "This request is back in its place in the queue")
     end
 
     # POST /print_queue/requests/1/keep_files
-    # on=0 lets them be cleared again.
+    # on=0 lets them be cleared again. back= as above.
     def keep_files
       PrintQueue::Actions.keep_files(@print_request, by: current_person, on: on?)
-      back_to_request(on? ? "These files will be kept" : "These files will be cleared with other old ones")
+      back_from_flag(on? ? "These files will be kept" : "These files will be cleared with other old ones")
     end
 
     # POST /print_queue/requests/1/duplicate
@@ -165,6 +170,21 @@ module PrintQueue
 
     def back_to_request(notice)
       redirect_to print_queue_request_path(@print_request), notice: notice, status: :see_other
+    end
+
+    # To the list it was changed in, else the request's page. A list that
+    # comes back alone has nowhere to show the notice.
+    def back_from_flag(notice)
+      list = list_to_return_to
+      return back_to_request(notice) if list.nil?
+
+      redirect_to list, notice: (notice unless turbo_frame_request?), status: :see_other
+    end
+
+    # Someone else may have finished the request since the list was drawn.
+    def pundit_not_authorized
+      list = list_to_return_to if turbo_frame_request?
+      list ? redirect_to(list, alert: "You are not allowed to do that", status: :see_other) : super
     end
 
     def on?

@@ -351,6 +351,7 @@ class PrintQueuePreviewTest < ApplicationSystemTestCase
         }, by: @world.requester)
       end
       visit_as @world.printer_a, print_queue_prints_path, PHONE
+      find("button[aria-label$=' Long one']").click
       assert_text "200 × 40 × 12.5 mm"
       screenshot "to-print-phone"
       check "Fits my printers"

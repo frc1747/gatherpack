@@ -1,0 +1,35 @@
+<%# locals: (request:, cancel: "print-queue-step#close") -%>
+<%# How many, when there's something to choose, when it will be ready and on
+    which printer. cancel: what Cancel does. %>
+<% parts = request.print_parts.select { |part| part.to_take.positive? } %>
+<% id = "take_#{request.id}" %>
+<%= form_with url: print_queue_prints_path do %>
+  <%= hidden_field_tag :print_request_id, request.id, id: nil %>
+  <% if parts.many? || parts.first.to_take > 1 %>
+    <fieldset class="mb-3">
+      <legend class="form-label fs-6">How many?</legend>
+      <% parts.each do |part| %>
+        <div class="d-flex align-items-center gap-2 mb-2">
+          <%= number_field_tag "parts[#{part.id}]", part.to_take, id: "#{id}_#{part.id}", in: (parts.many? ? 0 : 1)..part.to_take, required: true,
+                inputmode: "numeric", autocomplete: "off", class: "form-control flex-shrink-0", style: "width: 6rem; min-height: 44px" %>
+          <%= label_tag "#{id}_#{part.id}", "of #{part.to_take} × #{part.name}", class: "form-label mb-0 text-break" %>
+        </div>
+      <% end %>
+    </fieldset>
+  <% else %>
+    <%= hidden_field_tag "parts[#{parts.first.id}]", 1, id: nil %>
+  <% end %>
+  <div class="mb-3">
+    <%= label_tag "#{id}_expected_on", safe_join([ "When will it be ready? ", tag.abbr("*", title: "required") ]), class: "form-label" %>
+    <%= date_field_tag :expected_on, nil, id: "#{id}_expected_on", min: PrintQueue.today, required: true, class: "form-control", style: "max-width: 12rem; min-height: 44px" %>
+  </div>
+  <% if print_printer_choices.any? %>
+    <div class="mb-3">
+      <%= label_tag "#{id}_printer", "Which printer?", class: "form-label" %>
+      <%= select_tag :printer_id, options_from_collection_for_select(print_printer_choices, :id, :name, print_printer_choices.find { |printer| !printer.group_owned? && printer.taking_prints? }&.id),
+            include_blank: "Not sure yet", id: "#{id}_printer", class: "form-select", style: "min-height: 44px" %>
+      <% print_busy_printers.each do |words| %><div class="form-text"><%= words %></div><% end %>
+    </div>
+  <% end %>
+  <%= print_step_buttons "Take", cancel: cancel %>
+<% end %>

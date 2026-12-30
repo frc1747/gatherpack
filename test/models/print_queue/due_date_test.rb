@@ -72,7 +72,7 @@ class PrintQueue::DueDateTest < ActiveSupport::TestCase
     end
   end
 
-  test "ASAP comes after Do first and before any date, and no date is last" do
+  test "the queue puts ASAP after Do first and before any date; the column sorts by date alone, none last" do
     with_print_queue(@world) do
       today = PrintQueue.today
       none = open_print_request(@world, title: "None")
@@ -83,7 +83,7 @@ class PrintQueue::DueDateTest < ActiveSupport::TestCase
       @actions.set_do_first(first, by: @world.print_manager)
 
       assert_equal [ "First", "ASAP soon", "ASAP later", "Soon", "Later", "None" ], PrintRequest.to_take.map(&:title)
-      assert_equal [ "ASAP soon", "ASAP later", "Soon" ], PrintRequest.ransack(s: "needed_by asc").result.first(3).map(&:title)
+      assert_equal [ "Soon", "ASAP soon", "ASAP later" ], PrintRequest.ransack(s: "needed_by asc").result.first(3).map(&:title)
       assert_equal "None", PrintRequest.ransack(s: "needed_by desc").result.to_a.last.title
     end
   end

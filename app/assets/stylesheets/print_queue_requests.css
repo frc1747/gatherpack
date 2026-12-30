@@ -111,6 +111,41 @@
   }
 }
 
+/* A step's form takes its button's place, over the button's own display. */
+.print-queue-step[open] > summary {
+  display: none !important;
+}
+
+/* Under what the part's card says. */
+.card-body > .print-queue-step {
+  margin-top: 0.75rem;
+}
+
+/* The lists. Every second row is some request's details, so stripes go by
+   request. */
+.print-queue-list > tbody > tr:nth-child(4n + 1) > * {
+  --bs-table-bg-type: var(--bs-table-striped-bg);
+  --bs-table-color-type: var(--bs-table-striped-color);
+}
+
+.print-queue-list form {
+  margin: 0;
+}
+
+.print-queue-name {
+  min-width: 10rem;
+  overflow-wrap: anywhere;
+}
+
+/* As wide as what shows of the table (print_queue_list_controller.js), and
+   staying there while the table scrolls sideways under it. */
+.print-queue-details {
+  position: sticky;
+  left: 0.5rem;
+  width: calc(var(--print-queue-list-width, 100vw - 3rem) - 1rem);
+  overflow-wrap: anywhere;
+}
+
 /* Lets the 3D view be dragged without scrolling the page, and leaves room
    beside it to scroll by. */
 .print-queue-stage {
@@ -128,5 +163,9 @@
 @media (scripting: none) {
   .print-queue-scripted {
     display: none !important;
+  }
+
+  .print-queue-step[open] > summary {
+    display: inline-flex !important;
   }
 }

@@ -66,11 +66,15 @@ class PrintQueueRequestsTest < ApplicationSystemTestCase
         screenshot "request-#{name}"
 
         unfold "Replace the file"
+        assert_no_selector "summary", text: "Replace the file"
+        click_button "Cancel"
+        assert_no_text "Some are already printed from version 1."
+        unfold "Replace the file"
         assert_text "Some are already printed from version 1. Print those again?"
         assert_checked_field "No"
         attach_file "New version", fixture("cube-text.stl")
         choose "Yes"
-        click_button "Save"
+        click_button "Replace the file"
 
         assert_text "Version 2 added"
         assert_text "Waiting for someone to print it"
@@ -96,7 +100,7 @@ class PrintQueueRequestsTest < ApplicationSystemTestCase
         assert_empty PrintRequest.to_take
         # The way to add the new file is already open.
         attach_file "New version", fixture("cube.3mf")
-        click_button "Save"
+        click_button "Replace the file"
         assert_text "Version 2 added"
         assert_equal [ print_request ], PrintRequest.to_take.to_a
       end
@@ -341,7 +345,7 @@ class PrintQueueRequestsTest < ApplicationSystemTestCase
     fill_in "How many?", with: quantity
     fill_in "What's wrong?", with: comment
     choose fix
-    click_button "Report problem"
+    click_button "Report a problem"
     assert_text comment
   end
 

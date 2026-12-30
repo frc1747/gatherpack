@@ -1,0 +1,4 @@
+<%# Why a change made in a list was refused, when only the list came back. %>
+<% if turbo_frame_request_id && flash[:alert] %>
+  <div class="alert alert-danger" role="alert"><%= flash[:alert] %></div>
+<% end %>

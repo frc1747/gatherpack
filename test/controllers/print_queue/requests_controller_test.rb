@@ -259,11 +259,11 @@ class PrintQueue::RequestsControllerTest < ActionDispatch::IntegrationTest
       assert_select "p", "Nothing here yet."
 
       get print_queue_requests_path(show: "all", search: "a", q: { s: "requested_by_name desc" })
-      assert_equal [ other, hit ].map { |row| dom_id_for(row) }, css_select("tbody tr").map { |row| row["id"] }
+      assert_equal [ other, hit ].map { |row| dom_id_for(row) }, css_select("tbody tr:not([data-row-details])").map { |row| row["id"] }
       # Sorting keeps the search.
       assert_select "th a[href*=?]", "search=a"
       get print_queue_requests_path(show: "all", q: { s: "number asc" })
-      assert_equal [ hit, other ].map { |row| dom_id_for(row) }, css_select("tbody tr").map { |row| row["id"] }
+      assert_equal [ hit, other ].map { |row| dom_id_for(row) }, css_select("tbody tr:not([data-row-details])").map { |row| row["id"] }
     end
   end
 
@@ -320,14 +320,14 @@ class PrintQueue::RequestsControllerTest < ActionDispatch::IntegrationTest
       as @world.requester
       get print_queue_requests_path(show: "all", q: { s: "requested_by_name asc" })
       assert_response :success
-      assert_equal Kaminari.config.default_per_page, css_select("tbody tr").size
-      assert_equal dom_id_for(first), css_select("tbody tr").first["id"]
+      assert_equal Kaminari.config.default_per_page, css_select("tbody tr:not([data-row-details])").size
+      assert_equal dom_id_for(first), css_select("tbody tr:not([data-row-details])").first["id"]
       assert_select ".pagination a[href*=?]", "page=2"
       get print_queue_requests_path(show: "all", page: 2, q: { s: "requested_by_name asc" })
-      assert_equal 2, css_select("tbody tr").size
+      assert_equal 2, css_select("tbody tr:not([data-row-details])").size
 
       get print_queue_requests_path(show: "all", search: "spare", q: { s: "requested_by_name desc" })
-      assert_equal Kaminari.config.default_per_page, css_select("tbody tr").size
+      assert_equal Kaminari.config.default_per_page, css_select("tbody tr:not([data-row-details])").size
       assert_select ".pagination a[href*=?]", "search=spare"
       get print_queue_requests_path(show: "all", search: "bracket", q: { s: "requested_by_name desc" })
       assert_rows first
@@ -560,7 +560,7 @@ class PrintQueue::RequestsControllerTest < ActionDispatch::IntegrationTest
       assert_select ".card-header", /No due date/
       get print_queue_requests_path(show: "all")
       assert_select "th", /Due by/
-      assert_select "tr##{ActionView::RecordIdentifier.dom_id(soon)} .badge.text-bg-danger", "ASAP"
+      assert_select "tr##{ActionView::RecordIdentifier.dom_id(soon)} td[data-filter-value=Yes]", "Yes"
       assert_select "tr##{ActionView::RecordIdentifier.dom_id(none)}", /No due date/
     end
   end
@@ -635,15 +635,17 @@ class PrintQueue::RequestsControllerTest < ActionDispatch::IntegrationTest
     with_print_queue(@world) do
       print_request = open_print_request(@world)
       expected = {
-        requester: [ "Edit", "Download all", "Duplicate", "Keep these files", "Cancel request" ],
+        requester: [ "Edit", "Download all", "Duplicate", "Cancel request" ],
         teammate: [ "Download all", "Duplicate", "Follow" ],
         printer_a: [ "Download all", "Duplicate", "Follow", "Ask for changes" ],
-        print_manager: [ "Download all", "Duplicate", "Follow", "Do first", "Keep these files", "Ask for changes", "Decline" ]
+        print_manager: [ "Download all", "Duplicate", "Follow", "Ask for changes", "Decline" ]
       }
+      buttons = { requester: [ "Keep these files" ], teammate: [], printer_a: [], print_manager: [ "Do first", "Keep these files" ] }
       expected.each do |name, labels|
         as @world[name]
         get print_queue_request_path(print_request)
-        assert_equal labels, css_select(".screen-action-row .dropdown-item").map { |item| item.text.strip }, name.to_s
+        assert_equal labels, css_select(".screen-action-row li:not(.d-md-none) .dropdown-item").map { |item| item.text.strip }, name.to_s
+        assert_equal buttons[name], css_select(".screen-action-row .btn:not(.dropdown-toggle)").map { |item| item.text.strip }, name.to_s
       end
     end
   end
@@ -768,7 +770,7 @@ class PrintQueue::RequestsControllerTest < ActionDispatch::IntegrationTest
   end
 
   def assert_rows(*requests)
-    assert_equal requests.map { |row| dom_id_for(row) }.sort, css_select("tbody tr").map { |row| row["id"] }.sort
+    assert_equal requests.map { |row| dom_id_for(row) }.sort, css_select("tbody tr:not([data-row-details])").map { |row| row["id"] }.sort
   end
 
   def unzip(body)

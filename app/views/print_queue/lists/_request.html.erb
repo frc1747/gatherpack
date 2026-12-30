@@ -1,0 +1,48 @@
+<%# locals: (print_request:, list:, state:, columns:, takes: false) -%>
+<%# A request's row, and the row its details open in. list: "requests" or
+    "to_print" (PrintQueue::ListsState). columns: how many the table has.
+    takes: whether it has a Take column. %>
+<% to_print = list == "to_print" %>
+<% details = dom_id(print_request, :details) %>
+<% may_take = takes && policy(print_request).take? && print_request.print_parts.any? { |part| part.to_take.positive? } %>
+<tr id="<%= dom_id print_request %>">
+  <td>
+    <button type="button" class="btn btn-sm btn-outline-secondary" id="<%= dom_id print_request, :open %>" data-action="row-details#toggle"
+            aria-expanded="false" aria-controls="<%= details %>" aria-label="Details of <%= print_request.number_text %> <%= print_request.display_title %>"><i class="fa-solid fa-chevron-right"></i></button>
+  </td>
+  <td data-sort-value="<%= print_request.number %>"><%= print_request.number_text %></td>
+  <td class="print-queue-name">
+    <%= link_to print_request.display_title,
+          (print_request.draft? ? edit_print_queue_request_path(print_request) : print_queue_request_path(print_request)) %>
+  </td>
+  <td><%= print_request.requested_by.identifier_name %></td>
+  <td><%= print_part_count(print_request, to_print: to_print) %></td>
+  <% if to_print %><td><%= print_materials_to_take(print_request) %></td><% end %>
+  <td class="text-nowrap" data-sort-value="<%= print_request.needed_by&.iso8601 %>">
+    <%= print_request.needed_by ? l(print_request.needed_by, format: :short) : ("No due date" unless print_request.draft?) %>
+  </td>
+  <%= print_flag_cell(print_request.asap?) %>
+  <%= print_do_first_cell(print_request, list: list, state: state) %>
+  <%= print_keep_files_cell(print_request, list: list, state: state) %>
+  <% unless to_print %><td><%= print_request.state_words %></td><% end %>
+  <% if takes %>
+    <td>
+      <% if may_take %>
+        <button type="button" class="btn btn-sm btn-primary" data-action="print-queue-list#take" aria-controls="<%= dom_id print_request, :take %>"
+                aria-label="Take <%= print_request.number_text %>">Take</button>
+      <% end %>
+    </td>
+  <% end %>
+</tr>
+<tr id="<%= details %>" class="d-none" data-row-details>
+  <td colspan="<%= columns %>">
+    <div class="print-queue-details">
+      <% if may_take %>
+        <div class="border rounded p-3 mb-3" id="<%= dom_id print_request, :take %>" data-take hidden>
+          <%= render "print_queue/prints/take_form", request: print_request, cancel: "print-queue-list#cancel" %>
+        </div>
+      <% end %>
+      <%= render "print_queue/lists/details", print_request: print_request %>
+    </div>
+  </td>
+</tr>
