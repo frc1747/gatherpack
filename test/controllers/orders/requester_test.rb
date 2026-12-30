@@ -288,7 +288,7 @@ class Orders::RequesterTest < ActionDispatch::IntegrationTest
     with_orders(@world) do
       get new_orders_request_url
 
-      assert_select "label[for=order_request_needed_by]", "Due by"
+      assert_select "label[for=order_request_needed_by]", "Due by *"
       assert_select "input[type=date][name='order_request[needed_by]'][min=?]:not([value])", Date.current.iso8601
       assert_select "label[for=order_request_asap]", "ASAP"
       assert_select "input[type=checkbox][name='order_request[asap]']:not([checked])"
