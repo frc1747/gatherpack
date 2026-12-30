@@ -127,10 +127,10 @@ class Mcp::Tools::PrintQueueWritesTest < ActionDispatch::IntegrationTest
 
   test "update_print moves a print from taken to picked up" do
     print = print_at(@world, :taken)
-    assert_equal "printing", update_as(@world.printer_a, print, "start").value["print"]["status"]
+    assert_equal "printing", update_as(@world.printer_a, print, "start", filament_owner: "own").value["print"]["status"]
     later = 3.days.from_now.to_date.iso8601
     assert_equal later, update_as(@world.printer_a, print, "change_date", expected_on: later).value["print"]["expected_on"]
-    printed = update_as(@world.printer_a, print, "printed", grams: 12.5, filament_owner: "own")
+    printed = update_as(@world.printer_a, print, "printed", grams: 12.5)
     assert_equal [ "printed", nil ], [ printed.value["print"]["status"], printed.value["printing_again"] ]
     assert_equal [ 12.5, "own" ], print.reload.then { |one| [ one.grams.to_f, one.filament_owner ] }
     dropped = update_as(@world.printer_a, print, "drop_off", place: "print shelf")
@@ -146,7 +146,7 @@ class Mcp::Tools::PrintQueueWritesTest < ActionDispatch::IntegrationTest
     assert_match "material must be one of: ", update_as(@world.printer_a, print, "start", material: "Wood").error
     started = update_as(@world.printer_a, print, "start", material: "petg", color: "Black", grams: 20, filament_owner: "own").value["print"]
     assert_equal %w[printing PETG Black], started.values_at("status", "material", "color")
-    assert_equal "material and color are said at start", update_as(@world.printer_a, print, "printed", color: "Red").error
+    assert_equal "material, color and filament_owner are said at start", update_as(@world.printer_a, print, "printed", color: "Red").error
     assert_nil update_as(@world.printer_a, print, "printed").error
     assert_equal [ 20.0, "own" ], print.reload.then { |one| [ one.grams.to_f, one.filament_owner ] }
 

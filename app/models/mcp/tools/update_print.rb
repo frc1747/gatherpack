@@ -39,7 +39,7 @@ class Mcp::Tools::UpdatePrint < Mcp::Tool
       color: { type: "string", description: "start, or printed when it was never started: its color, if not the one asked for" },
       grams: { type: "number", minimum: 0, maximum: 999_999,
         description: "start: grams the slicer plans. printed: grams really used, only if that isn't what was planned" },
-      filament_owner: { type: "string", enum: PrintJob::FILAMENT_OWNERS.keys, description: "start or printed: whose filament, the group's or their own" },
+      filament_owner: { type: "string", enum: PrintJob::FILAMENT_OWNERS.keys, description: "start, or printed when it was never started: whose filament, the group's or their own" },
       place: { type: "string", description: "drop_off: the pickup place's name, like \"Print shelf\"" },
       expected_on: { type: "string", format: "date", description: "change_date: when it will be ready (YYYY-MM-DD), today or later" },
       comment: { type: "string", description: "give_back: why. Optional; the requester sees it." }
@@ -63,7 +63,7 @@ class Mcp::Tools::UpdatePrint < Mcp::Tool
 
     print = ctx.find(PrintJob, print_id)
     before = print.print_part.print_jobs.ids
-    invalid_argument!("material and color are said at start") if action == "printed" && !print.taken? && details.keys.intersect?(%i[material color])
+    invalid_argument!("material, color and filament_owner are said at start") if action == "printed" && !print.taken? && details.keys.intersect?(%i[material color filament_owner])
 
     print_action { step(print, action, details) }
     print = PrintJob.find(print.id)

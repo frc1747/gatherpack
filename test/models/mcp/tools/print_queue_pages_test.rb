@@ -116,7 +116,7 @@ class Mcp::Tools::PrintQueuePagesTest < ActionDispatch::IntegrationTest
   def state_of(print)
     print.reload
     others = PrintJob.where(print_part_id: print.print_part_id).where.not(id: print.id)
-    [ print.slice(:status, :quantity, :expected_on, :pickup_place_id, :grams, :filament_owner), others.map { |one| one.slice(:status, :quantity) },
+    [ print.slice(:status, :quantity, :expected_on, :pickup_place_id, :print_material_id, :planned_grams, :grams, :filament_owner), others.map { |one| one.slice(:status, :quantity) },
       PrintRequest.find(print.print_part.print_request_id).status ]
   end
 
@@ -124,8 +124,8 @@ class Mcp::Tools::PrintQueuePagesTest < ActionDispatch::IntegrationTest
     later = 5.days.from_now.to_date.iso8601
     refused = Hash.new(0)
     [
-      [ "start", :taken, :start, {}, {} ],
-      [ "printed", :printing, :printed, { good: 1, rest: "again", grams: "7.5", filament_owner: "own" }, { good: 1, rest: "again", grams: 7.5, filament_owner: "own" } ],
+      [ "start", :taken, :start, { print_material_id: PrintMaterial.find_by!(name: "PETG").id, grams: "7.5", filament_owner: "own" }, { material: "PETG", grams: 7.5, filament_owner: "own" } ],
+      [ "printed", :printing, :printed, { good: 1, rest: "again", grams: "7.5" }, { good: 1, rest: "again", grams: 7.5 } ],
       [ "drop_off", :printed, :drop_off, { pickup_place_id: print_shelf.id }, { place: "Print shelf" } ],
       [ "change_date", :taken, :expected, { expected_on: later }, { expected_on: later } ],
       [ "give_back", :taken, :give_back, { comment: "No time" }, { comment: "No time" } ],
