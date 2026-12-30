@@ -5,6 +5,7 @@
 <% writable_count = @form.answerable_questions.count { |question| access.question_writable?(question) } %>
 
 <%= simple_form_for @response, url: form_response_path(@form, @subject), method: :patch do |f| %>
+  <%= hidden_field_tag :shown, @submission.shown_digest(access), id: nil %>
   <%# Lines stay short enough to read on a wide screen. %>
   <div class="card mx-auto" style="max-width: 56rem;">
     <div class="card-header">
@@ -68,7 +69,18 @@
             <div class="card-body">
               <div class="fw-semibold"><%= i "signature" %> <%= question.label %></div>
               <% if question.body.present? %><div class="mt-2"><%= form_markdown(question.body) %></div><% end %>
-              <div class="form-text">Signed after submitting, by <%= question.signer_description %>.</div>
+              <% if access.signs_on_fill_page?(question) %>
+                <% name_id = "signature_#{question.key}" %>
+                <label class="form-label mt-2" for="<%= name_id %>">
+                  Type your full name to sign<%= " as #{@subject.first_name}'s guardian" if access.signing_role(question) == :guardian %> (<%= access.viewer.first_name %> <%= access.viewer.last_name %>)
+                </label>
+                <%= text_field_tag "signatures[#{question.key}]", params.dig(:signatures, question.key), id: name_id, autocomplete: "off",
+                  class: [ "form-control", ("is-invalid" if @errors[question.key]) ], style: "max-width: 32rem;" %>
+                <% if @errors[question.key] %><div class="invalid-feedback d-block"><%= @errors[question.key] %></div><% end %>
+                <div class="form-text">Your name, the time, and this device are recorded with the signature. Changing the answers later needs a new signature.</div>
+              <% else %>
+                <div class="form-text">Signed after submitting, by <%= question.signer_description %>.</div>
+              <% end %>
             </div>
           </div>
         <% elsif question.acknowledgment? && access.question_readable?(question) %>
@@ -102,9 +114,7 @@
                 <div class="form-text">Filled in by <%= form_writer_phrase(question.effective_write_permission) %>.</div>
               </div>
             <% end %>
-            <% if question.update_profile? %>
-              <div class="form-text mt-n2 mb-3"><%= i "id-card" %> Saved to <%= access.viewer.id == @subject.id ? "your" : "#{@subject.first_name}'s" %> profile (<%= question.person_field.name %>) once this is submitted.</div>
-            <% elsif question.prefill? %>
+            <% if question.prefill? %>
               <div class="form-text mt-n2 mb-3">Starts from the profile. Changing it here doesn't change the profile.</div>
             <% end %>
             <% if based_on && based_on.answers[question.key] != @submission.answers[question.key] && @errors.empty? %>

@@ -398,7 +398,8 @@ Rules:
    With no signature questions, the submission becomes `active` at once.
    Otherwise it becomes `pending` until every required signature is present.
 3. **Sign.** Each required signature question is signed by an eligible
-   signer (§7.1). The last one activates the submission.
+   signer (§7.1). The last one activates the submission. When the person
+   submitting is the signer, they sign on the fill page (§7.2).
 4. **Activate.** In one transaction: the previous active submission becomes
    `superseded`; this one becomes `active` and the response points to it;
    "updates profile" answers are written to the profile (§6.4); the response
@@ -607,6 +608,13 @@ sign: ______ [Sign]". The typed name must match the signer's display or
 legal name (case and whitespace insensitive). On sign we store `signed_at`,
 `ip_address`, `user_agent`, and the content digest. No drawn signatures in
 v1.
+
+Someone who fills in a form they also sign (the subject or a guardian) gets
+the name box on the fill page, under the signature's text, and Submit signs
+too. Left blank, the answers are submitted and the response's page asks for
+the signature. It does the same, without signing, when the form's text or
+an answer someone else gives changed after the page was opened. Recording a
+paper signature is always done on the response's page.
 
 ### 7.3 Signatures cover content, and never carry over
 

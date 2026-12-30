@@ -18,6 +18,88 @@ class FormConsentFlowTest < ActionDispatch::IntegrationTest
     person(:b1).update!(birthday: 19.years.ago.to_date) # of age, so B1 signs for themselves
   end
 
+  test "a parent signs on the form itself as they submit it" do
+    form = create_world_form("Slip", respond: "family")
+    add_choice(form, "Going", %w[ Yes No ], required: true)
+    consent = add_signature(form, "Parent consent", body: "I give permission.")
+    path = form_response_path(form, person(:a1))
+    send_slip = lambda do |name, button: :submit, going: "Yes"|
+      get edit_form_response_path(form, person(:a1))
+      shown = css_select("input[name=shown]").first["value"]
+      patch path, params: { button => "1", shown: shown, signatures: { consent.key => name }, form_response: { answers: { going: going } } }
+    end
+
+    with_feature do
+      as(:a1) do
+        get edit_form_response_path(form, person(:a1))
+        assert_select "input[name=?]", "signatures[#{consent.key}]", count: 0
+        send_slip.("A1 World", button: :save)
+        assert form.response_for(person(:a1)).open_submission.draft?
+      end
+
+      as(:parent_a1) do
+        send_slip.("Wrong Name")
+        assert_response :unprocessable_entity
+        assert_select "input.is-invalid[name=?][value=?]", "signatures[#{consent.key}]", "Wrong Name"
+        assert form.response_for(person(:a1)).open_submission.draft?, "nothing was submitted"
+
+        send_slip.("ParentA1 World", going: "")
+        assert_response :unprocessable_entity
+        assert_empty FormSignature.where(form_question: consent)
+
+        send_slip.("ParentA1 World", button: :save)
+        assert_empty FormSignature.where(form_question: consent), "Save for later doesn't sign"
+
+        send_slip.("ParentA1 World")
+        assert_match "signed and submitted", flash[:notice]
+        response = FormResponse.find_by!(form: form, subject: person(:a1))
+        assert response.complete?
+        signature = response.active_submission.form_signatures.sole
+        assert_equal [ person(:parent_a1), "guardian", "127.0.0.1" ], [ signature.signer, signature.signer_role, signature.ip_address ]
+        assert_equal response.active_submission.content_digest, signature.content_digest
+      end
+    end
+  end
+
+  test "a blank or outdated signature leaves the form waiting for one" do
+    form = create_world_form("Slip", respond: "family")
+    add_choice(form, "Going", %w[ Yes No ], required: true)
+    consent = add_signature(form, "Parent consent")
+
+    with_feature do
+      as(:parent_a1) do
+        [ [ "", nil ], [ "ParentA1 World", "outdated" ] ].each_with_index do |(name, shown), index|
+          get edit_form_response_path(form, person(:a1))
+          shown ||= css_select("input[name=shown]").first["value"]
+          patch form_response_path(form, person(:a1)), params: { submit: "1", shown: shown, signatures: { consent.key => name }, form_response: { answers: { going: %w[ Yes No ][index] } } }
+          assert_match "Please sign below", flash[:notice]
+          assert FormResponse.find_by!(form: form, subject: person(:a1)).open_submission.pending?
+          assert_empty FormSignature.where(form_question: consent)
+        end
+      end
+    end
+  end
+
+  test "only the page's own signer can sign on it" do
+    form = create_world_form("Slip", respond: "family")
+    consent = add_signature(form, "Parent consent")
+
+    with_feature do
+      as(:a1) do
+        get edit_form_response_path(form, person(:a1))
+        patch form_response_path(form, person(:a1)), params: { submit: "1", shown: css_select("input[name=shown]").first["value"], signatures: { consent.key => "A1 World" } }
+        assert_match "waiting for a guardian", flash[:notice]
+      end
+      as(:b1) do
+        get edit_form_response_path(form, person(:b1))
+        patch form_response_path(form, person(:b1)), params: { submit: "1", shown: css_select("input[name=shown]").first["value"], signatures: { consent.key => "B1 World" } }
+        assert_match "signed and submitted", flash[:notice]
+      end
+    end
+    assert_empty FormResponse.find_by!(form: form, subject: person(:a1)).open_submission.form_signatures
+    assert_equal "subject", FormResponse.find_by!(form: form, subject: person(:b1)).active_submission.form_signatures.sole.signer_role
+  end
+
   test "the student submits, the parent signs, and the badge is granted" do
     with_feature do
       as(:a1) do
