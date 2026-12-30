@@ -12,9 +12,7 @@
       <p class="text-muted">These files were cleared on <%= l @print_request.files_cleared_at.to_date, format: :long %>.</p>
     <% end %>
 
-    <% if policy(@print_request).take? %>
-      <div id="take" class="mb-4"><%= render "print_queue/prints/take_panel", request: @print_request %></div>
-    <% end %>
+    <%= render "print_queue/requests/queue_buttons", print_request: @print_request %>
 
     <section class="mb-4">
       <h2 class="h5">Parts</h2>

@@ -249,11 +249,11 @@ class PrintQueue::PrintsControllerTest < ActionDispatch::IntegrationTest
       as @world.printer_a
       post expected_print_queue_print_path(print), params: { expected_on: 3.days.from_now.to_date.iso8601 }
       assert_equal 3.days.from_now.to_date, print.reload.expected_on
-      post start_print_queue_print_path(print)
+      post start_print_queue_print_path(print), params: { filament_owner: "own" }
       assert print.reload.printing?
       post start_print_queue_print_path(print)
       assert_equal "This print was already started.", flash[:alert]
-      post printed_print_queue_print_path(print), params: { good: "1", grams: "12.5", filament_owner: "own" }
+      post printed_print_queue_print_path(print), params: { good: "1", grams: "12.5" }
       assert_equal [ "printed", 12.5.to_d, "own" ], print.reload.values_at(:status, :grams, :filament_owner)
       assert_equal "Marked 1 × Bracket as printed.", flash[:notice]
     end

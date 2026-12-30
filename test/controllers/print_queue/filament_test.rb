@@ -85,6 +85,50 @@ class PrintQueue::FilamentFormsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the shared Printed button doesn't take the Start fields along for one print" do
+    with_print_queue(@world) do
+      print, other = taken, taken
+      post start_print_queue_print_path(print), params: { filament_owner: "own" }
+      post start_print_queue_print_path(other), params: { filament_owner: "group" }
+      post printed_print_queue_prints_path, params: { ids: [ print.id ], print_material_id: @petg.id, print_color_id: @black.id, filament_owner: "group" }
+      assert_equal [ "printed", "own", nil, nil ], print.reload.then { |now| [ now.status, now.filament_owner, now.print_material, now.print_color ] }
+      assert_equal "own", PrintRequestEvent.find_by(action: "printed", print_job: print).field_changes["filament_owner"]
+    end
+  end
+
+  test "whose filament stays filled in for a retry, with the last answer" do
+    with_print_queue(@world) do
+      print, other = taken, taken
+      selected = -> { get(print_queue_prints_path) && form_for(print, :start).css("[name=filament_owner] option[selected]").map(&:text) }
+      post start_print_queue_print_path(print), params: { filament_owner: "own" }
+      post printed_print_queue_print_path(print), params: { good: "0", rest: "again" }
+      assert_nil print.reload.filament_owner
+      assert_equal [ "My own" ], selected.call
+      post start_print_queue_print_path(other), params: { filament_owner: "group" }
+      assert_equal [ "The group's" ], selected.call
+
+      # Marking an older one printed isn't a new answer.
+      post start_print_queue_print_path(print), params: { filament_owner: "own" }
+      post start_print_queue_print_path(taken), params: { filament_owner: "group" }
+      post printed_print_queue_print_path(print), params: { good: "0", rest: "again" }
+      assert_equal [ "The group's" ], selected.call
+    end
+  end
+
+  test "no two fields share an id, so each label is for its own" do
+    with_print_queue(@world) do
+      print = taken
+      started = taken
+      post start_print_queue_print_path(started)
+      [ print_queue_prints_path, print_queue_request_path(print.print_part.print_request), print_queue_request_path(started.print_part.print_request) ].each do |path|
+        get path
+        ids = css_select("main [id]").map { |node| node["id"] }
+        assert_equal ids.uniq, ids, path
+        css_select("main form label[for]").each { |label| assert label.ancestors("form").first.at_css("[id='#{label["for"]}']"), "#{path} #{label["for"]}" }
+      end
+    end
+  end
+
   private
 
   def taken(**part)

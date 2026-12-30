@@ -59,9 +59,9 @@ class PrintQueue::StatesTest < ActiveSupport::TestCase
       words = [ print_request.state_words ]
       print = actions.take(print_request, by: @world.printer_a, expected_on: Date.current).first
       words << request_of(print).state_words
-      actions.start(print, by: @world.printer_a)
+      actions.start(print, by: @world.printer_a, filament_owner: "own")
       assert_equal print.print_part.current_file, print.print_file
-      actions.printed(print, by: @world.printer_a, grams: "12.5", filament_owner: "own")
+      actions.printed(print, by: @world.printer_a, grams: "12.5")
       actions.drop_off(print, by: @world.printer_a, place: print_shelf)
       words << request_of(print).state_words
       actions.collect(print, by: @world.requester)
