@@ -13,8 +13,8 @@ class Mcp::Tools::UpdatePrint < Mcp::Tool
 
   # Each action with the arguments it takes.
   ACTIONS = {
-    "start" => [],
-    "printed" => %i[good rest grams filament_owner],
+    "start" => %i[material color grams filament_owner],
+    "printed" => %i[good rest material color grams filament_owner],
     "drop_off" => %i[place],
     "change_date" => %i[expected_on],
     "give_back" => %i[comment],
@@ -22,7 +22,8 @@ class Mcp::Tools::UpdatePrint < Mcp::Tool
   }.freeze
 
   tool_name "update_print"
-  description "Move one 3D print on. For whoever has it: start; printed (good: how many came out, and if fewer than all, rest: " \
+  description "Move one 3D print on. For whoever has it: start (material, color, grams and " \
+    "filament_owner: what the slicer says it will use; a material or color left out is the one asked for); printed (good: how many came out, and if fewer than all, rest: " \
     "again to keep the others or queue to put them back); drop_off (place: where it was left); change_date (expected_on); " \
     "give_back, before it's finished. Managers can also drop off or put back someone else's. For the requester and followers: " \
     "got_it, once it's ready to pick up. Returns the print, its request, and the new print when the rest will be printed again."
@@ -34,8 +35,11 @@ class Mcp::Tools::UpdatePrint < Mcp::Tool
       action: { type: "string", enum: ACTIONS.keys },
       good: { type: "integer", minimum: 0, maximum: PrintPart::MAX_QUANTITY, description: "printed: how many came out (default all)" },
       rest: { type: "string", enum: %w[again queue], description: "printed, when fewer came out: print the rest again, or put them back in the queue" },
-      grams: { type: "number", minimum: 0, maximum: 999_999, description: "printed: grams of filament used" },
-      filament_owner: { type: "string", enum: PrintJob::FILAMENT_OWNERS.keys, description: "printed: whose filament, the group's or their own" },
+      material: { type: "string", description: "start, or printed when it was never started: the filament it's printed in, if not the one asked for" },
+      color: { type: "string", description: "start, or printed when it was never started: its color, if not the one asked for" },
+      grams: { type: "number", minimum: 0, maximum: 999_999,
+        description: "start: grams the slicer plans. printed: grams really used, only if that isn't what was planned" },
+      filament_owner: { type: "string", enum: PrintJob::FILAMENT_OWNERS.keys, description: "start or printed: whose filament, the group's or their own" },
       place: { type: "string", description: "drop_off: the pickup place's name, like \"Print shelf\"" },
       expected_on: { type: "string", format: "date", description: "change_date: when it will be ready (YYYY-MM-DD), today or later" },
       comment: { type: "string", description: "give_back: why. Optional; the requester sees it." }
@@ -59,6 +63,8 @@ class Mcp::Tools::UpdatePrint < Mcp::Tool
 
     print = ctx.find(PrintJob, print_id)
     before = print.print_part.print_jobs.ids
+    invalid_argument!("material and color are said at start") if action == "printed" && !print.taken? && details.keys.intersect?(%i[material color])
+
     print_action { step(print, action, details) }
     print = PrintJob.find(print.id)
     again = printed_again(print, before) if action == "printed" && details[:rest] == "again" && print.printed?
@@ -72,14 +78,20 @@ class Mcp::Tools::UpdatePrint < Mcp::Tool
   def step(print, action, details)
     by = ctx.person
     case action
-    when "start" then PrintQueue::Actions.start(print, by: by)
-    when "printed" then PrintQueue::Actions.printed(print, by: by, **details)
+    when "start" then PrintQueue::Actions.start(print, by: by, **filament(details))
+    when "printed" then PrintQueue::Actions.printed(print, by: by, **filament(details))
     when "drop_off"
       PrintQueue::Actions.drop_off(print, by: by, place: print_list_row(PrintPickupPlace, details[:place], "place"))
     when "change_date" then PrintQueue::Actions.change_expected(print, by: by, on: details[:expected_on])
     when "give_back" then PrintQueue::Actions.give_back(print, by: by, comment: details[:comment])
     when "got_it" then PrintQueue::Actions.collect(print, by: by)
     end
+  end
+
+  # The details with the lists' rows for their names.
+  def filament(details)
+    rows = { material: PrintMaterial, color: PrintColor }.slice(*details.keys)
+    details.merge(rows.to_h { |field, list| [ field, print_list_row(list, details[field], field.to_s) ] })
   end
 
   # The print the action made for those that didn't come out, and not one the same person took in

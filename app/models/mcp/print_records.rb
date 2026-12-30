@@ -52,9 +52,11 @@ module Mcp::PrintRecords
       printer: NULLABLE_REF,
       pickup_place: NULLABLE_STRING,
       from_old_version: { type: "boolean" },
+      material: NULLABLE_STRING,
+      color: NULLABLE_STRING,
       note: NULLABLE_STRING
     },
-    required: %w[id part quantity status person mine expected_on late printer pickup_place from_old_version note]
+    required: %w[id part quantity status person mine expected_on late printer pickup_place from_old_version material color note]
   }.freeze
 
   private
@@ -136,6 +138,9 @@ module Mcp::PrintRecords
       printer: (printer_ref_json(print.printer) if print.printer && print_team?),
       pickup_place: (print.pickup_place&.name if print.ready? || print.collected?),
       from_old_version: print.live? && print.from_old_version?,
+      # What it's printed in, once started; the part has what was asked for.
+      material: (print.material_used&.name unless print.taken?),
+      color: (print.color_used&.name unless print.taken?),
       note: (print.note.presence if print.rejected?)
     }
   end

@@ -82,7 +82,7 @@ class Mcp::Tools::GetPrintRequest < Mcp::Tool
   # Entries whose prints are those the change affects, not ones it moved.
   AFFECTING_ACTIONS = %w[edited file_added file_replaced file_removed cancelled declined].freeze
   # What a printed entry keeps for the filament report; the page shows them to nobody.
-  FILAMENT_FIELDS = %w[grams filament_owner].freeze
+  FILAMENT_FIELDS = %w[grams filament_owner material_id material color].freeze
 
   tool_name "get_print_request"
   description "One 3D print request as its page shows it to you: what it's for, each part with its files (names and sizes), link, " \
@@ -124,7 +124,7 @@ class Mcp::Tools::GetPrintRequest < Mcp::Tool
   def with_details
     ctx.policy_scope(PrintRequest).includes(:requested_by, print_request_followers: :person,
       print_parts: [ :print_material, :print_color, :print_strength, { print_files: { file_attachment: :blob } },
-        { print_jobs: %i[person printer pickup_place print_file] } ])
+        { print_jobs: %i[person printer pickup_place print_file print_material print_color] } ])
   end
 
   def part_json(part)
@@ -171,6 +171,7 @@ class Mcp::Tools::GetPrintRequest < Mcp::Tool
       part: (event.print_part&.name unless whole_request?(event)),
       prints: prints.map { |print| "#{print["quantity"]} × #{print["part"]}" },
       changes: event.field_changes.except("prints", "status", *FILAMENT_FIELDS).map do |field, value|
+        value = [ nil, value.join(", ") ] if field == "printed_in"
         before, after = value.is_a?(Array) ? value : [ nil, value ]
         { field: field, before: before, after: after }
       end,

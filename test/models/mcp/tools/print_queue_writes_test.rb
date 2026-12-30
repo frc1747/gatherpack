@@ -141,6 +141,19 @@ class Mcp::Tools::PrintQueueWritesTest < ActionDispatch::IntegrationTest
     assert_equal %w[submitted taken started expected_changed printed dropped_off collected done], print.print_part.print_request.events.map(&:action)
   end
 
+  test "update_print's start says what it's printed with, and printed counts the planned grams" do
+    print = print_at(@world, :taken)
+    assert_match "material must be one of: ", update_as(@world.printer_a, print, "start", material: "Wood").error
+    started = update_as(@world.printer_a, print, "start", material: "petg", color: "Black", grams: 20, filament_owner: "own").value["print"]
+    assert_equal %w[printing PETG Black], started.values_at("status", "material", "color")
+    assert_equal "material and color are said at start", update_as(@world.printer_a, print, "printed", color: "Red").error
+    assert_nil update_as(@world.printer_a, print, "printed").error
+    assert_equal [ 20.0, "own" ], print.reload.then { |one| [ one.grams.to_f, one.filament_owner ] }
+
+    skipped = print_at(@world, :taken)
+    assert_equal "Red", update_as(@world.printer_a, skipped, "printed", color: "Red", grams: 5).value["print"]["color"]
+  end
+
   test "update_print handles prints that didn't all come out" do
     print = print_at(@world, :printing, quantity: 5)
     assert_equal "Say what happens to the rest.", update_as(@world.printer_a, print, "printed", good: 3).error
@@ -203,7 +216,7 @@ class Mcp::Tools::PrintQueueWritesTest < ActionDispatch::IntegrationTest
     assert_equal "1 × Bracket isn't printed yet.", update_as(@world.printer_a, print, "drop_off", place: "Print shelf").error
     assert_equal "place must be one of: Print shelf, Handed to them", update_as(@world.printer_a, print, "drop_off", place: "My house").error
     assert_equal "Say where you left it.", update_as(@world.printer_a, print, "drop_off").error
-    assert_equal "start doesn't take grams", update_as(@world.printer_a, print, "start", grams: 3).error
+    assert_equal "start doesn't take good", update_as(@world.printer_a, print, "start", good: 1).error
     assert_equal "Say when it will be ready.", update_as(@world.printer_a, print, "change_date").error
     assert_equal "1 × Bracket isn't waiting to be picked up.", update_as(@world.requester, print, "got_it").error
     assert_not_nil update_as(@world.requester, print, "problem").error
