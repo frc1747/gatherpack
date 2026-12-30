@@ -162,7 +162,8 @@ Each request gets a short number ("#142") to write on the bag or a piece of tape
 
 ### 4.2 Taking
 
-- **Take** on a request takes everything still to print. **Take some** lists the parts with a quantity each.
+- **Take** opens its form in the button's place, with Cancel and Take at the end. Every step that asks something works this way, so there's never a second button for the same thing.
+- It's filled in to take everything still to print. When there's a choice (several parts, or more than one of a part), each part has a number to lower; otherwise nothing is asked.
 - It asks two things: **When will it be ready?** (a date), which the requester sees, and **Which printer?**, filled in with the person's own if they have one, and optional.
 - Taking locks the request, so two people can't take the same parts. The second is told "Someone just took this" and shown what's left.
 - If the chosen printer already has a print going, the page says whose and when it's due. It doesn't block.
