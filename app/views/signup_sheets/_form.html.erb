@@ -52,11 +52,12 @@
   <% end %>
 
   <%# The stored on_behalf_of_mode follows the ticks above (SignupSheet#derive_on_behalf_of_mode); only anyone is chosen here. %>
-  <details class="mb-3" <%= "open" if f.object.on_behalf_of_anyone? %>>
+  <details class="mb-3" <%= "open" if f.object.on_behalf_of_anyone? || f.object.mention_in_infodump? %>>
     <summary>More choices</summary>
     <div class="mt-2">
       <%= f.input :on_behalf_of_mode, as: :boolean, checked_value: "anyone", unchecked_value: "nobody_else",
             label: "Let people sign up for anyone on this sheet (covering for another family)" %>
+      <%= render "signup_sheets/infodump_choice", f: f %>
     </div>
   </details>
 </div>

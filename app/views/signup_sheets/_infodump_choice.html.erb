@@ -1,0 +1,6 @@
+<%# locals: (f:) -%>
+<%# The sheet's opt-in for the Weekly Infodump's "To do" (SignupsToDo), offered while Summaries are on. Rendered inside the sheet form's More choices. -%>
+<% if GatherPack::Digests.enabled? %>
+  <%= f.input :mention_in_infodump, as: :boolean, label: "Mention in the Weekly Infodump while places are open",
+        hint: "Lists the sheet under To do for people it's open to whose family hasn't signed up, while an event in the next two weeks still needs someone." %>
+<% end %>
