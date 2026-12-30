@@ -41,7 +41,7 @@ class MyGatherpackPhoneFormSystemTest < ApplicationSystemTestCase
     within(BAR) { assert_button "Submit" }
     assert_text "Section heading"
     assert_text "Read this first"
-    assert_text "Signed after submitting"
+    assert_field "signature_#{@consent.key}"
     # A yes/no question with a description keeps its label readable.
     assert_operator evaluate_script("document.querySelector('label[for=form_question_#{@pledge.key}]').getBoundingClientRect().width"), :>, 100
 
