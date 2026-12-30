@@ -172,7 +172,9 @@ Each request gets a short number ("#142") to write on the bag or a piece of tape
 
 Each print shows one button, its next step: **Start**, then **Printed**, then **Dropped off**. Start can be skipped.
 
-**Printed** asks **How many came out?** (all, by default). If fewer, the rest are either **I'll print them again** (they stay with this person) or **Put them back in the queue**. Under More details: grams used, and whose filament (The group's / My own).
+**Start** asks what the slicer already says: **Filament** and **Color** (filled in with what was asked for), **Grams**, and **Whose filament?** (The group's / My own). Nothing is required. What was really used goes on the print and in the filament report; the request keeps what was asked for.
+
+**Printed** asks **How many came out?** (all, by default). If fewer, the rest are either **I'll print them again** (they stay with this person) or **Put them back in the queue**. Grams is filled in from Start, to correct if a print failed. A print that skipped Start is asked Start's questions here.
 
 **Dropped off** asks **Where?**, from **Pickup places**, a list the group manages. It starts with "Print shelf" and "Handed to them". The second carries a `handed_over` flag, so the print counts as collected and no pickup notice is sent.
 
@@ -288,7 +290,7 @@ The reminder days, 14-day close and file limits are constants. They become setti
 | `print_request_followers` | `print_request_id`, `person_id` |
 | `print_parts` | `print_request_id`, `position`, `name`, `quantity`, `url`, `print_material_id`, `print_color_id`, `print_strength_id`, `units`, `orientation`, `supports`, `layer_height`, `walls`, `infill_percent`, `must_fit`, `finishing`, `note` |
 | `print_files` | `print_part_id`, `kind` (`model`, `extra`), `version`, `filename`, `byte_size`, `uploaded_by_id`, `size_x`, `size_y`, `size_z` (mm; blank until read); one attached file |
-| `print_jobs` (a "print" on screen) | `print_part_id`, `person_id`, `printer_id`, `print_file_id` (set at Start), `quantity`, `status`, `expected_on`, `pickup_place_id`, `grams`, `filament_owner`, `note`, and a time for each step |
+| `print_jobs` (a "print" on screen) | `print_part_id`, `person_id`, `printer_id`, `print_file_id` (set at Start), `quantity`, `status`, `expected_on`, `pickup_place_id`, `print_material_id` and `print_color_id` (what was really used), `planned_grams`, `grams`, `filament_owner`, `note`, and a time for each step |
 | `printers` | `name`, `owner_id` (blank: the group's), `model`, `bed_x`, `bed_y`, `bed_z`, `taking_prints`, `active`, `note` |
 | `printer_nozzles` | `printer_id`, `size`, `print_nozzle_type_id`, `default` (one per printer) |
 | `printer_materials` | `printer_id`, `print_material_id` |
