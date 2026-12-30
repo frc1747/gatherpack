@@ -526,7 +526,7 @@ class PrintQueue::RequestsControllerTest < ActionDispatch::IntegrationTest
     with_print_queue(@world) do
       as @world.requester
       get new_print_queue_request_path
-      assert_select "label", text: "Due by"
+      assert_select "label", text: "Due by *"
       assert_select "input[type=date][name=?][min=?]:not([value])", "print_request[needed_by]", Date.current.iso8601
       assert_select "input[type=checkbox][name=?]:not([checked])", "print_request[asap]"
       assert_select "input[type=radio]", 0

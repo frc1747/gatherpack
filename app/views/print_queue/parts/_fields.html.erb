@@ -16,7 +16,7 @@
           <% end %>
           <% if current && !print_request.draft? %><small class="text-muted">version <%= current.version %></small><% end %>
         </legend>
-        <%= button_tag "Remove", type: "submit", name: "ask_remove_part", value: part.id, class: "btn btn-sm btn-outline-danger",
+        <%= button_tag "Remove", type: "submit", name: "ask_remove_part", value: part.id, formnovalidate: true, class: "btn btn-sm btn-outline-danger",
               data: { action: "print-queue-form#removePart", question: print_request_remove_part_question(part) }, aria: { label: "Remove #{part.name_was}" } %>
       </div>
       <% if params[:ask_remove_part] == part.id %>
@@ -31,12 +31,12 @@
 
       <div class="row g-2">
         <div class="col-8 col-md-9">
-          <%= pf.label :name, "Name", class: "form-label" %>
-          <%= pf.text_field :name, class: "form-control", maxlength: 200 %>
+          <%= print_required_label pf, :name, "Name" %>
+          <%= pf.text_field :name, required: true, class: "form-control", maxlength: 200 %>
         </div>
         <div class="col-4 col-md-3">
-          <%= pf.label :quantity, "How many?", class: "form-label" %>
-          <%= pf.number_field :quantity, min: 1, max: PrintPart::MAX_QUANTITY, step: 1, inputmode: "numeric", class: "form-control" %>
+          <%= print_required_label pf, :quantity, "How many?" %>
+          <%= pf.number_field :quantity, required: true, min: 1, max: PrintPart::MAX_QUANTITY, step: 1, inputmode: "numeric", class: "form-control" %>
         </div>
         <div class="col-6 col-md-3">
           <%= pf.label :print_material_id, "Material", class: "form-label" %>
@@ -116,7 +116,7 @@
             <% part.extra_files.each do |file| %>
               <div class="d-flex align-items-center gap-2 mb-2">
                 <span class="text-break"><%= file.filename %></span>
-                <%= button_tag "Remove", type: "submit", name: "ask_remove_file", value: file.id, class: "btn btn-sm btn-outline-danger",
+                <%= button_tag "Remove", type: "submit", name: "ask_remove_file", value: file.id, formnovalidate: true, class: "btn btn-sm btn-outline-danger",
                       data: { action: "print-queue-form#removeFile", url: print_queue_file_path(file), question: print_request_remove_file_question(file) }, aria: { label: "Remove #{file.filename}" } %>
               </div>
               <% if params[:ask_remove_file] == file.id %>

@@ -15,14 +15,16 @@
         print_queue_form_too_big_value: PrintQueue::FileCheck::TOO_BIG_MESSAGE,
         action: "input->print-queue-form#changed change->print-queue-form#changed submit->print-queue-form#submit turbo:submit-end->print-queue-form#submitted"
       } do |f| %>
-  <%# Enter in a field presses the first submit button, which would remove a part. %>
-  <%= f.button "Save", type: "submit", class: "d-none", tabindex: -1, aria: { hidden: true } %>
+  <%# Enter in a field presses the first submit button, which would remove a part.
+      Only sending needs every required field, so what saves a draft skips the
+      browser's check. %>
+  <%= f.button "Save", type: "submit", formnovalidate: draft, class: "d-none", tabindex: -1, aria: { hidden: true } %>
   <div class="card">
     <%= render "shared/page_header", title: title %>
     <div class="card-body">
       <%= render "print_queue/requests/changes_asked", print_request: print_request %>
 
-      <h2 class="h5">Files</h2>
+      <h2 class="h5">Files <abbr title="required">*</abbr></h2>
       <div data-print-queue-form-target="parts">
         <% parts.each do |part| %>
           <%= render "print_queue/parts/fields", part: part %>
@@ -60,15 +62,15 @@
           <div class="form-text">Upload the file if you can. A link only works if it opens for people without your account.</div>
           <div class="text-danger" data-link="problem" role="alert"></div>
           <div>
-            <%= button_tag "Add part", type: "submit", name: "add_link", value: "1", class: "btn btn-secondary",
+            <%= button_tag "Add part", type: "submit", name: "add_link", value: "1", formnovalidate: true, class: "btn btn-secondary",
                   data: { action: "print-queue-form#addLink" } %>
           </div>
         </div>
       </details>
 
       <div class="mb-3">
-        <%= f.label :purpose, "What's it for?", class: "form-label" %>
-        <%= f.text_field :purpose, class: "form-control", maxlength: 1000, placeholder: "Holds the camera on the robot; takes hits" %>
+        <%= print_required_label f, :purpose, "What's it for?" %>
+        <%= f.text_field :purpose, required: true, class: "form-control", maxlength: 1000, placeholder: "Holds the camera on the robot; takes hits" %>
       </div>
 
       <% if print_request.title.present? %>
@@ -80,8 +82,8 @@
 
       <div class="d-flex flex-wrap align-items-end gap-3">
         <div>
-          <%= f.label :needed_by, "Due by", class: "form-label" %>
-          <%= f.date_field :needed_by, min: print_request_first_due_date(print_request), class: "form-control" %>
+          <%= print_required_label f, :needed_by, "Due by" %>
+          <%= f.date_field :needed_by, required: true, min: print_request_first_due_date(print_request), class: "form-control" %>
         </div>
         <div class="form-check">
           <%= f.check_box :asap, class: "form-check-input" %>
@@ -95,7 +97,7 @@
       <% if draft %>
         <%# The draft saves itself, so Close saves what's pending first. %>
         <%= link_to "Close", print_queue_requests_path, class: "btn btn-secondary", data: { action: "print-queue-form#close" } %>
-        <%= f.button "Save draft", type: "submit", class: "btn btn-secondary" %>
+        <%= f.button "Save draft", type: "submit", formnovalidate: true, class: "btn btn-secondary" %>
         <%= f.button "Send request", type: "submit", name: "send_request", value: "1", class: "btn btn-primary" %>
       <% else %>
         <%= link_to "Cancel", print_queue_request_path(print_request), class: "btn btn-secondary" %>

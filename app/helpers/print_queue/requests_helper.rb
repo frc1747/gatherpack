@@ -22,6 +22,11 @@ module PrintQueue
 
     # -- The form --------------------------------------------------------------
 
+    # A label with the mark other forms give a field that must be filled in.
+    def print_required_label(form, field, text)
+      form.label(field, safe_join([ text, " ", tag.abbr("*", title: "required") ]), class: "form-label")
+    end
+
     # A managed list's rows to pick from, with the one already picked even
     # when it has been retired since.
     def print_request_list_options(model, current_id)
