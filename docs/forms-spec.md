@@ -981,8 +981,8 @@ or No about it.
 - **On each event's page.** The Forms panel lists the form, counts Yes, No and
   no answer, with names, and compares them with check-ins. Its Responses
   button opens the form's responses for the people who said Yes, for bus,
-  hotel and meal lists. An answer counts once the response is complete, so
-  one waiting for a signature is "no answer". An event form's "Are you
+  hotel and meal lists. A Yes counts only once the form is signed; until
+  then the person is listed under "Not signed yet" and isn't counted. An event form's "Are you
   coming?" comes first when both ask.
 - **Hooks:** none new. Form and Event hooks already fire.
 

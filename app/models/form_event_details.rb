@@ -17,11 +17,14 @@ class FormEventDetails
     new(name: snapshot["name"], time: snapshot["time"], location: snapshot["location"]) if snapshot.present?
   end
 
+  # In the site's time zone, as pages show it, wherever this runs.
   def self.time_text(event)
     helpers = ApplicationController.helpers
-    return helpers.event_time_text(event, date: true) if helpers.respond_to?(:event_time_text)
+    Time.use_zone(Settings[:time_zone].presence || "UTC") do
+      next helpers.event_time_text(event, date: true) if helpers.respond_to?(:event_time_text)
 
-    [ event.start_time, event.end_time ].compact.map { |time| helpers.nice_datetime(time) }.join(" – ")
+      [ event.start_time, event.end_time ].compact.map { |time| helpers.nice_datetime(time.in_time_zone) }.join(" – ")
+    end
   end
 
   def initialize(name:, time:, location:)

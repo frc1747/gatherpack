@@ -85,6 +85,17 @@ class FormEventQuestionsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a Yes on a slip that isn't signed is shown apart and not counted" do
+    add_question
+    add_signature(@slip, signer: "guardian")
+    respond(@slip, :a1, as: :a1, answers: { "going_to_away_meet" => "Yes" })
+    as(:pack_leader) do
+      get event_path(@away)
+      assert_select "#event-forms", text: /Expected: 0 yes, 0 no, \d+ no answer, 1 not signed yet \(not counted\)/
+      assert_select "#event-forms details h4", text: "Not signed yet (1)"
+    end
+  end
+
   test "saving an answered event asks whether people sign again" do
     add_question
     as(:pack_leader) do

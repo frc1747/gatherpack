@@ -72,6 +72,14 @@ class FormEventQuestionTest < ActiveSupport::TestCase
     assert_equal "North Hall", submission.reload.content["questions"].find { |question| question["key"] == "going_to_away_meet" }["event"]["location"]
   end
 
+  test "the time is in the site's time zone wherever it's read" do
+    event = Event.new(name: "Evening", start_time: Time.utc(2027, 1, 16, 1), end_time: Time.utc(2027, 1, 16, 3))
+    with_settings(time_zone: "America/New_York") do
+      assert_match(/8:00 PM/, Time.use_zone("UTC") { FormEventDetails.for(event).time })
+      assert_match(/January 15, 2027/, FormEventDetails.for(event).time)
+    end
+  end
+
   test "changing the event keeps answers complete unless people are asked to sign again" do
     answer(:a1, away: "Yes")
     @away.update!(location: "South Hall")
@@ -120,9 +128,16 @@ class FormEventQuestionTest < ActiveSupport::TestCase
   test "an answer counts only once it's signed" do
     add_signature(@slip, signer: "guardian")
     answer(:a1, away: "Yes")
-    assert_includes EventForms.new(@away, viewer: person(:pack_leader)).people_answering(nil), person(:a1)
+    unsigned = EventForms.new(@away, viewer: person(:pack_leader))
+    assert_empty unsigned.expected_people
+    assert_equal 0, unsigned.intent_counts["Yes"]
+    assert_equal [ person(:a1) ], unsigned.unsigned_people
+    assert_empty FormPopulation.from_params(ActionController::Parameters.new(event_id: @away.id), viewer: person(:pack_leader), form: @slip, forms: [ @slip ], events: Event.all).people
+
     sign(@slip, :a1, as: :parent_a1)
-    assert_equal [ person(:a1) ], EventForms.new(@away, viewer: person(:pack_leader)).expected_people
+    signed = EventForms.new(@away, viewer: person(:pack_leader))
+    assert_equal [ person(:a1) ], signed.expected_people
+    assert_empty signed.unsigned_people
   end
 
   test "an event form's Are you coming? comes before a question on another form" do

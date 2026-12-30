@@ -61,16 +61,28 @@ class EventForms
     counts
   end
 
-  # The people behind one of #intent_counts. Someone whose response still
-  # waits for an answer or signature has no answer yet.
+  # The people behind one of #intent_counts. An answer counts only once the
+  # response is complete, so someone whose response still waits for a
+  # signature has no answer yet.
   def people_answering(answer)
     intent_rows.select { |row| intent_of(row) == answer }.map(&:person)
+  end
+
+  # Those with no answer yet because their response isn't signed.
+  def unsigned_people
+    intent_rows.select { |row| intent_of(row).nil? && unsigned?(row) }.map(&:person)
   end
 
   # People who said yes, by their active (submitted) answer.
   def expected_people
     people_answering("Yes")
   end
+
+  def unsigned?(row)
+    submission = row.response&.open_submission
+    submission.present? && submission.pending? && submission.missing_signatures.any?
+  end
+  private :unsigned?
 
   def checked_in_ids
     @checked_in_ids ||= event.checkins.pluck(:person_id).to_set
