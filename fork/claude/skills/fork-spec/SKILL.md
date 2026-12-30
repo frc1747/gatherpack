@@ -61,7 +61,7 @@ Reasoning, sketches, the screen kit and upstream's exceptions: `fork/specs/scree
 - **Duplicate** is a More item before Archive/Restore and Delete, on anything set up again (sheets, commitments, events, forms, checklists, registrations, requests, items). The copy is "<name> (copy)" (a season copy moves the years on instead, e.g. "2026-27" to "2027-28"), opens on its Edit page (a prefilled New page when it needs a new date before it can exist, as events do), and never carries activity (answers, sign-ups, check-ins, stock). Never "Copy".
 - **Phone.** The action row keeps its first action and More (the rest move into More); tables scroll sideways; filters fold behind a Search/Filters button.
 
-- **Copy:** no filler. Every line on a screen must help someone act or prevent a mistake; never describe the page, restate a label or say who can see it. Directions say what to do, in order, in one or two plain sentences, with a concrete example when the use isn't obvious. No taglines or insider terms ("basis", "intent", "on file"). Label fields by the question they answer ("Who to include", "Columns"). Button words shouldn't sound permanent when the action is safe ("Take Snapshot", not "Record this list").
+- **Copy:** no filler. Every line on a screen must help someone act or prevent a mistake; never describe the page, restate a label or say who can see it. Directions say what to do, in order, in one or two plain sentences, with an example when the use isn't obvious. No taglines or insider terms ("basis", "intent", "on file"). Label fields by the question they answer ("Who to include", "Columns"). Button words shouldn't sound permanent when the action is safe ("Take Snapshot", not "Record this list").
 - **A date is a date picker, nothing else.** No "Tonight / Next week" choices.
 - **Required fields** show the usual `*`; sending stops at the first one empty.
 - **Name features for what they do in general**, not after the first use case.
@@ -71,8 +71,8 @@ Reasoning, sketches, the screen kit and upstream's exceptions: `fork/specs/scree
 - **Signed up is not done.** Planned or signed-up records go under their own **Upcoming** heading (soonest first), apart from **Done** (confirmed only, newest first); "Still open" is a third list.
 - **Status words** default to Complete / In Progress / Not Started, and can be overridden per checklist and per item.
 - **Guardian parts only when a guardian is reached:** split counts and wording into "themselves" and "guardians" only when the real recipients include guardians. Steer guardians with wording, not new permission settings.
-- **Native over config:** surface a feature the way the nearest existing feature does (native card, profile tab), even if that costs a one-line `render` in an upstream view (recorded in `FORK.md`). Never a second mechanism such as an admin-built widget.
-- **Match upstream's look:** copy the nearest upstream screen. Buttons follow gp-map "Views".
+- **Native over config:** surface a feature the way the nearest existing feature does (native card, profile tab), even if that costs a one-line `render` in an upstream view (recorded in `FORK.md`). Never a second mechanism.
+- **Match upstream's look:** copy the nearest upstream screen.
 
 ## Defined things (types, units, conditions, categories)
 
