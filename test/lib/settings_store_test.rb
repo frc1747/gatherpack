@@ -46,6 +46,16 @@ class SettingsStoreTest < ActiveSupport::TestCase
     assert_equal "GatherPack", Settings[:title]
   end
 
+  test "returns the default when the file is deleted while it is being read" do
+    Settings[:title] = "Saved"
+    File.delete(@path)
+
+    # The file was there when checked and gone by the time it was read.
+    with_file_reported_present do
+      assert_equal "GatherPack", Settings[:title]
+    end
+  end
+
   test "boolean settings compare the stored string" do
     Settings[:local_auth] = "true"
     assert_equal true, Settings[:local_auth]
@@ -68,5 +78,21 @@ class SettingsStoreTest < ActiveSupport::TestCase
     end
 
     assert_nothing_raised { threads.each(&:join) }
+  end
+
+  private
+
+  # Minitest 6 no longer ships minitest/mock.
+  def with_file_reported_present
+    File.singleton_class.class_eval do
+      alias_method :original_exist?, :exist?
+      define_method(:exist?) { |_path| true }
+    end
+    yield
+  ensure
+    File.singleton_class.class_eval do
+      alias_method :exist?, :original_exist?
+      remove_method :original_exist?
+    end
   end
 end
