@@ -75,14 +75,20 @@ module PrintQueue
     end
 
     # The name of the filament this attempt really used, else of the one
-    # asked for. The print itself may since have been started again in
-    # another, but one merged away is what the print has now.
+    # asked for. One no longer on the list was merged into what the print has
+    # now, unless the print has been started again since: then it's the name
+    # it had.
     def material_of(event)
       print = event.print_job
       id, name = event.field_changes.values_at("material_id", "material")
       return print.print_part.print_material&.name if id.nil?
 
-      materials[id] || print.print_material&.name || name
+      materials[id] || (print.print_material&.name if latest_try?(event)) || name
+    end
+
+    def latest_try?(event)
+      @latest_tries ||= PrintRequestEvent.where(action: %w[started printed], print_job_id: attempts.map(&:print_job_id)).group(:print_job_id).maximum(:created_at)
+      event.created_at == @latest_tries[event.print_job_id]
     end
 
     def materials
@@ -92,7 +98,7 @@ module PrintQueue
     # A part whose prints were all given back can be removed, and they go
     # with it.
     def attempts
-      PrintRequestEvent.where(action: "printed", created_at: from.in_time_zone...to.next_day.in_time_zone)
+      @attempts ||= PrintRequestEvent.where(action: "printed", created_at: from.in_time_zone...to.next_day.in_time_zone)
         .where.not(print_job_id: nil).includes(print_job: [ :person, :print_material, { print_part: :print_material } ])
         .reject { |event| event.field_changes["good"].to_i.zero? && event.field_changes["grams"].nil? }
     end

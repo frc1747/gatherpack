@@ -54,8 +54,9 @@ module PrintQueue
       # as a print of their own, :queue puts them back. Returns the print,
       # which stands for the good ones; with none good it's either taken
       # again or given back. grams: what it really used: as planned at Start
-      # when it isn't given, and not weighed when it's blank. material: and
-      # color: as #start, for one that was never started.
+      # when it isn't given, and not weighed when it's blank. material:,
+      # color: and filament_owner: as #start, and only for one that was never
+      # started: any other said them there.
       def printed(print, by:, good: nil, rest: nil, grams: :planned, material: nil, color: nil, filament_owner: nil)
         change_print(print) do |print_request|
           allow_holder(print, by)
@@ -67,9 +68,10 @@ module PrintQueue
           refuse("Say what happens to the rest.") if good < total && !rest.in?(%i[again queue])
 
           never_started = print.taken?
-          load_filament(print, material, color, filament_owner)
+          load_filament(print, material, color, filament_owner) if never_started
           used = weigh(print, grams)
-          filament = filament_changes(print)
+          # This attempt's own filament, for PrintQueue::FilamentReport.
+          filament = { **filament_changes(print), "grams" => used, "filament_owner" => print.filament_owner }.compact
           filament.delete("printed_in") unless never_started
           print.print_file ||= print.print_part.current_file
           if good.zero?
@@ -80,8 +82,6 @@ module PrintQueue
           end
           changes = { "good" => good, "of" => total }
           changes["rest"] = rest.to_s if good < total
-          # This attempt's own filament, for PrintQueue::FilamentReport.
-          changes.merge!({ "grams" => used, "filament_owner" => print.filament_owner }.compact)
           changes.merge!(filament)
           log(print_request, :printed, by: by, prints: print, changes: changes)
           print
@@ -239,12 +239,12 @@ module PrintQueue
         "Someone just took this. #{left.any? ? "Still to print: #{left.to_sentence}." : "Nothing is left to take."}"
       end
 
-      # What's left blank stays as it was: not said, or said at Start.
+      # What's left blank isn't said.
       def load_filament(print, material, color, filament_owner)
         part = print.print_part
-        print.print_material = from_list(PrintMaterial, material, part.print_material_id) if material.present?
-        print.print_color = from_list(PrintColor, color, part.print_color_id) if color.present?
-        print.filament_owner = filament_owner.to_s if filament_owner.present?
+        print.print_material = material.presence && from_list(PrintMaterial, material, part.print_material_id)
+        print.print_color = color.presence && from_list(PrintColor, color, part.print_color_id)
+        print.filament_owner = filament_owner.presence&.to_s
       end
 
       # A retired row only when it's the one asked for.
@@ -288,7 +288,7 @@ module PrintQueue
       def nothing_came_out(print, rest)
         print.planned_grams = nil
         if rest == :again
-          print.update!(status: :taken, started_at: nil, print_file: nil, print_material: nil, print_color: nil)
+          print.update!(status: :taken, started_at: nil, print_file: nil, print_material: nil, print_color: nil, filament_owner: nil)
         else
           print.update!(status: :given_back, given_back_at: Time.current)
         end

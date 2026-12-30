@@ -23,7 +23,7 @@
       <%# One token for every step, since each button sends the form to its own. %>
       <%= form_with url: start_print_queue_prints_path, id: "print_batch", class: "card-footer", authenticity_token: form_authenticity_token do %>
         <p class="mb-2" role="status" data-print-queue-batch-target="message">Tick several at the same step to move them on together.</p>
-        <div data-print-queue-batch-target="panel" data-step="Start">
+        <fieldset data-print-queue-batch-target="panel" data-step="Start">
           <% { print_material_id: [ "Filament", PrintMaterial ], print_color_id: [ "Color", PrintColor ] }.each do |field, (label, list)| %>
             <div class="mb-3">
               <%= label_tag "batch_#{field}", label, class: "form-label" %>
@@ -32,15 +32,15 @@
           <% end %>
           <%= render "print_queue/prints/filament_owner_field", id: "batch_filament_owner" %>
           <%= button_tag "Start", type: "submit", formaction: start_print_queue_prints_path, class: print_button_class("btn-primary"), style: print_button_style %>
-        </div>
-        <div data-print-queue-batch-target="panel" data-step="Printed">
+        </fieldset>
+        <fieldset data-print-queue-batch-target="panel" data-step="Printed">
           <p class="mb-2">All of them came out. If some didn't, use the print's own button.</p>
           <%= button_tag "Printed", type: "submit", formaction: printed_print_queue_prints_path, class: print_button_class("btn-primary"), style: print_button_style %>
-        </div>
-        <div data-print-queue-batch-target="panel" data-step="Dropped off">
+        </fieldset>
+        <fieldset data-print-queue-batch-target="panel" data-step="Dropped off">
           <%= render "print_queue/prints/place_field", id: "batch_place" %>
           <%= button_tag "Dropped off", type: "submit", formaction: drop_off_print_queue_prints_path, class: print_button_class("btn-primary"), style: print_button_style %>
-        </div>
+        </fieldset>
       <% end %>
     <% end %>
   <% end %>

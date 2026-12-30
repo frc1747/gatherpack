@@ -22,7 +22,7 @@
         </div>
       <% end %>
     </fieldset>
-    <%= render (print.taken? ? "print_queue/prints/filament_fields" : "print_queue/prints/grams_field"), print: print %>
+    <%= render (print.taken? ? "print_queue/prints/filament_fields" : "print_queue/prints/grams_field"), print: print, id: "printed_#{print.id}" %>
     <%= print_step_buttons label %>
   <% end %>
 <% end %>

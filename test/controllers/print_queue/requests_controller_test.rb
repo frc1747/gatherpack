@@ -645,7 +645,8 @@ class PrintQueue::RequestsControllerTest < ActionDispatch::IntegrationTest
         as @world[name]
         get print_queue_request_path(print_request)
         assert_equal labels, css_select(".screen-action-row li:not(.d-md-none) .dropdown-item").map { |item| item.text.strip }, name.to_s
-        assert_equal buttons[name], css_select(".screen-action-row .btn:not(.dropdown-toggle)").map { |item| item.text.strip }, name.to_s
+        assert_empty css_select(".screen-action-row .btn:not(.dropdown-toggle)"), name.to_s
+        assert_equal buttons[name], css_select("#queue_buttons > form button").map { |item| item.text.strip }, name.to_s
       end
     end
   end
