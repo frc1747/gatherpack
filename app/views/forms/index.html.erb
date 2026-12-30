@@ -30,7 +30,7 @@
     </div>
     <div class="card-body">
       <p class="text-muted">Forms you can see everyone's answers to.</p>
-      <div class="table-responsive">
+      <div class="table-responsive" <%= tag.attributes(data: column_chooser_data("forms-shared")) %>>
         <table class="table table-striped align-middle" id="shared_forms">
           <thead>
             <tr><th>Form</th><th>Team</th><th>Status</th><th>Deadline</th></tr>
@@ -70,9 +70,9 @@
         <% if current_user.admin? && GatherPack::Features.enabled?(:badges) %>
           <div class="form-text mt-2">
             <% if (creator_badge = Form.creator_badge) %>
-              Holders of the <%= creator_badge.name %> badge can also create event forms for their own teams, and run only the forms they created.
+              Holders of the <%= creator_badge.name %> badge can also create forms (with or without an event) for their own teams, and run only the forms they created.
             <% else %>
-              Only admins and team managers create forms. To let others (say, student leaders) create event forms, set a Form Creator Badge in Settings.
+              Only admins and team managers create forms. To let others (say, student leaders) create forms, set a Form Creator Badge in Settings.
             <% end %>
           </div>
         <% end %>
@@ -91,7 +91,7 @@
       <% if @managed.empty? %>
         <%= render "shared/empty_state", text: @q.conditions.any? ? "No forms match." : "No forms yet." %>
       <% else %>
-        <div class="table-responsive">
+        <div class="table-responsive" <%= tag.attributes(data: column_chooser_data("forms-list")) %>>
           <table class="table table-striped align-middle">
             <thead>
               <tr><th>Form</th><th>Team</th><th>Status</th><th>Deadline</th></tr>

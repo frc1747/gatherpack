@@ -1,0 +1,31 @@
+<%# locals: (details:, body: nil, id: nil) -%>
+<%# One event on a form: what it is, the question's own details, and the
+    answer (the block) at the bottom. details is nil once the event is
+    deleted. %>
+<%= tag.section class: "card mb-4", id: id do %>
+  <% if details %>
+    <div class="card-header">
+      <h3 class="h4 mb-2"><%= details.name %></h3>
+      <div class="d-flex flex-wrap column-gap-4 row-gap-1">
+        <span><%= i "calendar" %> <%= details.time %></span>
+        <% if details.location %><span><%= i "location-dot" %> <%= details.location %></span><% end %>
+      </div>
+    </div>
+  <% end %>
+  <% if body.present? %>
+    <div class="card-body pb-1">
+      <% form_event_text(body).each do |label, text| %>
+        <% if label %>
+          <dl class="row mb-0">
+            <dt class="col-sm-3"><%= label %></dt>
+            <dd class="col-sm-9"><%= form_markdown(text) %></dd>
+          </dl>
+        <% else %>
+          <%= form_markdown(text) %>
+        <% end %>
+      <% end %>
+    </div>
+  <% end %>
+  <%# Not a card-footer: phones pin those to the bottom of the screen. %>
+  <div class="border-top p-3"><%= yield %></div>
+<% end %>

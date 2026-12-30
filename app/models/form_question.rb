@@ -6,6 +6,8 @@
 # Acknowledgments are yes/no answers that must be ticked when required.
 # Signatures aren't answers: they're FormSignature rows, given after
 # submitting, by the person `signer` names.
+# Event questions ask Yes or No about one calendar event, and show its name,
+# time and place (FormEventDetails). A form can have one for each event.
 class FormQuestion < ApplicationRecord
   has_neat_id :frmq
   include FieldValueType
@@ -13,18 +15,21 @@ class FormQuestion < ApplicationRecord
 
   belongs_to :form, inverse_of: :form_questions
   belongs_to :person_field, optional: true
+  belongs_to :event, optional: true
 
   KEY_FORMAT = /\A[a-z][a-z0-9_]*\z/
 
   # Changing any of these on an answered form changes what respondents see
   # and sign, so it starts a new form content version (Form#content_changed!).
-  CONTENT_ATTRIBUTES = %w[ kind label body data_type options person_field_id profile_mode required signer ].freeze
+  CONTENT_ATTRIBUTES = %w[ kind label body data_type options person_field_id profile_mode required signer event_id ].freeze
 
   # An intent question ("Are you coming?") is a planning count, never
   # attendance: answers never create or change a check-in.
   INTENT_CHOICES = %w[ Yes Maybe No ].freeze
+  # An event question's answers are the same kind of planning count.
+  EVENT_CHOICES = %w[ Yes No ].freeze
 
-  enum :kind, { input: 0, heading: 1, statement: 2, acknowledgment: 3, signature: 4, intent: 5 }, validate: true
+  enum :kind, { input: 0, heading: 1, statement: 2, acknowledgment: 3, signature: 4, intent: 5, event_choice: 6 }, validate: true
   enum :profile_mode, { prefill: 0, update_profile: 1 }, validate: { allow_nil: true }
   enum :read_permission, AudienceLevels::LEVEL_VALUES, prefix: :read, validate: { allow_nil: true }
   enum :write_permission, AudienceLevels::LEVEL_VALUES, prefix: :write, validate: { allow_nil: true }
@@ -41,10 +46,12 @@ class FormQuestion < ApplicationRecord
   validate :levels_within_form
   validate :signer_can_see_form
   validate :one_intent_per_form, if: :intent?
+  validate :event_fits_form, if: -> { event_choice? && (new_record? || will_save_change_to_event_id? || will_save_change_to_kind?) }
 
   # Browsers send textarea line breaks as CRLF; see Form.
   normalizes :label, :body, with: ->(text) { text.gsub("\r\n", "\n") }
 
+  before_validation -> { self.label = "Going to #{event.name}?" if event_choice? && label.blank? && event }
   before_validation :generate_key, on: :create
   before_validation :clear_unused_attributes
 
@@ -61,7 +68,18 @@ class FormQuestion < ApplicationRecord
   end
 
   def answerable?
-    input? || acknowledgment? || intent?
+    input? || acknowledgment? || intent? || event_choice?
+  end
+
+  # Whether it asks if someone is coming to an event.
+  def asks_coming?
+    intent? || event_choice?
+  end
+
+  # The event's name, time and place as they are now, or nil (not an event
+  # question, or its event was deleted).
+  def event_details
+    FormEventDetails.for(event) if event_choice?
   end
 
   def profile_backed?
@@ -86,11 +104,21 @@ class FormQuestion < ApplicationRecord
     }[signer]
   end
 
+  # The signature still needed, as a short noun for "Waiting for …": "a
+  # guardian's signature", "a leader's signature (paper)".
+  def signer_waiting_text
+    {
+      "subject" => "the person's own signature", "guardian" => "a guardian's signature",
+      "guardian_if_minor" => "a guardian's signature (or the person's own once of age)", "leader" => "a leader's signature (paper)"
+    }[signer]
+  end
+
   # What a signature or submission covers of this question.
   def content_snapshot
     snapshot = { "key" => key, "kind" => kind, "label" => label, "body" => body, "required" => required? }
     snapshot["signer"] = signer if signature?
-    if input? || intent?
+    snapshot["event"] = event_details&.snapshot if event_choice?
+    if input? || asks_coming?
       snapshot["type"] = value_type.data_type
       snapshot["choices"] = value_type.choice_list if %w[ select multi_select ].include?(value_type.data_type)
       snapshot["person_field"] = person_field.key if profile_backed?
@@ -179,8 +207,14 @@ class FormQuestion < ApplicationRecord
       self.data_type = "select"
       self.options = { "choices" => INTENT_CHOICES }
     end
+    if event_choice?
+      self.data_type = "select"
+      self.options = { "choices" => EVENT_CHOICES }
+    else
+      self.event_id = nil
+    end
     # Profile-backed questions take their type from the person field.
-    self.options = {} if profile_backed? || !(input? || intent?)
+    self.options = {} if profile_backed? || !(input? || asks_coming?)
     self.read_permission = nil if heading? || statement?
     self.write_permission = nil if heading? || statement?
   end
@@ -207,6 +241,19 @@ class FormQuestion < ApplicationRecord
     errors.add(:kind, "can only be used once per form: this form already asks whether people are coming") if others.any?(&:intent?)
   end
 
+  # The event is one the form's own event could be (Form#event_on_branch?),
+  # and each event is asked about once.
+  def event_fits_form
+    return errors.add(:event, "can't be blank") if event.nil?
+    return unless form&.team
+
+    if !form.event_on_branch?(event)
+      errors.add(:event, "must belong to #{form.team.name} or a team above or below it")
+    elsif form.form_questions.any? { |question| !question.equal?(self) && question.id != id && question.event_choice? && question.event_id == event_id }
+      errors.add(:event, "already has a question on this form")
+    end
+  end
+
   def note_content_change
     return if destroyed_by_association
     return unless destroyed? || previously_new_record? || (saved_changes.keys & CONTENT_ATTRIBUTES).any?
@@ -228,10 +275,10 @@ class FormQuestion < ApplicationRecord
   end
 
   # Answers already given follow the question's kind, type and profile
-  # field (whose read level protects them), so none of these change once
+  # field (whose read level protects them) or event, so none of these change once
   # there are any. Changing the kind would also clear the profile field.
   def answer_terms_unchanged
-    changed = %w[ kind data_type person_field_id ].select { |attribute| will_save_change_to_attribute?(attribute) }
+    changed = %w[ kind data_type person_field_id event_id ].select { |attribute| will_save_change_to_attribute?(attribute) }
     return if changed.empty? || !answered?
 
     changed.each { |attribute| errors.add(attribute.to_sym, "can't be changed once the question has answers") }

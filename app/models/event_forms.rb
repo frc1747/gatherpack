@@ -14,18 +14,29 @@ class EventForms
     @viewer = viewer
   end
 
-  # Attached forms past draft, which members could have seen.
+  # Forms for this event, and forms with a question about it, past draft,
+  # which members could have seen.
   def forms
-    @forms ||= Form.where(event: event).where.not(status: %i[ draft archived ]).includes(:form_questions).order(:title).to_a
+    @forms ||= Form.where(event: event).or(Form.where(id: FormQuestion.event_choice.where(event: event).select(:form_id))).where.not(status: %i[ draft archived ]).includes(:form_questions).order(:title).to_a
   end
 
-  # The form that asks "Are you coming?", if one is attached.
+  # The form that asks who is coming, if one does.
   def intent_form
-    @intent_form ||= forms.detect(&:intent_question)
+    intent_question&.form
   end
 
+  # An event form's "Are you coming?", or else a question about this event
+  # on any form.
   def intent_question
-    intent_form&.intent_question
+    return @intent_question if defined?(@intent_question)
+
+    @intent_question = forms.select { |form| form.event_id == event.id }.filter_map(&:intent_question).first ||
+      forms.filter_map { |form| question_about_event(form) }.first
+  end
+
+  # The form's own question about this event, or nil.
+  def question_about_event(form)
+    form.form_questions.detect { |question| question.event_choice? && question.event_id == event.id }
   end
 
   def intent_report
@@ -41,18 +52,37 @@ class EventForms
     intent_report.answer(row, intent_question)
   end
 
-  # { "Yes" => n, "Maybe" => n, "No" => n, nil => no answer }
+  # { "Yes" => n, "Maybe" => n, "No" => n, nil => no answer }, with only the
+  # answers the question offers.
   def intent_counts
-    counts = FormQuestion::INTENT_CHOICES.index_with { 0 }
+    counts = (intent_question&.choice_list || FormQuestion::INTENT_CHOICES).index_with { 0 }
     counts[nil] = 0
     intent_rows.each { |row| counts[intent_of(row)] = counts.fetch(intent_of(row), 0) + 1 }
     counts
   end
 
+  # The people behind one of #intent_counts. An answer counts only once the
+  # response is complete, so someone whose response still waits for a
+  # signature has no answer yet.
+  def people_answering(answer)
+    intent_rows.select { |row| intent_of(row) == answer }.map(&:person)
+  end
+
+  # Those with no answer yet because their response isn't signed.
+  def unsigned_people
+    intent_rows.select { |row| intent_of(row).nil? && unsigned?(row) }.map(&:person)
+  end
+
   # People who said yes, by their active (submitted) answer.
   def expected_people
-    intent_rows.select { |row| intent_of(row) == "Yes" }.map(&:person)
+    people_answering("Yes")
   end
+
+  def unsigned?(row)
+    submission = row.response&.open_submission
+    submission.present? && submission.pending? && submission.missing_signatures.any?
+  end
+  private :unsigned?
 
   def checked_in_ids
     @checked_in_ids ||= event.checkins.pluck(:person_id).to_set

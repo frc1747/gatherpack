@@ -20,8 +20,9 @@
             <%= link_to form.title, form_path(form) %><br>
             <small class="text-muted"><%= [ form_taking_answers(form), *count_words ].join(" · ") %></small>
           </span>
-          <%# The event's other forms start from who said Yes to its "Are you coming?". %>
-          <% responses_path = event_forms.intent_form && form != event_forms.intent_form ? form_path(form, event_id: event.id) : form_path(form) %>
+          <%# The event's other forms, and a form asking about several events,
+              start from who said Yes to this one. %>
+          <% responses_path = event_forms.intent_form && (form != event_forms.intent_form || event_forms.intent_question.event_choice?) ? form_path(form, event_id: event.id) : form_path(form) %>
           <%= link_to "Responses", responses_path, class: "btn btn-sm btn-outline-secondary" %>
         </div>
       <% else %>
@@ -57,14 +58,28 @@
 
       <% if event_forms.intent_form && managed.include?(event_forms.intent_form) %>
         <% counts = event_forms.intent_counts %>
+        <% unsigned = event_forms.unsigned_people %>
         <div class="card-body border-top">
           <h3 class="h6">Who said they're coming <small class="text-muted">(a planning count, not attendance)</small></h3>
           <p class="mb-2">
-            Expected: <strong><%= counts["Yes"] %> yes</strong>, <%= counts["Maybe"] %> maybe, <%= counts["No"] %> no, <%= counts[nil] %> no answer
+            Expected: <strong><%= counts["Yes"] %> yes</strong>, <%= "#{counts["Maybe"]} maybe, " if counts.key?("Maybe") %><%= counts["No"] %> no, <%= counts[nil] - unsigned.size %> no answer<%= ", #{unsigned.size} not signed yet (not counted)" if unsigned.any? %>
             <% if event_forms.checked_in_count.positive? %>
               · Checked in: <strong><%= event_forms.checked_in_count %></strong>
             <% end %>
           </p>
+          <details class="mb-2">
+            <summary>Names</summary>
+            <div class="row mt-2">
+              <% groups = counts.keys.map { |answer| [ form_tally_label(answer), event_forms.people_answering(answer) - unsigned ] } %>
+              <% groups << [ "Not signed yet", unsigned ] if unsigned.any? %>
+              <% groups.each do |label, people| %>
+                <div class="col-md">
+                  <h4 class="h6"><%= label %> (<%= people.size %>)</h4>
+                  <p class="small"><%= people.map(&:identifier_name).sort.join(", ").presence || "Nobody." %></p>
+                </div>
+              <% end %>
+            </div>
+          </details>
           <% if event_forms.checked_in_count.positive? %>
             <div class="row">
               <div class="col-md-6">
