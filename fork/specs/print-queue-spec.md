@@ -163,7 +163,7 @@ Each request gets a short number ("#142") to write on the bag or a piece of tape
 ### 4.2 Taking
 
 - **Take** on a request takes everything still to print. **Take some** lists the parts with a quantity each.
-- It asks two things: **When will it be ready?** (Tonight, Tomorrow, This weekend, Pick a date), which the requester sees, and **Which printer?**, filled in with the person's own if they have one, and optional.
+- It asks two things: **When will it be ready?** (a date), which the requester sees, and **Which printer?**, filled in with the person's own if they have one, and optional.
 - Taking locks the request, so two people can't take the same parts. The second is told "Someone just took this" and shown what's left.
 - If the chosen printer already has a print going, the page says whose and when it's due. It doesn't block.
 
@@ -215,10 +215,10 @@ The print team's one screen, in two parts (three for managers).
 
 - **Yours**: their prints with the next-step button, soonest date first. Tick several to move them on together (one plate, several requests).
 - **With others** (managers only): everyone else's prints, so a manager can put one back or drop it off.
-- **Waiting for someone**: requests with parts still to print. Do first at the top, then ASAP, then due date, then oldest. Each row shows name, what it's for, parts and quantities, material, color, and **Take**. Filters: material, and "Fits my printers" once sizes are read.
+- **Waiting for someone**: requests with parts still to print, as the standard table: Do first at the top, then ASAP, then due date, then oldest, until a heading is clicked. **Do first** and **Keep files** are columns; whoever may change one flips it right there, so the queue can be put in order without opening or taking anything. A row opens to show its parts, sizes, downloads, who has what, and **Take**. Filters: material, and "Fits my printers" once sizes are read. The 3D print requests list has the same columns and details.
 
 ### 5.3 Request page
-Header: name and number, who asked, the state in words, and who has it and when it's expected. Then what it's for; the parts, each with download, settings and progress; then the timeline and comment box. Job button for the viewer: Take (print team), Send again or Got it (requester). More: Edit, Duplicate, Follow, Do first, Ask for changes, Decline, Cancel request.
+Header: name and number, who asked, the state in words, and who has it and when it's expected. Then what it's for; the parts, each with download, settings and progress; then the timeline and comment box. Job button for the viewer: Take (print team), Send again or Got it (requester). **Do first** and **Keep these files** are buttons beside it. More: Edit, Duplicate, Follow, Ask for changes, Decline, Cancel request.
 
 Duplicate makes a draft with the same parts and the current file versions. If the files have been cleared, it says to upload them again.
 
