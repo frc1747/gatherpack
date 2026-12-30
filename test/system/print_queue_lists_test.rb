@@ -180,7 +180,7 @@ class PrintQueueListsTest < ApplicationSystemTestCase
 
   test "each step's form takes its button's place, and Cancel brings it back" do
     with_print_queue(@world) do
-      { taken: [ "Already printed", "Change the date", "Give back" ], printing: [ "Printed" ], printed: [ "Dropped off" ] }.each do |status, labels|
+      { taken: [ "Start", "Already printed", "Change the date", "Give back" ], printing: [ "Printed" ], printed: [ "Dropped off" ] }.each do |status, labels|
         print = print_at(@world, status, title: status.to_s)
         visit_as @world.printer_a, print_queue_request_path(print.print_part.print_request), WIDTHS["phone"]
         within "##{dom_id(print)}" do
@@ -211,6 +211,29 @@ class PrintQueueListsTest < ApplicationSystemTestCase
       fill_in "What's wrong?", with: "Cracked"
       click_button "Report a problem"
       assert_text "It's back in the queue."
+    end
+  end
+
+  WIDTHS.each do |name, size|
+    test "Start twice in a row is enough, and Printed has the grams to correct, #{name}" do
+      with_print_queue(@world) do
+        print = print_at(@world, :taken, print_request: open_print_request(@world, parts: [ { name: "Clip", print_material_id: PrintMaterial.find_by!(name: "PETG").id } ]))
+        visit_as @world.printer_a, print_queue_prints_path, size
+        press_step "Start"
+        assert_select "Filament", selected: "PETG"
+        screenshot "start-#{name}"
+        assert_no_overflow
+        fill_in "Grams", with: "12.5"
+        click_button "Start", exact: true
+        assert_text "Started 1 × Clip."
+        press_step "Printed"
+        assert_field "Grams", with: "12.5"
+        screenshot "printed-#{name}"
+        fill_in "Grams", with: "8"
+        click_button "Printed", exact: true
+        assert_text "Marked 1 × Clip as printed."
+        assert_equal 8, print.reload.grams
+      end
     end
   end
 

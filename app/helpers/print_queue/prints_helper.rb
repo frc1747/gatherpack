@@ -77,6 +77,25 @@ module PrintQueue::PrintsHelper
     [ part.print_material&.name || "Any material", part.print_color&.name || "Any color", part.print_strength&.name ].compact.join(" · ")
   end
 
+  # "PETG · Black", what it's really printed with as far as anyone said.
+  def print_filament_text(print)
+    [ print.material_used&.name, print.color_used&.name ].compact.join(" · ").presence
+  end
+
+  # A list's active rows, and the one asked for if it has been retired.
+  def print_filament_options(list, asked_id = nil)
+    @print_filament_rows ||= {}
+    (@print_filament_rows[list] ||= list.ordered.to_a).select { |row| row.active? || row.id == asked_id }.map { |row| [ row.name, row.id ] }
+  end
+
+  # Whose filament this person said they used last.
+  def print_last_filament_owner
+    return @print_last_filament_owner if defined?(@print_last_filament_owner)
+
+    @print_last_filament_owner = PrintJob.where(person: current_user.person).where.not(filament_owner: nil)
+      .order(Arel.sql("COALESCE(started_at, printed_at, taken_at) DESC")).pick(:filament_owner)
+  end
+
   # [label, value] for everything else the person printing needs to know.
   def print_part_instructions(part)
     settings = part.settings

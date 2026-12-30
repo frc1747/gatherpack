@@ -1,5 +1,6 @@
 <%# locals: (print:, label:, style:) -%>
-<%# How many came out, what happens to the rest, and the filament. %>
+<%# How many came out, what happens to the rest, and the grams. One
+    that was never started says what it was printed with here too. %>
 <%= render layout: "print_queue/step", locals: { label: label, style: style, name: "#{label} #{print.identifier_name}" } do %>
   <%= form_with url: printed_print_queue_print_path(print),
         data: { controller: "print-queue-printed", print_queue_printed_total_value: print.quantity } do %>
@@ -21,14 +22,7 @@
         </div>
       <% end %>
     </fieldset>
-    <details class="mb-3">
-      <summary class="py-2">More details</summary>
-      <%= label_tag "grams_#{print.id}", "Grams of filament used", class: "form-label" %>
-      <%= text_field_tag :grams, nil, id: "grams_#{print.id}", inputmode: "decimal", autocomplete: "off", class: "form-control mb-2", style: "max-width: 8rem; min-height: 44px" %>
-      <%= label_tag "filament_#{print.id}", "Whose filament?", class: "form-label" %>
-      <%= select_tag :filament_owner, options_for_select(PrintJob::FILAMENT_OWNERS.invert.to_a, print.filament_owner), include_blank: true,
-            id: "filament_#{print.id}", class: "form-select", style: "max-width: 12rem; min-height: 44px" %>
-    </details>
+    <%= render (print.taken? ? "print_queue/prints/filament_fields" : "print_queue/prints/grams_field"), print: print %>
     <%= print_step_buttons label %>
   <% end %>
 <% end %>

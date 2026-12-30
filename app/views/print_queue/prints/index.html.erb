@@ -24,6 +24,13 @@
       <%= form_with url: start_print_queue_prints_path, id: "print_batch", class: "card-footer", authenticity_token: form_authenticity_token do %>
         <p class="mb-2" role="status" data-print-queue-batch-target="message">Tick several at the same step to move them on together.</p>
         <div data-print-queue-batch-target="panel" data-step="Start">
+          <% { print_material_id: [ "Filament", PrintMaterial ], print_color_id: [ "Color", PrintColor ] }.each do |field, (label, list)| %>
+            <div class="mb-3">
+              <%= label_tag "batch_#{field}", label, class: "form-label" %>
+              <%= select_tag field, options_for_select(print_filament_options(list)), include_blank: "What each request asks for", id: "batch_#{field}", class: "form-select", style: "min-height: 44px" %>
+            </div>
+          <% end %>
+          <%= render "print_queue/prints/filament_owner_field", id: "batch_filament_owner" %>
           <%= button_tag "Start", type: "submit", formaction: start_print_queue_prints_path, class: print_button_class("btn-primary"), style: print_button_style %>
         </div>
         <div data-print-queue-batch-target="panel" data-step="Printed">

@@ -87,8 +87,8 @@ class PrintQueuePrintingTest < ApplicationSystemTestCase
     within("#my_prints") { assert_text "Ready tomorrow" }
     within("#waiting_requests ##{ActionView::RecordIdentifier.dom_id(print_request)}") { assert_selector "td", text: "3", exact_text: true }
 
-    settle
-    click_on "Start"
+    open_step "Start 3 × Gear"
+    click_button "Start", exact: true
     assert_text "Started 3 × Gear."
     open_step "Printed 3 × Gear"
     assert_no_text "If fewer, the rest:"

@@ -3,7 +3,7 @@
 class PrintMaterial < ApplicationRecord
   include ManagedList
   has_neat_id :prm
-  managed_list uses: { print_parts: :print_material_id, printer_materials: :print_material_id }
+  managed_list uses: { print_parts: :print_material_id, print_jobs: :print_material_id, printer_materials: :print_material_id }
 
   def identifier_icon
     "layer-group"

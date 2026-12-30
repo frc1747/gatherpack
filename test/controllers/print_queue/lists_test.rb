@@ -182,7 +182,7 @@ class PrintQueue::ListsTest < ActionDispatch::IntegrationTest
       materials = PrintMaterial.all.to_a
       add = lambda do |index|
         print_request = open_print_request(@world, title: nil, by: index.odd? ? @world.requester : @world.teammate, parts: [
-          { name: "A", quantity: 3, print_material_id: materials[index].id, print_color: PrintColor.first, print_strength: PrintStrength.first }, { name: "B", file: "cube.3mf" } ])
+          { name: "A", quantity: 3, print_material_id: materials[index].id, print_color_id: PrintColor.first.id, print_strength_id: PrintStrength.first.id }, { name: "B", file: "cube.3mf" } ])
         part = print_request.print_parts.first
         [ @world.printer_a, @world.printer_b ].each { |person| PrintQueue::Actions.take(print_request, by: person, expected_on: Date.tomorrow, parts: { part.id => 1 }) }
         PrintFile.where(print_part: print_request.print_parts).update_all(size_x: 1, size_y: 2, size_z: 3)
@@ -298,7 +298,7 @@ class PrintQueue::ListsTest < ActionDispatch::IntegrationTest
         assert_equal "Cancel", submit.previous_element.text
         submit.text
       end
-      assert_equal [ "Already printed", "Change the date", "Dropped off", "Give back", "Printed" ], labels.uniq.sort
+      assert_equal [ "Already printed", "Change the date", "Dropped off", "Give back", "Printed", "Start" ], labels.uniq.sort
       assert_select "#my_prints", { text: /them again/, count: 0 }
     end
   end

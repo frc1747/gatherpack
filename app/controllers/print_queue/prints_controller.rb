@@ -42,15 +42,20 @@ module PrintQueue
     end
 
     # POST /print_queue/prints/1/start
+    # What it's printed with; grams are for one. For several, what's left
+    # blank is as each request asks.
     def start
-      each_print(:start?) { |print| PrintQueue::Actions.start(print, by: current_person) }
+      details = @prints.one? ? filament.merge(grams: params[:grams]) : filament
+      each_print(:start?) { |print| PrintQueue::Actions.start(print, by: current_person, **details) }
       done "Started #{names(@prints)}."
     end
 
     # POST /print_queue/prints/1/printed
     # Several at once all came out; good, rest and the filament are for one.
     def printed
-      details = @prints.one? ? { good: params[:good], rest: params[:rest], grams: params[:grams], filament_owner: params[:filament_owner] } : {}
+      details = @prints.one? ? { good: params[:good], rest: params[:rest], **filament } : {}
+      # Without its box, the grams planned at Start count.
+      details[:grams] = params[:grams] if @prints.one? && params.key?(:grams)
       each_print(:printed?) { |print| PrintQueue::Actions.printed(print, by: current_person, **details) }
       done printed_notice
     end
@@ -161,6 +166,10 @@ module PrintQueue
       return "Problem reported. Upload a file for it, so it can be printed again." if @prints.any? { |print| print.print_part.reload.waiting_for_file? }
 
       "Problem reported. It's back in the queue."
+    end
+
+    def filament
+      { material: params[:print_material_id], color: params[:print_color_id], filament_owner: params[:filament_owner] }
     end
 
     def chosen_printer

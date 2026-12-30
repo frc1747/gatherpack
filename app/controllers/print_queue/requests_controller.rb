@@ -163,7 +163,7 @@ module PrintQueue
       @print_request = policy_scope(PrintRequest)
         .includes(:requested_by, print_request_followers: :person,
           print_parts: [ :print_material, :print_color, :print_strength, { print_files: { file_attachment: :blob } },
-            { print_jobs: %i[person printer pickup_place print_file] } ])
+            { print_jobs: %i[person printer pickup_place print_file print_material print_color] } ])
         .find(params[:id])
       authorize @print_request
     end

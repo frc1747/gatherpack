@@ -204,11 +204,13 @@ module PrintQueue
     # The rest of what changed, a line each. Filament is for the filament
     # report, not the timeline.
     def print_request_timeline_changes(event)
-      changes = event.field_changes.except("prints", "status", "version", "do_first", "keep_files", "grams", "filament_owner")
+      changes = event.field_changes.except("prints", "status", "version", "do_first", "keep_files", "grams", "filament_owner",
+        "material_id", "material", "color", "printed_in")
       good, of, rest, fix, reprint, asap = changes.values_at("good", "of", "rest", "fix", "reprint", "asap")
       lines = []
       lines << "#{good} of #{of} came out. #{rest == "queue" ? "The rest went back in the queue." : "The rest will be printed again."}" if of && good != of
       lines << (fix == "design" ? "The design will be fixed" : "To be printed again") if fix
+      lines << "Printed in #{Array(event.field_changes["printed_in"]).join(", ")}" if event.field_changes["printed_in"]
       lines << "Those already printed will be printed again" if reprint
       lines << (asap.last ? "Marked ASAP" : "No longer ASAP") if asap
       lines + changes.except("good", "of", "rest", "fix", "reprint", "asap").map do |field, value|

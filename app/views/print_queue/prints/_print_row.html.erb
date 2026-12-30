@@ -34,6 +34,7 @@
           ("Printed by #{print.person.identifier_name}" if !mine && (print.ready? || print.collected?)),
           ("#{print.overdue? ? "Was due" : "Ready"} #{print_day(print.expected_on)}" if print.in_hand? && print.expected_on),
           (print_due_text(print_request) if full),
+          (print_filament_text(print) unless print.taken?),
           ("On #{print.printer.name}" if print.printer && policy(Printer).index?),
           (print.pickup_place.name if print.pickup_place && (print.ready? || print.collected?)),
           (print.note if print.rejected?)
@@ -50,8 +51,12 @@
 
       <div class="d-flex flex-wrap align-items-start gap-2 mt-2">
         <% if steps.start? %>
-          <%= button_to "Start", start_print_queue_print_path(print), class: print_button_class("btn-primary"), style: print_button_style,
-                aria: { label: "Start #{print.identifier_name}" } %>
+          <%= render layout: "print_queue/step", locals: { label: "Start", style: "btn-primary", name: "Start #{print.identifier_name}" } do %>
+            <%= form_with url: start_print_queue_print_path(print) do %>
+              <%= render "print_queue/prints/filament_fields", print: print %>
+              <%= print_step_buttons "Start" %>
+            <% end %>
+          <% end %>
         <% elsif steps.printed? %>
           <%= render "print_queue/prints/printed_form", print: print, label: "Printed", style: "btn-primary" %>
         <% elsif steps.drop_off? %>
