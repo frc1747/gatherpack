@@ -32,14 +32,19 @@ module PrintQueue
         end
       end
 
-      # Records the version it's being printed from.
-      def start(print, by:)
+      # Records the version it's being printed from and what it's printed
+      # with. material: and color: a row of their list, or its id; blank is
+      # as the request asks. grams: what the slicer says it will use.
+      def start(print, by:, material: nil, color: nil, grams: nil, filament_owner: nil)
         change_print(print) do |print_request|
           allow_holder(print, by)
           refuse("This print was already started.") unless print.taken?
 
+          load_filament(print, material, color, filament_owner)
+          print.planned_grams = grams_from(grams)
           print.update!(status: :printing, started_at: Time.current, print_file: print.print_part.current_file)
-          log(print_request, :started, by: by, prints: print)
+          log(print_request, :started, by: by, prints: print,
+            changes: { **filament_changes(print), "grams" => print.planned_grams&.to_f, "filament_owner" => print.filament_owner }.compact)
           print
         end
       end
@@ -48,8 +53,10 @@ module PrintQueue
       # says what happens to the others: :again keeps them with this person
       # as a print of their own, :queue puts them back. Returns the print,
       # which stands for the good ones; with none good it's either taken
-      # again or given back.
-      def printed(print, by:, good: nil, rest: nil, grams: nil, filament_owner: nil)
+      # again or given back. grams: what it really used: as planned at Start
+      # when it isn't given, and not weighed when it's blank. material: and
+      # color: as #start, for one that was never started.
+      def printed(print, by:, good: nil, rest: nil, grams: :planned, material: nil, color: nil, filament_owner: nil)
         change_print(print) do |print_request|
           allow_holder(print, by)
           refuse("This print isn't being printed.") unless print.taken? || print.printing?
@@ -59,7 +66,11 @@ module PrintQueue
           rest = rest.to_s.presence&.to_sym
           refuse("Say what happens to the rest.") if good < total && !rest.in?(%i[again queue])
 
-          used = weigh(print, grams, filament_owner)
+          never_started = print.taken?
+          load_filament(print, material, color, filament_owner)
+          used = weigh(print, grams)
+          filament = filament_changes(print)
+          filament.delete("printed_in") unless never_started
           print.print_file ||= print.print_part.current_file
           if good.zero?
             nothing_came_out(print, rest)
@@ -71,6 +82,7 @@ module PrintQueue
           changes["rest"] = rest.to_s if good < total
           # This attempt's own filament, for PrintQueue::FilamentReport.
           changes.merge!({ "grams" => used, "filament_owner" => print.filament_owner }.compact)
+          changes.merge!(filament)
           log(print_request, :printed, by: by, prints: print, changes: changes)
           print
         end
@@ -112,7 +124,7 @@ module PrintQueue
             missing = print.printed? && access(by).manages?
             refuse("Only a print that isn't finished can go back in the queue.") unless print.taken? || print.printing? || missing
 
-            print.update!(status: :given_back, given_back_at: Time.current)
+            print.update!(status: :given_back, given_back_at: Time.current, planned_grams: nil)
           end
           log(print_request, :given_back, by: by, prints: own, comment: comment)
         end
@@ -227,21 +239,56 @@ module PrintQueue
         "Someone just took this. #{left.any? ? "Still to print: #{left.to_sentence}." : "Nothing is left to take."}"
       end
 
-      # Grams add up when some of it had to be printed again. Returns what
-      # was used this time, or nil when it wasn't weighed.
-      def weigh(print, grams, filament_owner)
+      # What's left blank stays as it was: not said, or said at Start.
+      def load_filament(print, material, color, filament_owner)
+        part = print.print_part
+        print.print_material = from_list(PrintMaterial, material, part.print_material_id) if material.present?
+        print.print_color = from_list(PrintColor, color, part.print_color_id) if color.present?
         print.filament_owner = filament_owner.to_s if filament_owner.present?
-        return if grams.blank?
-
-        used = Float(grams.to_s.strip, exception: false)
-        refuse("Grams must be a number, zero or more.") if used.nil? || !used.finite? || used.negative?
-        print.grams = print.grams.to_f + used
-        used.round(1)
       end
 
+      # A retired row only when it's the one asked for.
+      def from_list(list, row, asked_id)
+        row = list.find_by(id: row) unless row.is_a?(list)
+        return row if row && (row.active? || row.id == asked_id)
+
+        refuse("Choose a #{list == PrintColor ? "color" : "filament"} from the list.")
+      end
+
+      # What was said, by name for the timeline and by id for
+      # PrintQueue::FilamentReport. printed_in: only when it isn't what was
+      # asked for; "not sure" and "any" ask for nothing.
+      def filament_changes(print)
+        part = print.print_part
+        chosen = [ [ print.print_material, part.print_material ], [ print.print_color, part.print_color ] ]
+        other = chosen.any? { |used, asked| used && asked && used != asked }
+        { "material_id" => print.print_material_id, "material" => print.print_material&.name, "color" => print.print_color&.name,
+          "printed_in" => ([ print.material_used, print.color_used ].compact.map(&:name) if other) }.compact
+      end
+
+      # Grams add up when some of it had to be printed again. Returns what
+      # was used this time, or nil when it wasn't weighed.
+      def weigh(print, grams)
+        used = grams == :planned ? print.planned_grams&.to_f : grams_from(grams)
+        return if used.nil?
+
+        print.grams = print.grams.to_f + used
+        used
+      end
+
+      def grams_from(value)
+        return if value.blank?
+
+        grams = Float(value.to_s.strip, exception: false)
+        refuse("Grams must be a number, zero or more.") if grams.nil? || !grams.finite? || grams.negative?
+        grams.round(1)
+      end
+
+      # What it's printed with is asked again at the next Start.
       def nothing_came_out(print, rest)
+        print.planned_grams = nil
         if rest == :again
-          print.update!(status: :taken, started_at: nil, print_file: nil)
+          print.update!(status: :taken, started_at: nil, print_file: nil, print_material: nil, print_color: nil)
         else
           print.update!(status: :given_back, given_back_at: Time.current)
         end
@@ -255,7 +302,7 @@ module PrintQueue
       # Moves some of a print to a new one like it, and returns that.
       def split(print, quantity)
         print.update!(quantity: print.quantity - quantity)
-        print.dup.tap { |part_of_it| part_of_it.assign_attributes(quantity: quantity, grams: nil) }
+        print.dup.tap { |part_of_it| part_of_it.assign_attributes(quantity: quantity, grams: nil, planned_grams: nil) }
       end
     end
   end

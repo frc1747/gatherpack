@@ -31,6 +31,8 @@ import { Controller } from "@hotwired/stimulus"
 // cells hold form fields, get neither. Inside data-table-filter="off" nothing
 // is added. Rows with a different cell count from the headings (separators)
 // are never hidden and stay in place; the rows between two sort on their own.
+// A row marked data-row-details (row_details_controller.js) belongs to the
+// one above it: it moves and hides with it.
 // A hidden row's fields are disabled, so a form around the table leaves them
 // out; footer rows (totals of every row) hide while any filter is on.
 // A link or button in here marked data-table-filter-carry takes the filters
@@ -65,6 +67,12 @@ function unescapeKey(key) {
 
 function pieces(list) {
   return list ? list.split(",").slice(0, MAX_PIECES) : []
+}
+
+// The row of details below a row, if it has one.
+function detailsOf(row) {
+  const next = row.nextElementSibling
+  return next?.matches("[data-row-details]") ? next : null
 }
 
 // The heading key in tf[<key>] or tf[<key>][], else null.
@@ -495,10 +503,13 @@ export default class extends Controller {
       const width = table.tHead.rows[0].cells.length
       for (const row of this.bodyRows(table)) {
         if (row.cells.length !== width) continue
-        this.show(row, [ ...this.filters ].every(([ text, ticked ]) => {
+        const shown = [ ...this.filters ].every(([ text, ticked ]) => {
           const index = this.columns.get(text).indexes.get(table)
           return index === undefined || ticked.has(cellValue(row.cells[index]))
-        }))
+        })
+        this.show(row, shown)
+        const details = detailsOf(row)
+        if (details) this.show(details, shown)
       }
     }
     for (const row of this.footRows()) this.show(row, this.filters.size === 0)
@@ -551,14 +562,16 @@ export default class extends Controller {
       }
       for (const body of table.tBodies) {
         const order = []
+        const details = new Map([ ...body.rows ].map((row) => [ row, detailsOf(row) ]))
         let block = []
         const flush = () => {
           block.sort(byKeys)
-          order.push(...block)
+          order.push(...block.flatMap((row) => [ row, details.get(row) ].filter(Boolean)))
           block = []
         }
         for (const row of body.rows) {
           if (row.cells.length === width) block.push(row)
+          else if (row.matches("[data-row-details]")) continue
           else { flush(); order.push(row) }
         }
         flush()

@@ -2,9 +2,9 @@
 <%# A new version of a sent part's file, asking about the ones already printed. %>
 <% current = part.current_file %>
 <% question = print_request_reprint_question(part) %>
-<details class="print-queue-more no-print" id="<%= dom_id part, :replace %>" <%= "open" if part.waiting_for_file? %>>
-  <summary><%= current ? "Replace the file" : "Upload the file" %></summary>
-  <%= form_with url: replace_print_queue_request_part_files_path(part.print_request, part), multipart: true, class: "pt-2",
+<% label = current ? "Replace the file" : "Upload the file" %>
+<%= render layout: "print_queue/step", locals: { label: label, name: "#{label} for #{part.name}", id: dom_id(part, :replace), open: part.waiting_for_file? } do %>
+  <%= form_with url: replace_print_queue_request_part_files_path(part.print_request, part), multipart: true,
         namespace: dom_id(part, :replace) do |f| %>
     <div class="mb-3">
       <%= f.label :file, (current ? "New version" : "File"), class: "form-label" %>
@@ -13,6 +13,6 @@
     <% if question %>
       <%= render "shared/inline_confirm", question: question, name: "reprint[#{part.id}]", choices: [ [ "No", "0" ], [ "Yes", "1" ] ], selected: "0" %>
     <% end %>
-    <%= f.submit "Save", class: "btn btn-primary" %>
+    <%= print_step_buttons label %>
   <% end %>
-</details>
+<% end %>

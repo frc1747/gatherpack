@@ -22,6 +22,11 @@ module PrintQueue
 
     # -- The form --------------------------------------------------------------
 
+    # A label with the mark other forms give a field that must be filled in.
+    def print_required_label(form, field, text)
+      form.label(field, safe_join([ text, " ", tag.abbr("*", title: "required") ]), class: "form-label")
+    end
+
     # A managed list's rows to pick from, with the one already picked even
     # when it has been retired since.
     def print_request_list_options(model, current_id)
@@ -52,9 +57,10 @@ module PrintQueue
     # -- The list --------------------------------------------------------------
 
     # A heading that sorts every page of the list. Its name is marked, so
-    # Columns doesn't take the sort arrow for a part of it.
-    def print_request_sort_link(search, attribute, label)
-      sort_link(search, attribute) { tag.span(label, data: { column_chooser_label: true }) }
+    # Columns doesn't take the sort arrow for a part of it. options: Ransack's,
+    # such as default_order.
+    def print_request_sort_link(search, attribute, label, **options)
+      sort_link(search, attribute, options) { tag.span(label, data: { column_chooser_label: true }) }
     end
 
     # -- The request page ------------------------------------------------------
@@ -74,11 +80,7 @@ module PrintQueue
     def print_request_state_text(print_request)
       prints = print_request.print_parts.flat_map(&:live_prints)
       places = prints.select(&:ready?).filter_map { |print| print.pickup_place&.name }.uniq
-      people = prints.select(&:in_hand?).group_by(&:person).map do |person, own|
-        date = own.filter_map(&:expected_on).max
-        [ "#{person.identifier_name} has #{own.sum(&:quantity)}", ("expected #{l date, format: :short}" if date) ].compact.join(", ")
-      end
-      [ print_request.state_words, places.to_sentence.presence, *people ].compact.join(" · ")
+      [ print_request.state_words, places.to_sentence.presence, *print_holders(prints) ].compact.join(" · ")
     end
 
     # "1 to print · 2 being printed · 1 ready to pick up"
@@ -131,8 +133,9 @@ module PrintQueue
       part.print_jobs.select { |print| policy(print).problem? }
     end
 
-    # The action row: the viewer's job, then the rest in More.
-    def print_request_actions(print_request)
+    # The action row: the viewer's job, then the queue's buttons, then the
+    # rest in More. step: the one whose form is open, which needs no button.
+    def print_request_actions(print_request, step: nil)
       request_policy = policy(print_request)
       person = current_user.person
       following = print_request.followed_by?(person)
@@ -150,14 +153,14 @@ module PrintQueue
           method: following ? :delete : :post, more: true, visible: request_policy.follow?),
         screen_action(print_request.do_first? ? "Stop doing first" : "Do first",
           do_first_print_queue_request_path(print_request, on: print_request.do_first? ? "0" : "1"),
-          method: :post, more: true, visible: request_policy.do_first?),
+          method: :post, visible: request_policy.do_first?),
         screen_action(print_request.keep_files? ? "Stop keeping these files" : "Keep these files",
           keep_files_print_queue_request_path(print_request, on: print_request.keep_files? ? "0" : "1"),
-          method: :post, more: true, visible: request_policy.keep_files? && !print_request.draft?),
+          method: :post, visible: print_request_keeps_files?(print_request)),
         screen_action("Ask for changes", print_queue_request_path(print_request, step: "ask_for_changes"), more: true,
-          visible: request_policy.ask_for_changes?),
+          visible: request_policy.ask_for_changes? && step != "ask_for_changes"),
         screen_action("Decline", print_queue_request_path(print_request, step: "decline"), destructive: true, more: true,
-          visible: request_policy.decline?),
+          visible: request_policy.decline? && step != "decline"),
         screen_action("Delete draft", print_queue_request_path(print_request), method: :delete, destructive: true,
           confirm: "Delete this draft and its files?", visible: request_policy.destroy?),
         screen_action("Cancel request", cancel_print_queue_request_path(print_request), method: :post, destructive: true,
@@ -201,11 +204,13 @@ module PrintQueue
     # The rest of what changed, a line each. Filament is for the filament
     # report, not the timeline.
     def print_request_timeline_changes(event)
-      changes = event.field_changes.except("prints", "status", "version", "do_first", "keep_files", "grams", "filament_owner")
+      changes = event.field_changes.except("prints", "status", "version", "do_first", "keep_files", "grams", "filament_owner",
+        "material_id", "material", "color", "printed_in")
       good, of, rest, fix, reprint, asap = changes.values_at("good", "of", "rest", "fix", "reprint", "asap")
       lines = []
       lines << "#{good} of #{of} came out. #{rest == "queue" ? "The rest went back in the queue." : "The rest will be printed again."}" if of && good != of
       lines << (fix == "design" ? "The design will be fixed" : "To be printed again") if fix
+      lines << "Printed in #{Array(event.field_changes["printed_in"]).join(", ")}" if event.field_changes["printed_in"]
       lines << "Those already printed will be printed again" if reprint
       lines << (asap.last ? "Marked ASAP" : "No longer ASAP") if asap
       lines + changes.except("good", "of", "rest", "fix", "reprint", "asap").map do |field, value|

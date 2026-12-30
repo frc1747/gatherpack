@@ -218,7 +218,7 @@ module PrintQueue
       def stop(print_request, status, by:, comment:)
         from = print_request.status
         stopped = print_request.print_jobs.where(status: %i[taken printing]).to_a
-        stopped.each { |print| print.update!(status: :given_back, given_back_at: Time.current) }
+        stopped.each { |print| print.update!(status: :given_back, given_back_at: Time.current, planned_grams: nil) }
         print_request.update!(status: status, finished_at: Time.current)
         log(print_request, status, by: by, prints: stopped, changes: { "status" => [ from, status.to_s ] }, comment: comment)
         print_request

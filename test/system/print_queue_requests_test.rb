@@ -66,11 +66,15 @@ class PrintQueueRequestsTest < ApplicationSystemTestCase
         screenshot "request-#{name}"
 
         unfold "Replace the file"
+        assert_no_selector "summary", text: "Replace the file"
+        click_button "Cancel"
+        assert_no_text "Some are already printed from version 1."
+        unfold "Replace the file"
         assert_text "Some are already printed from version 1. Print those again?"
         assert_checked_field "No"
         attach_file "New version", fixture("cube-text.stl")
         choose "Yes"
-        click_button "Save"
+        click_button "Replace the file"
 
         assert_text "Version 2 added"
         assert_text "Waiting for someone to print it"
@@ -96,7 +100,7 @@ class PrintQueueRequestsTest < ApplicationSystemTestCase
         assert_empty PrintRequest.to_take
         # The way to add the new file is already open.
         attach_file "New version", fixture("cube.3mf")
-        click_button "Save"
+        click_button "Replace the file"
         assert_text "Version 2 added"
         assert_equal [ print_request ], PrintRequest.to_take.to_a
       end
@@ -122,11 +126,10 @@ class PrintQueueRequestsTest < ApplicationSystemTestCase
       assert_text "This file is already sliced for one printer. Upload the 3MF, STL or STEP instead."
       assert_selector "[data-part]", count: 1
       fill_in "What's it for?", with: "Test"
+      fill_in_date "Due by", Date.current
       click_button "Send request"
       assert_text "A file wasn't added."
       assert_equal "draft", request_of_requester.status
-      fill_in_date "Due by", Date.current
-      wait_until { request_of_requester.needed_by }
       click_button "Send request"
       assert_text "Request sent"
     end
@@ -136,6 +139,7 @@ class PrintQueueRequestsTest < ApplicationSystemTestCase
     with_print_queue(@world) do
       visit_as @world.requester, new_print_queue_request_path, WIDTHS["phone"]
       fill_in "What's it for?", with: "Test"
+      fill_in_date "Due by", Date.current
       hold_uploads_of "cube.3mf"
       attach_file "Drop your files here, or choose them.", [ fixture("sliced.3mf"), fixture("cube.3mf") ]
       assert_text "This file is already sliced for one printer."
@@ -149,6 +153,30 @@ class PrintQueueRequestsTest < ApplicationSystemTestCase
       # The draft is saved, so nothing keeps Close here.
       click_on "Close"
       assert_current_path print_queue_requests_path
+    end
+  end
+
+  test "what must be filled in is marked, and sending stops at the first one left empty" do
+    with_print_queue(@world) do
+      visit_as @world.requester, new_print_queue_request_path, WIDTHS["phone"]
+      attach_file "Drop your files here, or choose them.", fixture("cube-binary.stl")
+      assert_selector "[data-part]", count: 1
+      [ "Name", "How many?", "What's it for?", "Due by" ].each { |label| assert_selector "label", text: "#{label} *", exact_text: true }
+
+      focused = -> { page.evaluate_script("document.activeElement.id") }
+      click_button "Send request"
+      wait_until { focused.call == "print_request_purpose" }
+      # Saving the draft asks for none of them.
+      click_button "Save draft"
+      assert_text "Saved"
+      fill_in "What's it for?", with: "Test"
+      click_button "Send request"
+      wait_until { focused.call == "print_request_needed_by" }
+      assert_equal "draft", request_of_requester.status
+
+      fill_in_date "Due by", Date.current
+      click_button "Send request"
+      assert_text "Request sent"
     end
   end
 
@@ -317,7 +345,7 @@ class PrintQueueRequestsTest < ApplicationSystemTestCase
     fill_in "How many?", with: quantity
     fill_in "What's wrong?", with: comment
     choose fix
-    click_button "Report problem"
+    click_button "Report a problem"
     assert_text comment
   end
 

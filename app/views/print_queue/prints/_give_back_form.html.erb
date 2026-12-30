@@ -1,9 +1,8 @@
 <%# locals: (print:, label:) -%>
-<details>
-  <summary class="<%= print_button_class("btn-secondary") %>" style="<%= print_button_style %>" aria-label="<%= label %>: <%= print.identifier_name %>"><%= label %></summary>
-  <%= form_with url: give_back_print_queue_print_path(print), class: "border rounded p-3 mt-2" do %>
+<%= render layout: "print_queue/step", locals: { label: label, name: "#{label}: #{print.identifier_name}" } do %>
+  <%= form_with url: give_back_print_queue_print_path(print) do %>
     <%= label_tag "give_back_#{print.id}", "Why? (optional)", class: "form-label" %>
-    <%= text_field_tag :comment, nil, id: "give_back_#{print.id}", autocomplete: "off", class: "form-control mb-2", style: "min-height: 44px" %>
-    <%= submit_tag "Put back", name: nil, class: print_button_class("btn-primary"), style: print_button_style %>
+    <%= text_field_tag :comment, nil, id: "give_back_#{print.id}", autocomplete: "off", class: "form-control mb-3", style: "min-height: 44px" %>
+    <%= print_step_buttons label %>
   <% end %>
-</details>
+<% end %>

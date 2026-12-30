@@ -41,3 +41,12 @@ main form .card-footer > a.btn-warning:has(+ [type=submit]) {
     margin-block: .75rem;
   }
 }
+
+/* A row's own details button (row_details_controller.js) turns when open. */
+[data-action~="row-details#toggle"] > * {
+  transition: transform 0.15s;
+}
+
+[data-action~="row-details#toggle"][aria-expanded="true"] > * {
+  transform: rotate(90deg);
+}

@@ -75,33 +75,32 @@ class PrintQueuePrintingTest < ApplicationSystemTestCase
     visit print_queue_prints_path
     assert_no_sideways_scrolling
 
-    assert_operator find("summary", text: "Take", exact_text: true).native.size.height, :>=, 44
-    open_step "Take #{print_request.number_text}"
-    assert_text "Taking 5 × Gear and 1 × Shaft."
-    find("summary", text: "Take some").click
+    settle
+    find("button[aria-label='Take #{print_request.number_text}']").click
+    assert_operator find_button("Take", exact: true).native.size.height, :>=, 44
     fill_in "of 5 × Gear", with: "3"
     fill_in "of 1 × Shaft", with: "0"
-    choose "Tomorrow"
-    click_on "Take these"
+    fill_in_date "When will it be ready?", Date.tomorrow
+    click_button "Take", exact: true
 
     assert_text "You took 3 × Gear."
     within("#my_prints") { assert_text "Ready tomorrow" }
-    within("#waiting_requests") { assert_text "2 × Gear" }
+    within("#waiting_requests ##{ActionView::RecordIdentifier.dom_id(print_request)}") { assert_selector "td", text: "3", exact_text: true }
 
-    settle
-    click_on "Start"
+    open_step "Start 3 × Gear"
+    click_button "Start", exact: true
     assert_text "Started 3 × Gear."
     open_step "Printed 3 × Gear"
     assert_no_text "If fewer, the rest:"
     fill_in "How many came out?", with: "2"
     choose "I'll print them again"
-    click_on "Save"
+    click_button "Printed", exact: true
 
     assert_text "Marked 2 × Gear as printed."
     within("#my_prints") { assert_selector ".list-group-item", text: "1 × Gear" }
     open_step "Dropped off 2 × Gear"
     select "Print shelf", from: "Where?"
-    click_on "Save"
+    click_button "Dropped off", exact: true
 
     assert_text "Dropped off 2 × Gear: Print shelf."
     within("#my_prints") { assert_no_text "2 × Gear" }
@@ -166,24 +165,6 @@ class PrintQueuePrintingTest < ApplicationSystemTestCase
     assert_equal 1, PrinterNozzle.count
   end
 
-  test "typing a day picks a date" do
-    turn_on
-    print_request = open_print_request(@world)
-    sign_in @world.printer_a.user
-    visit print_queue_prints_path
-
-    open_step "Take #{print_request.number_text}"
-    day = 10.days.from_now.to_date
-    field = find("input[aria-label='Date']")
-    # Typing in a date box depends on the browser's language, so set it whole.
-    execute_script("arguments[0].value = arguments[1]; arguments[0].dispatchEvent(new Event('input', { bubbles: true }))", field, day.iso8601)
-    assert_checked_field "Pick a date"
-    click_on "Take these"
-
-    assert_text "You took 1 × Bracket."
-    assert_equal day, print_request.print_jobs.reload.first.expected_on
-  end
-
   test "ticking several offers their shared step, and says which can't move" do
     turn_on
     first = print_at(@world, :taken, title: "One")
@@ -234,7 +215,7 @@ class PrintQueuePrintingTest < ApplicationSystemTestCase
       assert_text "Printera Example has it"
       open_step "Put back in the queue: 1 × Bracket"
       fill_in "Why? (optional)", with: "Away this week"
-      click_on "Put back"
+      click_button "Put back in the queue", exact: true
     end
 
     assert_text "1 × Bracket went back in the queue."
@@ -300,6 +281,11 @@ class PrintQueuePrintingTest < ApplicationSystemTestCase
   end
 
   private
+
+  # Typing in a date box depends on the browser's language, so set it whole.
+  def fill_in_date(label, date)
+    execute_script("arguments[0].value = arguments[1]", find_field(label), date.iso8601)
+  end
 
   def shown_cells(section)
     all("#{section} tr:first-child > *", visible: true).map { |cell| cell.text.lines.first.to_s.strip }

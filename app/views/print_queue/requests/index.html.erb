@@ -1,4 +1,5 @@
 <% breadcrumb :print_queue_requests %>
+<% content_for :head, stylesheet_link_tag("print_queue_requests") %>
 <%= render "print_queue/requests/choose_who_prints" %>
 
 <%= form_with url: print_queue_requests_path, method: :get, data: { controller: "turbo_search", turbo_frame: "results" } do |f| %>
@@ -24,40 +25,30 @@
   </div>
 <% end %>
 
-<%= turbo_frame_tag "results", target: "_top" do %>
+<%= print_list_frame "requests" do %>
+  <%= render "print_queue/lists/alert" %>
   <% if @print_requests.empty? %>
     <%= render "shared/empty_state" %>
   <% else %>
-    <%= tag.div class: "table-responsive", data: column_chooser_data("print-queue-requests") do %>
-      <table class="table table-striped align-middle">
+    <%= tag.div class: "table-responsive", data: column_chooser_data("print-queue-requests", controller: "row-details") do %>
+      <%# Off, as the headings sort every page and not only this one. %>
+      <table class="table align-middle print-queue-list" data-table-filter="off">
         <thead>
           <tr>
-            <th data-column-key="Number"><%= print_request_sort_link @q, :number, "Number" %></th>
-            <th data-column-chooser-fixed>Name</th>
-            <th data-column-key="Requester"><%= print_request_sort_link @q, :requested_by_name, "Requester" %></th>
-            <th>Parts</th>
-            <th data-column-key="Due by"><%= print_request_sort_link @q, :needed_by, "Due by" %></th>
+            <th aria-label="Details"></th>
+            <th><%= print_request_sort_link @q, :number, "Number" %></th>
+            <th data-column-chooser-fixed><%= print_request_sort_link @q, :display_title, "Name" %></th>
+            <th><%= print_request_sort_link @q, :requested_by_name, "Requester" %></th>
+            <th><%= print_request_sort_link @q, :part_count, "Parts" %></th>
+            <th><%= print_request_sort_link @q, :needed_by, "Due by" %></th>
+            <th><%= print_request_sort_link @q, :asap, "ASAP", default_order: :desc %></th>
+            <th><%= print_request_sort_link @q, :do_first, "Do first", default_order: :desc %></th>
+            <th><%= print_request_sort_link @q, :keep_files, "Keep files", default_order: :desc %></th>
             <th>State</th>
           </tr>
         </thead>
         <tbody>
-          <% @print_requests.each do |print_request| %>
-            <tr id="<%= dom_id print_request %>">
-              <td><%= print_request.number_text %></td>
-              <td>
-                <%= link_to print_request.display_title,
-                      (print_request.draft? ? edit_print_queue_request_path(print_request) : print_queue_request_path(print_request)) %>
-                <% if print_request.do_first? && !print_request.finished? %><span class="badge text-bg-secondary">Do first</span><% end %>
-              </td>
-              <td><%= print_request.requested_by.identifier_name %></td>
-              <td><%= print_request.print_parts.size %></td>
-              <td>
-                <%= print_request.needed_by ? l(print_request.needed_by, format: :short) : ("No due date" unless print_request.draft?) %>
-                <%= print_asap_badge(print_request) %>
-              </td>
-              <td><%= print_request.state_words %></td>
-            </tr>
-          <% end %>
+          <%= render partial: "print_queue/lists/request", collection: @print_requests, as: :print_request, locals: { list: "requests", state: @list_state, columns: 10 } %>
         </tbody>
       </table>
     <% end %>

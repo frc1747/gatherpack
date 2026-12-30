@@ -40,7 +40,7 @@ module PrintQueue
     end
 
     def rows
-      @rows ||= attempts.group_by { |event| [ event.print_job.person, event.print_job.print_part.print_material, event.field_changes["filament_owner"] ] }
+      @rows ||= attempts.group_by { |event| [ event.print_job.person, material_of(event), event.field_changes["filament_owner"] ] }
         .map { |(person, material, owner), group| row(person, material, owner, group) }
         .sort_by { |row| [ row.person.identifier_name.downcase, row.material.downcase, row.filament_owner ] }
     end
@@ -70,15 +70,30 @@ module PrintQueue
     private
 
     def row(person, material, owner, group)
-      Row.new(person: person, material: material&.name || NOT_SAID, filament_owner: FILAMENT_OWNERS.fetch(owner, NOT_SAID),
+      Row.new(person: person, material: material || NOT_SAID, filament_owner: FILAMENT_OWNERS.fetch(owner, NOT_SAID),
         prints: group.size, grams: group.sum { |event| event.field_changes["grams"].to_d }, unweighed: group.count { |event| event.field_changes["grams"].nil? })
+    end
+
+    # The name of the filament this attempt really used, else of the one
+    # asked for. The print itself may since have been started again in
+    # another, but one merged away is what the print has now.
+    def material_of(event)
+      print = event.print_job
+      id, name = event.field_changes.values_at("material_id", "material")
+      return print.print_part.print_material&.name if id.nil?
+
+      materials[id] || print.print_material&.name || name
+    end
+
+    def materials
+      @materials ||= PrintMaterial.pluck(:id, :name).to_h
     end
 
     # A part whose prints were all given back can be removed, and they go
     # with it.
     def attempts
       PrintRequestEvent.where(action: "printed", created_at: from.in_time_zone...to.next_day.in_time_zone)
-        .where.not(print_job_id: nil).includes(print_job: [ :person, { print_part: :print_material } ])
+        .where.not(print_job_id: nil).includes(print_job: [ :person, :print_material, { print_part: :print_material } ])
         .reject { |event| event.field_changes["good"].to_i.zero? && event.field_changes["grams"].nil? }
     end
 

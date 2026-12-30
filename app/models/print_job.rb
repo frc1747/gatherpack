@@ -23,12 +23,15 @@ class PrintJob < ApplicationRecord
   # The version it was started from.
   belongs_to :print_file, optional: true
   belongs_to :pickup_place, class_name: "PrintPickupPlace", optional: true
+  # What it's really printed with, when whoever started it said.
+  belongs_to :print_material, optional: true
+  belongs_to :print_color, optional: true
   has_one :print_request, through: :print_part
 
   enum :status, { taken: 0, printing: 1, printed: 2, ready: 3, collected: 4, given_back: 5, rejected: 6 }
 
   validates :quantity, numericality: { only_integer: true, greater_than: 0 }
-  validates :grams, numericality: { greater_than_or_equal_to: 0, less_than: 1_000_000 }, allow_nil: true
+  validates :grams, :planned_grams, numericality: { greater_than_or_equal_to: 0, less_than: 1_000_000 }, allow_nil: true
   validates :filament_owner, inclusion: { in: FILAMENT_OWNERS.keys }, allow_nil: true
 
   # Counts toward its part's quantity.
@@ -47,6 +50,15 @@ class PrintJob < ApplicationRecord
 
   def identifier_icon
     "cube"
+  end
+
+  # What was said at Start, else what the request asks for.
+  def material_used
+    print_material || print_part.print_material
+  end
+
+  def color_used
+    print_color || print_part.print_color
   end
 
   def live?

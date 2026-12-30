@@ -13,7 +13,7 @@
     <% end %>
 
     <% if policy(@print_request).take? %>
-      <div id="take"><%= render "print_queue/prints/take_panel", request: @print_request %></div>
+      <div id="take" class="mb-4"><%= render "print_queue/prints/take_panel", request: @print_request %></div>
     <% end %>
 
     <section class="mb-4">
@@ -26,5 +26,5 @@
 
     <%= render "print_queue/requests/timeline", print_request: @print_request unless @print_request.draft? %>
   </div>
-  <%= render "shared/action_row", actions: print_request_actions(@print_request), wrapper_class: "card-footer no-print" %>
+  <%= render "shared/action_row", actions: print_request_actions(@print_request, step: @step), wrapper_class: "card-footer no-print" %>
 </div>

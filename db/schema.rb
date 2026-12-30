@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_200100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_220000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -525,9 +525,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_200100) do
     t.datetime "rejected_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.uuid "print_material_id"
+    t.uuid "print_color_id"
+    t.decimal "planned_grams", precision: 8, scale: 1
     t.index ["person_id"], name: "index_print_jobs_on_person_id"
     t.index ["pickup_place_id"], name: "index_print_jobs_on_pickup_place_id"
+    t.index ["print_color_id"], name: "index_print_jobs_on_print_color_id"
     t.index ["print_file_id"], name: "index_print_jobs_on_print_file_id"
+    t.index ["print_material_id"], name: "index_print_jobs_on_print_material_id"
     t.index ["print_part_id"], name: "index_print_jobs_on_print_part_id"
     t.index ["printer_id"], name: "index_print_jobs_on_printer_id"
     t.index ["status"], name: "index_print_jobs_on_status"
@@ -1062,7 +1067,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_200100) do
   add_foreign_key "print_files", "people", column: "uploaded_by_id"
   add_foreign_key "print_files", "print_parts"
   add_foreign_key "print_jobs", "people"
+  add_foreign_key "print_jobs", "print_colors"
   add_foreign_key "print_jobs", "print_files"
+  add_foreign_key "print_jobs", "print_materials"
   add_foreign_key "print_jobs", "print_parts"
   add_foreign_key "print_jobs", "print_pickup_places", column: "pickup_place_id"
   add_foreign_key "print_jobs", "printers"
