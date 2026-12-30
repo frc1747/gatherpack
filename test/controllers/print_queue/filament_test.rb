@@ -96,6 +96,18 @@ class PrintQueue::FilamentFormsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a retry marked Already printed is the last answer on whose" do
+    with_print_queue(@world) do
+      sign_in @world.printer_a.user
+      print, other = print_at(@world, :taken), print_at(@world, :taken)
+      PrintQueue::Actions.start(print, by: @world.printer_a, filament_owner: "own")
+      PrintQueue::Actions.printed(print, by: @world.printer_a, good: 0, rest: :again)
+      PrintQueue::Actions.printed(print.reload, by: @world.printer_a, filament_owner: "group")
+      get print_queue_prints_path
+      assert_equal [ "The group's" ], form_for(other, :start).css("[name=filament_owner] option[selected]").map(&:text)
+    end
+  end
+
   test "whose filament stays filled in for a retry, with the last answer" do
     with_print_queue(@world) do
       print, other = taken, taken
